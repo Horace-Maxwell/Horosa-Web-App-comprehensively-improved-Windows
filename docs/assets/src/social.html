@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- 社交预览图(1280×640,与 horosa-skill 同一版式)。地址后缀:#platform=win|mac。改完跑 render.sh。
+     上传在仓库 Settings → General → Social preview(要仓库主人本人做)。 -->
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #0A0A0A; }
+  body {
+    width: 1280px; height: 640px; padding: 64px 76px;
+    display: grid; grid-template-rows: auto 1fr auto;
+    background: radial-gradient(ellipse at 18% 0%, #1d1a15 0%, #0A0A0A 62%);
+    color: #F4EEE2;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+  }
+  .brand { display: flex; align-items: center; gap: 28px; }
+  .brand img { width: 112px; height: 112px; border-radius: 26px; }
+  h1 { font-size: 84px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; }
+  h1 span { color: #E8C486; font-family: "Songti SC", STSong, serif; font-weight: 700; letter-spacing: 0.02em; }
+  .zh { font-family: "Songti SC", STSong, serif; font-size: 52px; font-weight: 700; color: #E8C486; margin-top: 46px; letter-spacing: 0.04em; }
+  .tag { font-size: 34px; font-weight: 600; line-height: 1.25; margin-top: 18px; max-width: 1120px; color: #F4EEE2; }
+  .tag em { font-style: normal; color: #B9AE9A; font-weight: 500; }
+  .facts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .chip {
+    white-space: nowrap; font: 600 19px ui-monospace, "SF Mono", Menlo, monospace;
+    padding: 10px 16px; border-radius: 12px; border: 1px solid #3a342b; background: #15130f; color: #CFC5B3;
+  }
+  .chip b { color: #E8C486; }
+</style>
+<div class="brand">
+  <img src="horosa-icon-256.png" alt="">
+  <h1>Horosa <span>星阙</span></h1>
+</div>
+<div>
+  <div class="zh" id="zh"></div>
+  <div class="tag" id="tag"></div>
+</div>
+<div class="facts" id="facts"></div>
+<script>
+  const mac = new URLSearchParams(location.hash.slice(1)).get('platform') === 'mac';
+  const os = mac ? 'Mac' : 'Windows';
+  // 中文一句是仓库主人自己的口号(About 同句),原样保留
+  document.getElementById('zh').textContent = `地表最强全能玄学术数 ${os} 工作站`;
+  document.getElementById('tag').innerHTML = `An all-in-one desktop workstation for divination arts. <em>26 Chinese and Western techniques with offline charts, timing and AI analysis.</em>`;
+  const chips = ['<b>26</b> techniques · <b>60+</b> schools',
+    mac ? 'macOS 12+ · signed &amp; notarized' : 'Windows 10 / 11 · installer', 'AI · MCP · CLI', 'AGPL-3.0'];
+  document.getElementById('facts').innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join('');
+</script>
