@@ -288,3 +288,9 @@
 - 法律与隐私：[docs/legal](docs/legal/)(服务条款 · 隐私政策 · 安全 · 网络 · 开源声明)
 - 语言详版：[README_ZH.md](README_ZH.md) · [README_EN.md](README_EN.md)
 - 安装疑难解答（SmartScreen 提示 / 杀毒软件误报 / 磁盘与路径要求 / 离线使用与手动更新 / ARM 设备支持 / 系统语言无关）：见 [README_ZH.md「常见问题」](README_ZH.md#六常见问题) 或 [README_EN.md “FAQ”](README_EN.md#6-faq)
+
+---
+
+## 七、作者的其他项目
+
+- **[FactPack](https://github.com/Horace-Maxwell/factpack)**：自托管每日新闻助手，每晚读约 400 个信源，早上发带链接的简报到聊天。

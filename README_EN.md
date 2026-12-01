@@ -353,3 +353,9 @@ Special thanks to [kentang2017](https://github.com/kentang2017) for the long-run
 - Third-party licensing: [THIRD_PARTY_NOTICES.md](local/workspace/Horosa-Web-55c75c5b088252fbd718afeffa6d5bcb59254a0c/THIRD_PARTY_NOTICES.md)
 - Application source: [`local/workspace/Horosa-Web-…/`](local/workspace/Horosa-Web-55c75c5b088252fbd718afeffa6d5bcb59254a0c/) — frontend in `astrostudyui`, backends in `astrostudysrv` and `astropy`, vendored engines in `vendor`, ephemeris in `flatlib-ctrad2`
 - Language editions: [README.md](README.md) (Chinese portal) · [README_ZH.md](README_ZH.md) (Chinese guide)
+
+---
+
+## 10. More from the author
+
+- **[FactPack](https://github.com/Horace-Maxwell/factpack)**: a self-hosted daily briefing agent that reads ~400 sources overnight and messages you one short, checked brief with links each morning.
