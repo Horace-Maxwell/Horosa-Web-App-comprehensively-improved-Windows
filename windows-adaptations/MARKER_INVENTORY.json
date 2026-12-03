@@ -10,10 +10,10 @@
    "astrostudyui/src/utils/localcharts.js": 1
   },
   "horosa_bazi_chartbazi_memo_v1": {
-   "astrostudyui/src/components/cntradition/BaZi.js": 1
+   "astrostudyui/src/components/cntradition/baziPerfMemo.js": 1
   },
   "horosa_bazi_child_memo_v1": {
-   "astrostudyui/src/components/cntradition/BaZi.js": 1
+   "astrostudyui/src/components/cntradition/baziPerfMemo.js": 1
   },
   "horosa_bazi_deadwork_v1": {
    "astrostudyui/src/components/cntradition/PaiBaZi.js": 1
@@ -27,8 +27,11 @@
   "horosa_bazi_info_split_v1": {
    "astrostudyui/src/components/cntradition/BaZiAppInfoPanel.js": 2
   },
+  "horosa_bazi_monthitems_memo_form_v1": {
+   "astrostudyui/src/utils/__tests__/baziCalibreRegression.test.js": 1
+  },
   "horosa_bazi_param_memo_v1": {
-   "astrostudyui/src/components/cntradition/BaZi.js": 1
+   "astrostudyui/src/components/cntradition/baziPerfMemo.js": 1
   },
   "horosa_buildinfo_shell_free_v1": {
    "astrostudyui/scripts/write-build-info.js": 1
@@ -71,6 +74,9 @@
   },
   "horosa_dial_scu_v1": {
    "astrostudyui/src/components/germany/UranianDialMain.js": 1
+  },
+  "horosa_dianji_lazy_ssl_v1": {
+   "astropy/astrostudy/dianji/scans.py": 1
   },
   "horosa_display_trans_v1": {
    "astropy/tests/test_kentang_display_fast.py": 1,
@@ -443,6 +449,11 @@
   "horosa_snapshot_idle_v1": {
    "astrostudyui/src/components/germany/AstroMidpoint.js": 2
   },
+  "horosa_sqlite_uri_safe_v1": {
+   "astropy/astrostudy/dianji/db.py": 1,
+   "astropy/astrostudy/xuanshi/db.py": 1,
+   "astropy/tests/test_win_sqlite_uri_and_data_dir.py": 1
+  },
   "horosa_stable_react_keys_v1": {
    "astrostudyui/src/components/astro/AstroFirdaria.js": 1,
    "astrostudyui/src/components/astro/AstroInfo.js": 1,
@@ -492,6 +503,11 @@
   },
   "horosa_web_python_utf8_v1": {
    "start_horosa_local.sh": 1
+  },
+  "horosa_win_dianji_data_dir_v1": {
+   "astropy/astrostudy/dianji/figures.py": 1,
+   "astropy/astrostudy/dianji/scans.py": 1,
+   "astropy/tests/test_win_sqlite_uri_and_data_dir.py": 1
   },
   "horosa_win_float_golden_v1": {
    "astropy/tests/test_chart_details.py": 2,

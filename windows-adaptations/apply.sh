@@ -314,11 +314,13 @@ echo "== 20. v3.0.1 perf ROUND-5 B-F3 (农历「日级」外部缓存读写桌�
 echo "   ^^ astrostudy+astrostudycn are BACKEND Java. After these patches rebuild astrostudyboot.jar (SKILL gotcha #5):"
 echo "      astrostudy install -> astrostudycn install -> astrostudyboot clean package, then copy to bundle."
 
-echo "== 21. v3.1.0 官方仓库链接平台化(「关于」法律文档 + 官方下载渠道指向 Windows 仓库) =="
+echo "== 21. v3.1.0 官方仓库链接平台化(「关于」法律文档 + 官方下载渠道 + 典籍图版包发布页指向 Windows 仓库) =="
 # Mac v3.1.0 在 PageHeader「关于」里挂了 docs/legal 与 releases 链接,但 HOROSA_OFFICIAL_REPO 硬编码为
 # Mac 仓库 URL —— Windows 用户点「官方下载渠道」会落到错误平台的下载页。改指本仓库(docs/legal 已随
 # 同步 tracked 进本仓库,链接同构有效)。marker = Windows 仓库 URL 本身。
-apply_patch "comprehensively-improved-Windows" astrostudyui/src/components/homepage/PageHeader.js src__components__homepage__PageHeader.officialRepo.js.patch
+# v3.16.0:常量单源搬到 utils/horosaLinks.js(页头「关于」与典籍「原书图版」的「打开发布页」同读),补丁随之
+# 改打该文件;PageHeader 回到纯上游。Windows 发布页因此必须附带 horosa-dianji-figures-v1.zip(典籍图版包)。
+apply_patch "comprehensively-improved-Windows" astrostudyui/src/utils/horosaLinks.js src__utils__horosaLinks.officialRepo.js.patch
 
 echo "== 22. PERF-R7 T-6 预测性预计算(点击→显示体感瞬间;perfFlag speculativePrecompute,功能零降级) =="
 # 机制:排盘抽屉表单编辑期 300ms 防抖,把「提交会发出的同一份参数」提前经 astro/precomputeFetch
@@ -893,6 +895,11 @@ apply_patch rowKey=                              astrostudyui/src/components/cal
 # emitSelection / 四个点击回调里各算一遍,其中 buildDayItems 要走 lunar-javascript 取整月每日干支(最贵);
 # 改为按【全部输入】做小容量记忆(键覆盖每个构建器的全部形参 ⇒ 命中即输出逐字段相同,不可能陈旧)。
 apply_patch horosa_panel_ready_v1                astrostudyui/src/components/cntradition/BaZi.js                 src__components__cntradition__BaZi.perfR9.js.patch
+# v3.16.0:八字页的渲染期稳定化件(子面板 memo / 稳定空对象 / genParams 与 resolveChartBazi 记忆)住进 Windows 独有文件
+# baziPerfMemo.js(上游页面文件 1500 行上限;BaZi.js 只留 import 与调用点,#119)。
+cp "$OV/files/astrostudyui/src/components/cntradition/baziPerfMemo.js" "$WS/astrostudyui/src/components/cntradition/baziPerfMemo.js" && ok "cntradition/baziPerfMemo.js"
+# 上游源码扫描测钉渲染期月轴的字面写法;我方经记忆层 monthItemsOf 取(同参转发),用例认两形并钉转发参数(#119)。
+apply_patch horosa_bazi_monthitems_memo_form_v1 astrostudyui/src/utils/__tests__/baziCalibreRegression.test.js src__utils____tests____baziCalibreRegression.monthItemsMemoForm.test.js.patch
 apply_patch horosa_bazi_info_split_v1            astrostudyui/src/components/cntradition/BaZiAppInfoPanel.js     src__components__cntradition__BaZiAppInfoPanel.perfR9.js.patch
 apply_patch horosa_bazi_finechart_scu_v1         astrostudyui/src/components/cntradition/BaZiFineChart.js        src__components__cntradition__BaZiFineChart.perfR9.js.patch
 apply_patch horosa_freeze_subtabs_v1             astrostudyui/src/components/cntradition/BaZiLegacyView.js       src__components__cntradition__BaZiLegacyView.perfR9.js.patch
@@ -1096,5 +1103,16 @@ cp "$OV/files/astrostudyui/src/utils/__tests__/stepPrefetchPumpGap.test.js" "$WS
 cp "$OV/files/astropy/tests/test_early_gate.py" "$WS/astropy/tests/test_early_gate.py" && ok "test_early_gate.py"
 # 壳侧同轮(HARNESS_MANIFEST 域,不经本脚本):horosa_uber_split_v1(自家模块 jar 独立类路径项,uber 只合并第三方 lib;
 #   build-uber-jar.py --split 冲突预检 + 旁车清单)/ HOROSA_PY_EARLY_GATE 透传。
+
+echo "== 41. v3.16.0 只读库 URI 安全 + 典籍本机数据目录(Windows;gotcha #119)=="
+# 只读 SQLite 由「"file:" + 路径」改为百分号编码的 file: URI:路径含 '#' / '%xx' 时原写法打开的是另一个(不存在的)文件,
+# 页面报无数据(实测);Windows 用户名可含这两个字符。典籍 + 玄学史两个库同一写法。建议上游化。
+apply_patch horosa_sqlite_uri_safe_v1      astropy/astrostudy/dianji/db.py         astropy__astrostudy__dianji__db.sqliteUriSafe.py.patch
+apply_patch horosa_sqlite_uri_safe_v1      astropy/astrostudy/xuanshi/db.py        astropy__astrostudy__xuanshi__db.sqliteUriSafe.py.patch
+# 典籍图版(约 139 MB)与影印页缓存:没给 HOROSA_DATA_DIR 时上游缺省 ~/Library/…(macOS 约定);Windows 上 Python 按 USERPROFILE
+# 展开 ~ ⇒ 会在用户目录里造 Library 树,失败时还落到盘根 \tmp。改落 %LOCALAPPDATA%\HorosaDesktop(与桌面版其余本机数据同根)。
+apply_patch horosa_win_dianji_data_dir_v1  astropy/astrostudy/dianji/figures.py    astropy__astrostudy__dianji__figures.winDataDir.py.patch
+apply_patch horosa_win_dianji_data_dir_v1  astropy/astrostudy/dianji/scans.py      astropy__astrostudy__dianji__scans.winDataDir.py.patch
+cp "$OV/files/astropy/tests/test_win_sqlite_uri_and_data_dir.py" "$WS/astropy/tests/test_win_sqlite_uri_and_data_dir.py" && ok "test_win_sqlite_uri_and_data_dir.py"
 
 echo "== done. Verify: npm run selfcheck (windows-ahead / perf sentinels must all pass). =="

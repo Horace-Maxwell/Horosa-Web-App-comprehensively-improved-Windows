@@ -5,7 +5,7 @@
 // 即用户设的同类默认,按各自那张盘现状剪);没设同类默认 = 只按记录(结果与不带设置时逐字节相同)。
 import { getPairSynastryText, getPairChineseTexts, clipContentToBudget } from '../../aiAnalysisContext';
 import { resolveEffectiveTechniqueOptions } from '../../techniqueMountSettings';
-import { buildSourceFromArgs } from './castTechnique';
+import { buildSourceFromArgs, classifyCastOptions } from './castTechnique';
 import { GUIDE, RECORD_ID_PATTERN } from './_shared';
 import { splitContentSections } from '../../aiExport';
 
@@ -63,6 +63,8 @@ export default {
 			modes: { type: 'array', items: { type: 'string', enum: RELATIVE_MODES }, minItems: 1, maxItems: 3, default: ['western'] },
 			maxChars: { type: 'integer', minimum: 500, maximum: 60000, default: 12000, description: '合并正文的上限(按段对齐截断)' },
 			sections: { type: 'array', items: { type: 'string' }, maxItems: 12, description: '只取这些段(按段名子串匹配,如「合成图盘」「关系量化」「八重合」「互摄相位」);西洋合盘全文十万字上下,先不带这一项调一次看回包的 sectionTitles,再按段取' },
+			options: { type: 'object', additionalProperties: false, description: '本次合盘的设置覆盖(只对这一次;两人同用):按技法给 —— astrochart 管西洋合盘(宫制 / 黄道制 / 岁差等),bazi / ziwei 管中式两门。键与取值以 describe_settings facet=mount 为准;没生效的键回在 ignoredOptions',
+				properties: { astrochart: { type: 'object', additionalProperties: true }, bazi: { type: 'object', additionalProperties: true }, ziwei: { type: 'object', additionalProperties: true } } },
 			westernExtras: { type: 'array', items: { type: 'string', enum: WESTERN_EXTRAS }, maxItems: 2, description: '西洋合盘另取:timespace=时空中点盘 / marks=马克斯盘(缺省只取比较盘 / 组合盘 / 影响盘 / 契合度 / 八重合)' },
 		},
 	},
@@ -72,6 +74,7 @@ export default {
 			sections: { type: 'array', items: { type: 'object', required: ['mode', 'title', 'chars'], properties: { mode: { type: 'string' }, title: { type: 'string' }, chars: { type: 'integer' } } } },
 			missing: { type: 'array', items: { type: 'string' } },
 			content: { type: 'string' }, truncated: { type: 'boolean' }, totalChars: { type: 'integer' },
+			ignoredOptions: { type: 'array', items: { type: 'object' } },
 			sectionTitles: { type: 'array', items: { type: 'string' } }, pickedSections: { type: 'array', items: { type: 'string' } }, omittedSections: { type: 'array', items: { type: 'string' } },
 		},
 	},
@@ -87,6 +90,19 @@ export default {
 			optionsA: resolveEffectiveTechniqueOptions(PAIR_MOUNT_KEYS, { record: a.record }),
 			optionsB: resolveEffectiveTechniqueOptions(PAIR_MOUNT_KEYS, { record: b.record }),
 		};
+		// 单次覆盖:叠在各自的同类默认之上(与 cast_technique 的 options 同一套分拣:齿轮里没有 / 取值不在档内 / 此刻不显示的不下发,如实列出)
+		const ignoredOptions = [];
+		if(args.options && typeof args.options === 'object'){
+			PAIR_MOUNT_KEYS.forEach((tech)=>{
+				const given = args.options[tech];
+				if(!given || typeof given !== 'object' || Array.isArray(given) || !Object.keys(given).length){ return; }
+				[['optionsA', a.record], ['optionsB', b.record]].forEach(([side, rec], i)=>{
+					const sorted = classifyCastOptions(tech, given, rec);
+					if(Object.keys(sorted.options || {}).length){ pairOpts[side] = { ...pairOpts[side], [tech]: { ...((pairOpts[side] || {})[tech] || {}), ...sorted.options } }; }
+					if(i === 0){ (sorted.ignored || []).forEach((x)=>ignoredOptions.push({ technique: tech, key: x.key, reason: x.reason, message: x.message })); }
+				});
+			});
+		}
 		const sections = [];
 		const missing = [];
 		let step = 0;
@@ -127,8 +143,9 @@ export default {
 			ok: true,
 			// 各段只回标题与字数(正文已在 content 里,不重复一份)
 			data: { sections: sections.map((s)=>({ mode: s.mode, title: s.title, chars: s.content.length })), ...(missing.length ? { missing } : {}), content, truncated, totalChars: joined.length,
-				sectionTitles, ...(wanted.length ? { pickedSections: wanted } : {}), ...(clip && clip.sectionAligned && Array.isArray(clip.omittedTitles) ? { omittedSections: clip.omittedTitles } : {}) },
-			assumptions: a.assumptions.concat(b.assumptions),
+				sectionTitles, ...(wanted.length ? { pickedSections: wanted } : {}), ...(clip && clip.sectionAligned && Array.isArray(clip.omittedTitles) ? { omittedSections: clip.omittedTitles } : {}),
+				...(ignoredOptions.length ? { ignoredOptions } : {}) },
+			assumptions: a.assumptions.concat(b.assumptions).concat(ignoredOptions.length ? [`options 里有 ${ignoredOptions.length} 项没有生效:${ignoredOptions.map((x)=>`${x.technique}.${x.key}(${x.message})`).join(';').slice(0, 400)}`] : []),
 			summary: `合盘 ${a.name} × ${b.name}(${sections.map((s)=>s.mode).join(' / ')})`,
 		};
 	},

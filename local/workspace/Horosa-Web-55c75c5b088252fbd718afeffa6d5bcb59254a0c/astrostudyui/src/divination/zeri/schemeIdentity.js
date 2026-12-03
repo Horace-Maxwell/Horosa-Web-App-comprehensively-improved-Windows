@@ -21,7 +21,8 @@ export const SCHEME_RESTORE_MERGE = Object.freeze({
 	shape: 'fields',
 	fields: Object.freeze({
 		// id 相同(改过名的同一条)或名字相同(同名再存换了新 id)都算同一条
-		schemes: Object.freeze({ id: [['id'], SCHEME_IDENTITY_FIELDS], time: 'savedAt', order: 'newest-first', cap: SCHEME_MAX }),
+		// normalize:备份里同 id 不同名的(旧版导入留下的)先各自换 id,不被身份合并吞掉
+		schemes: Object.freeze({ id: [['id'], SCHEME_IDENTITY_FIELDS], time: 'savedAt', order: 'newest-first', cap: SCHEME_MAX, normalize: 'reidDuplicateIds' }),
 		history: Object.freeze({ id: SCHEME_HISTORY_IDENTITY_FIELDS, time: 'at', order: 'newest-first', cap: SCHEME_HISTORY_MAX }),
 	}),
 });

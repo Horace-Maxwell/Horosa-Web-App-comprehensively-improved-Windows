@@ -85,7 +85,8 @@ export function resolveRelZone(relZone, relPos, relDate, fallbackZone){
 	return fallbackZone;
 }
 
-function fieldsToParams(fields) {
+// 出生资料字段 → 请求体里的那几项(页面与 AI 工具 cast_acg 同一份;关系盘对方的资料也经它)
+export function fieldsToParams(fields) {
 	return {
 		ad: fields.date.value.ad,
 		date: fields.date.value.format('YYYY/MM/DD'),
@@ -278,6 +279,9 @@ export function acgSnapshotUiState(st, pointReport){
 		showLS: !!st.showLS,
 		showGeodetic: !!st.showGeodetic,
 		geodeticZero: st.geodeticZero || '',
+		showLots: !!st.showLots,           // 阿拉伯点线:开着才进正文
+		showTreasure: !!st.showTreasure,   // 寻宝图评分:开着且做了落点分析才进正文
+		lines: st.linesSet ? Array.from(st.linesSet) : (Array.isArray(st.lines) ? st.lines.slice() : null),   // 评分只计选中的行星线
 		climes: st.climes || 'off',
 		climesObliquity: st.climesObliquity || 'date',
 	};

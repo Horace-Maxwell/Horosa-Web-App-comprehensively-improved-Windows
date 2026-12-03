@@ -130,11 +130,12 @@ def new_list(olist, o):
     res1 = olist[a:] + olist[:a]
     return res1
 #%% 節氣計算
-def _civil_moment(year, month, day, hour=0, minute=0):
+def _civil_moment(year, month, day, hour=0, minute=0, second=0):
     """民用历时刻(sxtwl 收发的是民用历标签:1582 以前儒略历)。stdlib datetime / date 是外推格里历:
-    1500-02-29 抛错,跨世纪闰日 / 跨 1582 的日差也按格里历算。恒为同一类型,可互相比较、相减得 timedelta。"""
+    1500-02-29 抛错,跨世纪闰日 / 跨 1582 的日差也按格里历算。恒为同一类型,可互相比较、相减得 timedelta。
+    交节时刻带秒(秒向下取整);起课时刻只到分,秒为 0。"""
     from kin_year_domain import civil_moment
-    return civil_moment(year, month, day, hour, minute)
+    return civil_moment(year, month, day, hour, minute, second)
 
 
 def get_jieqi_start_date(year, month, day, hour, minute):
@@ -157,7 +158,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
             "時": int(t.h),
             "分": round(t.m),
             "節氣": jqmc[jq_index-1],
-            "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+            "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
         }
     else:
         # If no solar term on this day, find the previous solar term
@@ -175,17 +176,17 @@ def get_jieqi_start_date(year, month, day, hour, minute):
                     "時": int(t.h),
                     "分": round(t.m),
                     "節氣": jqmc[jq_index-1],
-                    "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+                    "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
                 }
             
 def _jieqi_instant(day_obj):
-    """某交節日的交節時刻(分鐘精度,安全進位)。
+    """某交節日的交節時刻(帶秒,秒向下取整;安全進位)。
 
     sxtwl JD2DD 的分鐘為浮點,round 後可為 60——直接塞 datetime(minute=60) 會
     ValueError;改用 timedelta 承接進位,無進位時值與舊寫法逐分鐘一致。
     """
     t = sxtwl.JD2DD(day_obj.getJieQiJD())
-    return _civil_moment(t.Y, t.M, t.D) + datetime.timedelta(hours=int(t.h), minutes=round(t.m))
+    return _civil_moment(t.Y, t.M, t.D) + datetime.timedelta(hours=int(t.h), minutes=round(t.m), seconds=int(t.s))
 
 def get_current_jieqi_start_date(year, month, day, hour, minute):
     """時刻感知:返回「當前時刻所處節氣」的交節時刻與名稱。
@@ -249,7 +250,7 @@ def get_next_jieqi_start_date(year, month, day, hour, minute):
                 "時": int(t.h),
                 "分": round(t.m),
                 "節氣": jqmc[jq_index-1],
-                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
             }
         current_day = current_day.after(1)
 
@@ -559,7 +560,7 @@ def gangzhi(year, month, day, hour, minute, after23_new_day=None, hour_gan_use_n
         _sd = fromSolar(year, month, day)
         if _sd.hasJieQi() and jqmc[_sd.getJieQi() - 1] in JIE_TERMS:
             _t = sxtwl.JD2DD(_sd.getJieQiJD())
-            _crossing = _civil_moment(_t.Y, _t.M, _t.D, int(_t.h), round(_t.m))
+            _crossing = _civil_moment(_t.Y, _t.M, _t.D, int(_t.h), round(_t.m), int(_t.s))
             if _civil_moment(year, month, day, hour, minute) < _crossing:
                 _prev = _sd.before(1)
                 mTG1 = tian_gan[_prev.getMonthGZ().tg] + di_zhi[_prev.getMonthGZ().dz]

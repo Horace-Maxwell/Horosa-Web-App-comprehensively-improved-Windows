@@ -48,4 +48,18 @@ describe('参数表同组短名唯一性', () => {
 			.filter((g) => !shortLabelsUnique(g.labels));
 		expect(broken).toEqual([]);
 	});
+
+	test('印占左栏「流派与算法」各下拉逐组唯一(流派开关 + 宿数口径 + 卡拉卡方案 + 星曜战判据 + 分盘变体)', () => {
+		// eslint-disable-next-line global-require
+		const AstroConst = require('../../constants/AstroConst');
+		const groups = (AstroConst.INDIA_DASHA_VARIANT_SPECS || []).map((sp) => ({ key: sp.key, labels: sp.options.map((o) => o.label) }))
+			.concat([
+				{ key: 'nakCount', labels: AstroConst.INDIA_NAKSHATRA_COUNT_OPTIONS.map((o) => o.label) },
+				{ key: 'karaka', labels: AstroConst.INDIA_KARAKA_SCHEME_OPTIONS.map((o) => o.label) },
+				{ key: 'yuddha', labels: AstroConst.INDIA_YUDDHA_CRITERION_OPTIONS.map((o) => o.label) },
+			])
+			.concat((AstroConst.INDIA_VARGA_VARIANT_CHARTS || []).map((c) => ({ key: `varga-${c.key}`, labels: c.options.map((o) => o.label) })));
+		expect(groups.length).toBeGreaterThan(20);
+		expect(groups.filter((g) => !shortLabelsUnique(g.labels))).toEqual([]);
+	});
 });

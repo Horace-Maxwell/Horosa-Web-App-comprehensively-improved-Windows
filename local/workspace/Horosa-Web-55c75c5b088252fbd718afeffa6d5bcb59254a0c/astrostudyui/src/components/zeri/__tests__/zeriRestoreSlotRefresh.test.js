@@ -18,7 +18,7 @@ const HOST_FILES = fs.readdirSync(DIR).filter((f)=>/ZeriMain\.js$/.test(f) && f 
 const usesSharedRestore = (f)=>fs.readFileSync(path.join(DIR, f), 'utf8').includes('restoreZeriWorkbenchFromCase(this');
 const scopeOf = (f)=>{
 	const src = fs.readFileSync(path.join(DIR, f), 'utf8');
-	const m = src.match(/restoreZeriWorkbenchFromCase\(this,\s*([A-Z_]+|'[a-z]+')\)/);
+	const m = src.match(/restoreZeriWorkbenchFromCase\(this,\s*([A-Z_]+|'[a-z]+')(?:,\s*\{[^}]*\})?\)/);
 	if(!m){ return null; }
 	if(m[1].startsWith("'")){ return m[1].slice(1, -1); }
 	const c = src.match(new RegExp(`const ${m[1]}\\s*=\\s*'([a-z]+)'`));
@@ -27,9 +27,6 @@ const scopeOf = (f)=>{
 // 不走共享还原件的宿主:还原由内嵌页自己做(内嵌页还原后按当前盘 + 宿主三段重存本槽),理由逐个写明
 const OWN_RESTORE = {
 	'QimenZeriMain.js': '奇门择日与主盘共用 fields,工作台还原在宿主 restoreWorkbenchFromCase,内嵌奇门页还原并重存',
-	'LiurengZeriMain.js': '六壬择日没有工作台存案态,内嵌六壬页按事盘还原并重存',
-	'SanshiZeriMain.js': '三式择日没有工作台存案态,内嵌三式页按事盘还原并重存',
-	'TaiyiZeriMain.js': '太乙择日没有工作台存案态,宿主请内嵌太乙页 restoreCase,还原后重存',
 };
 
 afterEach(()=>{ setGlobalStore({}); jest.clearAllMocks(); });

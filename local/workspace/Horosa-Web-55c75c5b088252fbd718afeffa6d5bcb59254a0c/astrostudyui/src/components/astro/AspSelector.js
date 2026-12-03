@@ -75,7 +75,7 @@ class AspSelector extends Component{
 	}
 
 	renderGlyph(item){
-		return <span className="xq-pick-glyph" style={{fontFamily: AstroConst.AstroFont}}>{AstroText.AstroMsg[item]}</span>;
+		return <span className="xq-pick-glyph" aria-hidden="true" style={{fontFamily: AstroConst.AstroFont}}>{AstroText.AstroMsg[item]}</span>;
 	}
 
 	render(){

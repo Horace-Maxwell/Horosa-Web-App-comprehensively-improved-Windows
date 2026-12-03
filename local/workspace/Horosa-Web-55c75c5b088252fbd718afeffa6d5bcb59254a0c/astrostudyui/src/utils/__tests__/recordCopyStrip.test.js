@@ -30,7 +30,7 @@ describe('复制记录剥离表', ()=>{
 		expect(R('components/user/ChartList.js')).toContain("toRecordCopy(rec, { titleKey: 'name', suffix: '(副本)' })");
 		expect(R('components/user/CaseList.js')).toContain("toRecordCopy(rec, { titleKey: 'event', suffix: '(副本)' })");
 		expect(R('components/user/ChartData.js')).toContain("toRecordCopy(snap, { titleKey: 'name', suffix: '(历史版)' })");
-		expect(R('components/user/CaseData.js')).toContain("toRecordCopy(snap, { titleKey: 'event', suffix: '(历史版)' })");
+		expect(R('components/user/CaseData.js')).toContain("toRecordCopy(snap, { titleKey: 'event', suffix: '(历史版)', keepVerdict: true })");   // 历史版是同一次问事:断语与结果照留(副本不计应验率)
 		['ChartList', 'CaseList', 'ChartData', 'CaseData'].forEach((n)=>expect([n, /delete dup\.cid/.test(R(`components/user/${n}.js`))]).toEqual([n, false]));
 	});
 });

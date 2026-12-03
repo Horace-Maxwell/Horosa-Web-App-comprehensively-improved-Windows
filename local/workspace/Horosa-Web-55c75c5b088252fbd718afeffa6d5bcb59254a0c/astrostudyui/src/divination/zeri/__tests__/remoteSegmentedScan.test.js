@@ -45,7 +45,7 @@ describe('runSegmentedRemoteScan', ()=>{
 	it('总范围 >1830 天拒;结束早于开始拒', async ()=>{
 		const fetchFn = jest.fn();
 		await expect(runSegmentedRemoteScan({ payload: { ...basePayload, endDate: '2032-01-01' }, fetchFn })).rejects.toThrow('最长支持 1830 天');
-		await expect(runSegmentedRemoteScan({ payload: { ...basePayload, endDate: '2026-08-01' }, fetchFn })).rejects.toThrow('时间段无效');
+		await expect(runSegmentedRemoteScan({ payload: { ...basePayload, endDate: '2026-08-01' }, fetchFn })).rejects.toThrow('时间范围无效');
 		expect(fetchFn).not.toHaveBeenCalled();
 	});
 

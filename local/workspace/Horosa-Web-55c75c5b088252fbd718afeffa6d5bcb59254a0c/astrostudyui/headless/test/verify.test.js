@@ -145,6 +145,21 @@ describe('② 判据:是 / 否 / 不知道', ()=>{
 		assert.equal(t({ field: 'birthYear', gte: 1950 }, c), false);
 		assert.equal(t({ field: 'note', exists: false }, c), true);          // 空串 = 没有
 		assert.equal(t({ field: 'nope', eq: 'x' }, c), false);               // 资料里没写 = 否(不是不知道)
+		// 三态列:写了 unknown 的,空格子与「unknown」一类的词记「不知道」;「否」仍是「否」
+		const tri = CASE('t', { fields: { suicide: 'no', divorced: 'unknown', orphaned: '', age: 'Unknown', kids: '3', src: '待考' } });
+		assert.equal(t({ field: 'suicide', eq: 'yes', unknown: true }, tri), false);
+		assert.equal(t({ field: 'divorced', eq: 'yes', unknown: true }, tri), null);
+		assert.equal(t({ field: 'divorced', eq: 'yes' }, tri), false);       // 不写 unknown = 老口径
+		assert.equal(t({ field: 'orphaned', eq: 'yes', unknown: true }, tri), null);
+		assert.equal(t({ field: 'nope', eq: 'yes', unknown: true }, tri), null);
+		assert.equal(t({ field: 'age', gte: 60, unknown: true }, tri), null);   // 词不分大小写
+		assert.equal(t({ field: 'kids', gte: 2, unknown: true }, tri), true);
+		assert.equal(t({ field: 'src', eq: 'x', unknown: ['待考'] }, tri), null);
+		assert.equal(t({ field: 'divorced', eq: 'unknown', unknown: ['待考'] }, tri), true);   // 自己给词表时,只认给的那几个
+		assert.equal(t({ field: 'divorced', exists: true, unknown: true }, tri), false);      // 「unknown」不算有资料
+		assert.equal(t({ field: 'divorced', exists: false, unknown: true }, tri), true);
+		assert.equal(t({ not: { field: 'divorced', eq: 'yes', unknown: true } }, tri), null); // 「不知道」取反还是「不知道」
+		assert.throws(()=>t({ field: 'divorced', eq: 'yes', unknown: 'x' }, tri), K.VerifyError);
 		assert.equal(t({ field: 'gender', regex: '^fe' }, c), true);
 		assert.equal(t({ category: '1947 births' }, c), true);
 		assert.equal(t({ category: 'Birthplace Paris', prefix: true }, c), true);
@@ -195,6 +210,12 @@ describe('③ 三种命题与裁决', ()=>{
 		const [c] = run([{ kind: 'association', feature: '男', label: '刃', minLift: '3' }], { correction: 'none' });
 		assert.deepEqual([c.table.featureAndLabel, c.table.labelOnly, c.significant, c.liftOk, c.verdict], [10, 0, true, false, 'not_supported']);   // 显著但提升不到门槛
 	});
+	it('association 双侧:强负相关(有前件且结果是的一例都没有)照常给裁决,不判样本不足', ()=>{
+		// 前件 = 女,结果 = 羊刃:女的一例都没有羊刃(a = 0),男里 10 例有;双侧看任一方向,c 够数即可
+		const [x] = run([{ kind: 'association', feature: { not: '男' }, label: '刃', alternative: 'two-sided', minSupport: 5 }], { correction: 'none' });
+		assert.deepEqual([x.table.featureAndLabel, x.table.labelOnly], [0, 10]);
+		assert.equal(x.verdict === 'insufficient', false);
+	});
 	it('association:例数不够 / 边际为零 = 样本不足(不给 p 的裁决)', ()=>{
 		const [a] = run([{ kind: 'association', feature: '男', label: '乾', minCases: 100 }]);
 		assert.equal(a.verdict, 'insufficient');
@@ -223,6 +244,38 @@ describe('③ 三种命题与裁决', ()=>{
 		assert.equal(none[0].threshold, '5.0000000e-02'); assert.equal(bonf[0].threshold, '2.5000000e-02');
 		assert.deepEqual(holm.map((x)=>x.threshold), ['2.5000000e-02', '5.0000000e-02']);     // a 的 p 更小,先按 alpha/2;b 再按 alpha/1
 		assert.deepEqual(none.map((x)=>x.verdict), ['holds', 'not_supported']);
+	});
+	it('🔴 报告用的显示说明不进判定层:holm 按顺序已停的那一条标出来;p 与门槛写出来一样而实际不等时多给几位', ()=>{
+		const def = { define: { 刃: { technique: 'bazi', contains: '羊刃' } } };
+		const p = K.binomialExact(10, 40, 1n, 2n, 'two-sided');
+		// 两条 p 相同,alpha = 1.5 p:第一条按 alpha / 2 判,没过 → 到此为止;第二条那一档的门槛是 alpha,它的 p 不大于门槛,仍记不支持
+		const alpha = `${p.num * 3n}/${p.den * 2n}`;
+		const st = [{ id: 'a', kind: 'rate', feature: '刃', p0: '1/2', alpha }, { id: 'b', kind: 'rate', feature: '刃', p0: '1/2', alpha }];
+		const holm = K.evaluateClaimDetailed(K.compileClaim({ ...def, statements: st, correction: 'holm' }), cases);
+		assert.deepEqual(holm.statements.map((x)=>x.verdict), ['not_supported', 'not_supported']);
+		assert.deepEqual(holm.hints, { b: { sequentialStop: true } });
+		assert.deepEqual(holm.statements, K.evaluateClaim(K.compileClaim({ ...def, statements: st, correction: 'holm' }), cases), '判定层内容与不带说明时逐字相同');
+		assert.ok(!('sequentialStop' in holm.statements[1]), '说明不写进命题结果');
+		// 门槛比 p 只大 / 小一万亿分之一:8 位写出来相同,多给几位才看得出
+		const big = 10n ** 12n;
+		const above = K.evaluateClaimDetailed(K.compileClaim({ ...def, statements: [{ id: 'a', kind: 'rate', feature: '刃', p0: '1/2', alpha: `${p.num * (big + 1n)}/${p.den * big}` }], correction: 'none' }), cases);
+		assert.equal(above.statements[0].verdict, 'holds'); assert.equal(above.statements[0].p, above.statements[0].threshold);
+		assert.notEqual(above.hints.a.pMore, above.hints.a.thresholdMore); assert.ok(above.hints.a.pMore.length > above.statements[0].p.length);
+		const below = K.evaluateClaimDetailed(K.compileClaim({ ...def, statements: [{ id: 'a', kind: 'rate', feature: '刃', p0: '1/2', alpha: `${p.num * (big - 1n)}/${p.den * big}` }], correction: 'none' }), cases);
+		assert.equal(below.statements[0].verdict, 'not_supported'); assert.equal(below.statements[0].p, below.statements[0].threshold);
+		assert.notEqual(below.hints.a.pMore, below.hints.a.thresholdMore); assert.ok(!below.hints.a.sequentialStop);
+		// 平常的情形没有说明
+		assert.deepEqual(K.evaluateClaimDetailed(K.compileClaim({ ...def, statements: [{ id: 'a', kind: 'rate', feature: '刃', p0: '1/2', alpha: '0.05' }], correction: 'none' }), cases).hints, {});
+		// 报告:照说明写
+		const cert = { title: '', cases: { count: 40, source: 'x' }, claim: { clock: { now: 'n', tz: 'z' }, techniques: ['bazi'], correction: 'holm' }, run: { inputErrors: 0, missing: 0, cells: {}, environment: { pythonOnly: true, timeoutSec: 300, backendsUsedByTechnique: {} } },
+			statements: holm.statements, display: holm.hints, verdict: 'not_all_hold', fingerprints: { claim: 'c'.repeat(64), cases: 'c'.repeat(64), results: 'c'.repeat(64), statements: 'c'.repeat(64) }, engine: { version: 'v', platform: 'p', arch: 'a', node: 'n' } };
+		const text = V.reportText(cert);
+		assert.match(text, /2\. \[看不出关系\] b\n.*\n.*按顺序已停/);
+		assert.equal(text.split('按顺序已停').length, 2, '只有被截停的那一条带这句');
+		assert.match(text, /起盘环境:只用 Python 排盘服务\(要 Java 的技法起不出来\);每技法时限 300 秒/);
+		const cert2 = { ...cert, claim: { ...cert.claim, correction: 'none' }, statements: below.statements, display: below.hints, run: { ...cert.run, environment: null } };
+		const text2 = V.reportText(cert2);
+		assert.ok(text2.includes(`p = ${below.hints.a.pMore};门槛 ${below.hints.a.thresholdMore}`)); assert.doesNotMatch(text2, /起盘环境/);
 	});
 	it('🔴 校正的条数 = 命题文件里带检验的命题总数:样本不足的那几条也算(够不够要看数据,不能看了数据再决定除以几);「凡…则…」不算', ()=>{
 		const st = [{ id: 'a', kind: 'rate', feature: '刃', p0: '1/2', alpha: '0.05' }, { id: 'b', kind: 'rate', feature: '乾', p0: '1/2', alpha: '0.05', minCases: 1000 },
@@ -265,7 +318,7 @@ describe('③b 凭据复核的两层:判定层必须逐项相同;正文的差异
 	it('四层都对得上 → 一致(full)', ()=>{
 		const r = V.compareCertificates(cert, mk(), {});
 		assert.deepEqual([r.consistent, r.level, r.differing, r.differingTechniques], [true, 'full', [], []]);
-		assert.match(r.lines[0], /复核一致:命题、命例清单、起盘结果、判据计数、判定各层指纹都对得上;裁决 全部命题成立/);
+		assert.match(r.lines[0], /复核一致:命题、命例清单、起盘结果、判据计数、判定各层指纹都对得上;裁决 全部命题(通过|显著支持|未见反例)/);
 	});
 	it('🔴 只有正文不同(换了处理器 / 数学库的末位取整):判定层一致 → 缺省算一致并指出是哪些技法;--strict 算不一致', ()=>{
 		const again = mk({ engine: { version: '9.9.9', platform: 'linux', arch: 'x64' },
@@ -283,7 +336,7 @@ describe('③b 凭据复核的两层:判定层必须逐项相同;正文的差异
 			fingerprints: { ...cert.fingerprints, statements: 's-other' } });
 		const r = V.compareCertificates(cert, changed, {});
 		assert.deepEqual([r.consistent, r.level, r.differing], [false, 'none', ['判定(计数 / 检验值 / 裁决)']]);
-		assert.match(r.lines.join('\n'), /命题 s2:凭据里是「成立」,这里是「证据不足以支持」/);
+		assert.match(r.lines.join('\n'), /命题 s2:凭据里是「显著支持」,这里是「看不出关系」/);
 		const counts = mk({ fingerprints: { ...cert.fingerprints, results: 'r2', statements: 's-other' } });
 		const r2 = V.compareCertificates(cert, counts, {});
 		assert.equal(r2.consistent, false); assert.match(r2.lines.join('\n'), /各条命题的裁决与凭据相同\(差在计数或检验值的细处\)/);
@@ -352,7 +405,7 @@ describe('④ 端到端:命题 → 起盘 → 裁决 → 凭据 → 复核', ()=
 		fs.writeFileSync(path.join(home, 'claim.json'), JSON.stringify(CLAIM()));
 		const r = await runVerify(['claim.json'], home);
 		assert.equal(r.code, 0, r.err + r.out);
-		assert.match(r.out, /\[成立\] 男即乾造/); assert.match(r.out, /\[成立\] 男与乾造/); assert.match(r.out, /裁决:全部命题成立/);
+		assert.match(r.out, /\[(未见反例|显著支持)\] 男即乾造/); assert.match(r.out, /\[(未见反例|显著支持)\] 男与乾造/); assert.match(r.out, /裁决:全部命题(通过|显著支持|未见反例)/);
 		const dir = path.join(home, 'claim.verify');
 		const cert = JSON.parse(fs.readFileSync(path.join(dir, 'certificate.json'), 'utf8'));
 		assert.equal(cert.format, V.FORMAT); assert.equal(cert.verdict, 'holds'); assert.equal(cert.cases.count, 24);
@@ -377,6 +430,31 @@ describe('④ 端到端:命题 → 起盘 → 裁决 → 凭据 → 复核', ()=
 		const moved = tmp(); fs.cpSync(home, path.join(moved, 'copy'), { recursive: true });
 		const chk3 = await runVerify(['--check', path.join(moved, 'copy', 'claim.verify', 'certificate.json'), '--strict'], tmp());
 		assert.equal(chk3.code, 0, chk3.err + chk3.out); assert.match(chk3.out, /复核一致/);
+	});
+	it('--examples N:报告里每个判据列出「是」的前 N 例与命中句;凭据与不加时逐字节相同(看几例不进凭据)', async ()=>{
+		const home = tmp();
+		writeCases(path.join(home, 'cases.csv'), 8);
+		fs.writeFileSync(path.join(home, 'claim.json'), JSON.stringify(CLAIM({ statements: [{ id: 's', kind: 'implication', if: '男', then: '乾造' }] })));
+		const plain = await runVerify(['claim.json', '-o', 'a'], home);
+		const withEx = await runVerify(['claim.json', '-o', 'b', '--examples', '2'], home);
+		assert.equal(plain.code, 0, plain.err + plain.out); assert.equal(withEx.code, 0, withEx.err + withEx.out);
+		const certA = JSON.parse(fs.readFileSync(path.join(home, 'a', 'certificate.json'), 'utf8'));
+		const certB = JSON.parse(fs.readFileSync(path.join(home, 'b', 'certificate.json'), 'utf8'));
+		assert.deepEqual(certB.fingerprints, certA.fingerprints); assert.deepEqual(certB.definitions, certA.definitions);
+		assert.doesNotMatch(fs.readFileSync(path.join(home, 'b', 'certificate.json'), 'utf8'), /「/);
+		// 乾造 看正文:两例,各带正文里含「乾造」的那一行;男 看资料列:两例,没有命中句
+		const block = withEx.out.split('判据(在全部命例上):')[1].split('\n\n')[0].split('\n');
+		const after = (head)=>{ const out = []; for(let i = block.findIndex((l)=>head.test(l)) + 1; i < block.length && /^ {6}是 · /.test(block[i]); i++){ out.push(block[i]); } return out; };
+		const qian = after(/^ {2}乾造:/);
+		assert.equal(qian.length, 2, block.join('\n')); qian.forEach((l)=>assert.match(l, /^ {6}是 · \S+.*:「[^」\n]*乾造[^」\n]*」$/));
+		const man = after(/^ {2}男:/);
+		assert.equal(man.length, 2, block.join('\n')); man.forEach((l)=>assert.doesNotMatch(l, /「/));
+		assert.doesNotMatch(plain.out, / {6}是 · /);
+		// 用法:范围外 / 与 --check 同用 → 退 2
+		for(const bad of [['claim.json', '--examples', '0'], ['claim.json', '--examples', '21'], ['claim.json', '--examples', 'x'], ['--check', path.join(home, 'a', 'certificate.json'), '--examples', '2']]){
+			const r = await runVerify(bad, home);
+			assert.equal(r.code, 2, `${bad.join(' ')} → ${r.code}`);
+		}
 	});
 	it('🔴 本机存的技法设置不进结果:数据目录里改过八字的设置,凭据各层指纹与空目录跑出来的相同(口径只认命题里的 options)', async ()=>{
 		const mk = async (settings)=>{
@@ -425,7 +503,7 @@ describe('④ 端到端:命题 → 起盘 → 裁决 → 凭据 → 复核', ()=
 		fs.writeFileSync(path.join(home, 'c.json'), JSON.stringify(claim));
 		const r = await runVerify(['c.json', '-o', 'out'], home);
 		assert.equal(r.code, 1, r.err + r.out);
-		assert.match(r.out, /\[不成立\(有反例\)\] 甲业即乾造/); assert.match(r.out, /反例:p2、p4、p8、p10/);
+		assert.match(r.out, /\[有反例\] 甲业即乾造/); assert.match(r.out, /反例:p2、p4、p8、p10/);
 		const stat0 = fs.statSync(path.join(home, 'out', 'results.jsonl')).mtimeMs;
 		const again = await runVerify(['c.json', '-o', 'out', '--reuse', '--json'], home);
 		assert.equal(again.code, 1);
@@ -433,6 +511,83 @@ describe('④ 端到端:命题 → 起盘 → 裁决 → 凭据 → 复核', ()=
 		assert.equal(cert.run.reused, true); assert.equal(cert.statements[0].counterexamples, 4);
 		assert.equal(fs.statSync(path.join(home, 'out', 'results.jsonl')).mtimeMs, stat0, '起盘结果没有被重写');
 		assert.doesNotMatch(again.err, /\[batch\] 完成/);
+	});
+	it('🔴 --reuse 只在运行方式也相同时复用:换了每例超时就重跑起盘;运行方式不进凭据指纹', async ()=>{
+		const home = tmp();
+		writeCases(path.join(home, 'cases.csv'), 8);
+		fs.writeFileSync(path.join(home, 'c.json'), JSON.stringify(CLAIM({ statements: [{ id: 's', kind: 'implication', if: '男', then: '乾造' }] })));
+		const r0 = await runVerify(['c.json', '-o', 'out', '--json'], home);
+		assert.equal(r0.code, 0, r0.err + r0.out);
+		const r1 = await runVerify(['c.json', '-o', 'out', '--reuse', '--timeout', '45', '--json'], home);
+		assert.equal(r1.code, 0, r1.err + r1.out); assert.equal(JSON.parse(r1.out).run.reused, false, '换了超时:不复用');
+		const r2 = await runVerify(['c.json', '-o', 'out', '--reuse', '--timeout', '45', '--json'], home);
+		assert.equal(JSON.parse(r2.out).run.reused, true, '超时一样:复用');
+		const r3 = await runVerify(['c.json', '-o', 'out', '--reuse', '-j', '2', '--timeout', '45', '--json'], home);
+		assert.equal(JSON.parse(r3.out).run.reused, true, '并发数不影响结果:照样复用');
+		const r4 = await runVerify(['c.json', '-o', 'out', '--reuse', '--json'], home);
+		assert.equal(JSON.parse(r4.out).run.reused, false, '去掉超时:不复用');
+		assert.deepEqual(JSON.parse(r2.out).fingerprints, JSON.parse(r0.out).fingerprints);
+	});
+	it('🔴 --reuse 认得出「Java 没开时自动只用 Python」:戳按实际生效的记;Java 还没开照样复用,Java 开了就重跑', async ()=>{
+		const home = tmp();
+		writeCases(path.join(home, 'cases.csv'), 8);
+		fs.writeFileSync(path.join(home, 'c.json'), JSON.stringify(CLAIM({ statements: [{ id: 's', kind: 'implication', if: '男', then: '乾造' }] })));
+		// 命令行不写 --python-only:Java 后端没开 → 批量自动只用 Python
+		const auto = (args)=>new Promise((resolve)=>{
+			const env = { ...process.env, HOROSA_HOME: home, HOROSA_SERVER_PORT: `${javaPort}`, HOROSA_CHART_PORT: `${fakePort}` };
+			delete env.HOROSA_SERVER_ROOT;
+			const c = spawn(process.execPath, [VERIFY, ...args, '--no-probe'], { env, cwd: home, stdio: ['ignore', 'pipe', 'pipe'] });
+			CHILDREN.add(c);
+			let out = ''; let err = '';
+			c.stdout.on('data', (b)=>{ out += b; }); c.stderr.on('data', (b)=>{ err += b; });
+			c.on('exit', (code)=>{ CHILDREN.delete(c); resolve({ code, out, err }); });
+		});
+		const r0 = await auto(['c.json', '-o', 'out', '--json']);
+		assert.equal(r0.code, 0, r0.err + r0.out);
+		assert.match(r0.err, /只用 Python 排盘服务/);
+		assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'out', 'results.stamp.json'), 'utf8')).run.pythonOnly, true, '戳记的是实际生效的「只用 Python」');
+		const r1 = await auto(['c.json', '-o', 'out', '--reuse', '--json']);
+		assert.equal(JSON.parse(r1.out).run.reused, true, 'Java 仍没开:照样自动只用 Python,复用');
+		// Java 后端开了:这次不会只用 Python,上次的起盘结果不能沿用
+		const java = http.createServer((req, res)=>{ res.writeHead(503, { 'Content-Type': 'application/json' }); res.end('{"ResultCode":503}'); });
+		await new Promise((r)=>java.listen(javaPort, '127.0.0.1', r));
+		try{
+			const r2 = await auto(['c.json', '-o', 'out', '--reuse', '--json']);
+			assert.equal(JSON.parse(r2.out).run.reused, false, 'Java 开了:重跑起盘');
+		}finally{ await new Promise((r)=>java.close(r)); }
+	});
+	it('🔴 --reuse 反方向:上次 Java 开着跑(结果更全)、这次 Java 没开 / 写了 --python-only → 照常沿用,不删戳重跑', async ()=>{
+		const home = tmp();
+		writeCases(path.join(home, 'cases.csv'), 8);
+		fs.writeFileSync(path.join(home, 'c.json'), JSON.stringify(CLAIM({ statements: [{ id: 's', kind: 'implication', if: '男', then: '乾造' }] })));
+		const auto = (args)=>new Promise((resolve)=>{
+			const env = { ...process.env, HOROSA_HOME: home, HOROSA_SERVER_PORT: `${javaPort}`, HOROSA_CHART_PORT: `${fakePort}` };
+			delete env.HOROSA_SERVER_ROOT;
+			const c = spawn(process.execPath, [VERIFY, ...args, '--no-probe'], { env, cwd: home, stdio: ['ignore', 'pipe', 'pipe'] });
+			CHILDREN.add(c);
+			let out = ''; let err = '';
+			c.stdout.on('data', (b)=>{ out += b; }); c.stderr.on('data', (b)=>{ err += b; });
+			c.on('exit', (code)=>{ CHILDREN.delete(c); resolve({ code, out, err }); });
+		});
+		const stampPath = path.join(home, 'out', 'results.stamp.json');
+		const java = http.createServer((req, res)=>{ res.writeHead(503, { 'Content-Type': 'application/json' }); res.end('{"ResultCode":503}'); });
+		await new Promise((r)=>java.listen(javaPort, '127.0.0.1', r));
+		let r0;
+		try{ r0 = await auto(['c.json', '-o', 'out', '--json']); }finally{ await new Promise((r)=>java.close(r)); }
+		assert.equal(r0.code, 0, r0.err + r0.out);
+		assert.doesNotMatch(r0.err, /只用 Python 排盘服务/);
+		assert.equal(JSON.parse(r0.out).run.environment.pythonOnly, false, '上次 Java 开着:汇总记的是没只用 Python');
+		const stamp0 = fs.readFileSync(stampPath, 'utf8');
+		const results0 = fs.statSync(path.join(home, 'out', 'results.jsonl')).mtimeMs;
+		// Java 关了:这次会自动只用 Python —— 旧结果更全,沿用
+		const r1 = await auto(['c.json', '-o', 'out', '--reuse', '--json']);
+		assert.equal(r1.code, 0, r1.err + r1.out);
+		assert.equal(JSON.parse(r1.out).run.reused, true, 'Java 没开:沿用上次 Java 开着跑出的结果');
+		assert.equal(fs.readFileSync(stampPath, 'utf8'), stamp0, '戳没被删、没被改写');
+		assert.equal(fs.statSync(path.join(home, 'out', 'results.jsonl')).mtimeMs, results0, '起盘结果没有被重写');
+		// 这次明写 --python-only:同样沿用
+		const r2 = await auto(['c.json', '-o', 'out', '--reuse', '--python-only', '--json']);
+		assert.equal(JSON.parse(r2.out).run.reused, true, '写了 --python-only:旧结果更全,沿用');
 	});
 	it('🔴 凭据被改过 / 命例文件变了:复核认得出', async ()=>{
 		const home = tmp();
@@ -480,19 +635,76 @@ describe('④ 端到端:命题 → 起盘 → 裁决 → 凭据 → 复核', ()=
 		assert.equal(cert.cases.count, 60);
 		assert.ok(cert.definitions.every((d)=>d.yes > 0 && d.no > 0 && d.unknown === 0), JSON.stringify(cert.definitions));
 	});
-	it('命题文件写错 → 退 2 并说明(缺 clock、不认识的键、没用到技法、命例文件不存在)', async ()=>{
+	it('🔴 判据只看资料的命题不用起盘(软件里能跑的,命令行同样收):照常判定、出凭据、复核一致;报告写明不用起盘', async ()=>{
+		const home = tmp();
+		writeCases(path.join(home, 'cases.csv'), 12);
+		fs.writeFileSync(path.join(home, 'claim.json'), JSON.stringify(CLAIM({ define: { 男: { field: 'gender', eq: '男' }, 甲: { field: '职业', eq: '甲' } },
+			statements: [{ id: 'r', kind: 'rate', where: '男', feature: '甲', p0: '1/2', minCases: 5 }] })));
+		const r = await runVerify(['claim.json', '--json'], home);
+		assert.ok(r.code === 0 || r.code === 1, r.err + r.out);
+		const cert = JSON.parse(r.out);
+		assert.deepEqual(cert.claim.techniques, []);
+		assert.deepEqual(cert.run.cells, {});
+		assert.equal(cert.statements[0].n, 6);   // 男 6 人里数「甲」
+		assert.match(fs.readFileSync(path.join(home, 'claim.verify', 'report.txt'), 'utf8'), /不用起盘/);
+		assert.ok(fs.existsSync(path.join(home, 'claim.verify', 'cases.jsonl')));
+		const chk = await runVerify(['--check', path.join(home, 'claim.verify', 'certificate.json')], home);
+		assert.equal(chk.code, 0, chk.err + chk.out); assert.match(chk.out, /复核一致/);
+	});
+	it('命题文件写错 → 退 2 并说明(缺 clock、不认识的键、命例文件不存在)', async ()=>{
 		const home = tmp();
 		writeCases(path.join(home, 'cases.csv'), 3);
 		const tryClaim = async (obj)=>{ fs.writeFileSync(path.join(home, 'x.json'), typeof obj === 'string' ? obj : JSON.stringify(obj)); return runVerify(['x.json'], home); };
 		const noClock = CLAIM(); delete noClock.clock;
 		let r = await tryClaim(noClock); assert.equal(r.code, 2); assert.match(r.err, /clock\.now 必填/);
 		r = await tryClaim(CLAIM({ nope: 1 })); assert.equal(r.code, 2); assert.match(r.err, /不认识的键「nope」/);
-		r = await tryClaim(CLAIM({ define: {}, statements: [{ kind: 'rate', feature: { field: 'gender', eq: '男' }, p0: '1/2' }] })); assert.equal(r.code, 2); assert.match(r.err, /没有用到任何技法/);
 		r = await tryClaim(CLAIM({ cases: { file: 'missing.csv' } })); assert.equal(r.code, 2); assert.match(r.err, /命例文件不存在/);
 		r = await tryClaim('{oops'); assert.equal(r.code, 2); assert.match(r.err, /不是合法 JSON/);
 		r = await tryClaim(CLAIM({ clock: { now: '昨天' } })); assert.equal(r.code, 2); assert.match(r.err, /clock/);
 		r = await runVerify([], home); assert.equal(r.code, 2);
 		r = await runVerify(['--explain'], home); assert.equal(r.code, 0); assert.match(r.out, /命题三种/);
+	});
+});
+
+describe('④a 命例文件的编号列:大小写 / 空格子 / map 指定列', ()=>{
+	it('🔴 编号列写成「ID」且有空格子:每一例都对得回结果(没有「没有结果」的例);凭据记下起盘环境', async ()=>{
+		const home = tmp();
+		const lines = ['ID,姓名,date,time,zone,lat,lon,gender'];
+		for(let i = 0; i < 12; i++){
+			const p2 = (x)=>`${x}`.padStart(2, '0');
+			lines.push(`${i % 3 === 0 ? '' : `k${i}`},人${i},${1960 + i}-${p2(1 + i)}-${p2(3 + i)},${p2(i)}:15,+08:00,30.5,114.3,${i % 2 ? '男' : '女'}`);
+		}
+		fs.writeFileSync(path.join(home, 'cases.csv'), `${lines.join('\n')}\n`);
+		fs.writeFileSync(path.join(home, 'claim.json'), JSON.stringify(CLAIM()));
+		const r = await runVerify(['claim.json'], home);
+		assert.ok(r.code === 0 || r.code === 1, r.err + r.out);
+		const dir = path.join(home, 'claim.verify');
+		const cert = JSON.parse(fs.readFileSync(path.join(dir, 'certificate.json'), 'utf8'));
+		assert.equal(cert.cases.count, 12);
+		assert.equal(cert.run.missing, 0, '每一例都要对得回起盘结果');
+		assert.equal(cert.run.cells.bazi.ok, 12);
+		const manifest = fs.readFileSync(path.join(dir, 'cases.jsonl'), 'utf8').split('\n').filter(Boolean).map((l)=>JSON.parse(l));
+		manifest.forEach((row)=>{ assert.deepEqual(Object.keys(row).filter((k)=>k.trim().toLowerCase() === 'id'), ['id'], '清单里编号只留一列'); });
+		assert.deepEqual(manifest.slice(0, 3).map((x)=>x.id), ['r1', 'k1', 'k2']);
+		assert.deepEqual(cert.run.environment, { pythonOnly: true, timeoutSec: 120, backendsUsedByTechnique: cert.run.environment.backendsUsedByTechnique });
+		assert.match(fs.readFileSync(path.join(dir, 'report.txt'), 'utf8'), /起盘环境:只用 Python 排盘服务/);
+		assert.doesNotMatch(fs.readFileSync(path.join(dir, 'report.txt'), 'utf8'), /没有结果的/);
+		const chk = await runVerify(['--check', path.join(dir, 'certificate.json')], home);
+		assert.equal(chk.code, 0, chk.err + chk.out); assert.match(chk.out, /复核一致/);   // 复核只看两次对不对得上,与命题成不成立无关
+	});
+	it('🔴 cases.map 指了编号列:整理清单时用那一列;往批量传的 --map 不再带 id(清单里的 id 已是定好的唯一编号)', async ()=>{
+		const home = tmp();
+		const lines = ['档号,id,姓名,date,time,zone,lat,lon,gender'];
+		for(let i = 0; i < 6; i++){ lines.push(`A${i},,人${i},197${i}-03-0${i + 1},0${i}:30,+08:00,31,121,${i % 2 ? '男' : '女'}`); }
+		fs.writeFileSync(path.join(home, 'cases.csv'), `${lines.join('\n')}\n`);
+		fs.writeFileSync(path.join(home, 'claim.json'), JSON.stringify(CLAIM({ cases: { file: 'cases.csv', map: { id: '档号' } }, statements: [{ id: '男即乾造', kind: 'implication', if: '男', then: '乾造', minSupport: 1 }] })));
+		const r = await runVerify(['claim.json'], home);
+		assert.equal(r.code, 0, r.err + r.out);
+		const dir = path.join(home, 'claim.verify');
+		const cert = JSON.parse(fs.readFileSync(path.join(dir, 'certificate.json'), 'utf8'));
+		assert.equal(cert.run.missing, 0); assert.equal(cert.run.cells.bazi.ok, 6);
+		const rows = fs.readFileSync(path.join(dir, 'results.jsonl'), 'utf8').split('\n').filter(Boolean).map((l)=>JSON.parse(l));
+		assert.deepEqual(rows.map((x)=>x.key).sort(), ['A0', 'A1', 'A2', 'A3', 'A4', 'A5']);
 	});
 });
 
@@ -561,5 +773,17 @@ describe('⑤ 运行包带上了命题验证', ()=>{
 		// 示例命题的命例文件就在它旁边(相对路径)
 		const claim = JSON.parse(fs.readFileSync(path.join(dir, 'examples', 'verify', 'claim-sample.json'), 'utf8'));
 		assert.equal(claim.cases.file, 'cases-sample.csv');
+	});
+});
+
+describe('内核的 SHA-256 与 Node crypto 逐字相同(内核同一份文件也在桌面页面里跑,不依赖 crypto 模块)', ()=>{
+	it('各种长度、多字节字、代理项对、落单的代理项、填充边界', ()=>{
+		const crypto = require('crypto');
+		const cases = ['', 'abc', '典籍「羊刃」〔典1〕', '😀 emoji', '\ud800 落单', '\udc00\ud800', JSON.stringify({ a: [1, 2, '三命'], b: '\u0000' })];
+		for(let len = 50; len < 140; len += 1){ cases.push('a'.repeat(len)); cases.push('甲'.repeat(len)); }
+		let seed = 12345;
+		const rnd = ()=>{ seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+		for(let i = 0; i < 300; i += 1){ let s = ''; const n = Math.floor(rnd() * 300); for(let j = 0; j < n; j += 1){ s += String.fromCharCode(Math.floor(rnd() * 0xffff)); } cases.push(s); }
+		cases.forEach((s)=>assert.equal(K.sha256(s), crypto.createHash('sha256').update(s, 'utf8').digest('hex')));
 	});
 });

@@ -7,6 +7,7 @@ import { clearModuleAISnapshot } from '../../../utils/moduleAiSnapshot';
 import { castSourceKey, castChartFor, castFailureKeeps } from '../../../utils/derivedChartSource';
 import { sendScopedFields } from '../../../utils/scopedFieldsSink';
 import { LIURENG_PAGE_SETTINGS } from './castLayout';
+import { resolveZhangShengKey } from '../../liureng/LRZhangSheng';
 
 export const inputMethods = {
 	onFieldsChange(field){
@@ -230,9 +231,20 @@ export const inputMethods = {
 	},
 
 	onWuXingChange(val){
+		// 选「自动」回到缺省档:不再锁定,按当前课的日干立刻回算(与起课时 requests 同一取法);
+		// 「自动·十干」= 随日干本身取十干长生
+		if(val === 'auto' || val === 'auto_gan'){
+			const dayGanZi = (this.state.liureng && this.state.liureng.nongli && this.state.liureng.nongli.dayGanZi) || '';
+			const autoWx = resolveZhangShengKey(val, dayGanZi.substr(0, 1), this.state.wuxing);
+			this.setState({ wuxing: autoWx, wuxingUserSet: false, wuxingAutoGan: val === 'auto_gan' }, ()=>{
+				this.saveLiuRengAISnapshot(null, this.state.liureng, this.state.runyear, autoWx, this.state.guireng);
+			});
+			return;
+		}
 		this.setState({
 			wuxing: val,
 			wuxingUserSet: true,   // 用户明选 → 此后起课不再按日干重置
+			wuxingAutoGan: false,
 		}, ()=>{
 			this.saveLiuRengAISnapshot(null, this.state.liureng, this.state.runyear, val, this.state.guireng);
 		});

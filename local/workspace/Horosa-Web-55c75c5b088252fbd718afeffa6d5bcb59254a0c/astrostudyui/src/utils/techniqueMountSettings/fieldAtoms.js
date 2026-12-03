@@ -111,12 +111,16 @@ const numRangeOptions = (from, to, labelFn)=>{
 	return out;
 };
 
-// 大限命盘宫位序 0–11；流月农历 1–12；流日农历 1–31（含大月 31）；流时时辰序 0–11（子起）。
+// 大限命盘宫位序 0–11；流月农历 1–12；流日:八字按公历日 1–31、紫微按农历日 1–30(农历大月三十日、小月二十九日,没有三十一);流时时辰序 0–11（子起）。
 export const ZIWEI_DAXIAN_OPTIONS = numRangeOptions(0, 11, (i)=>`宫位序 ${i}`);
+// 大限按起运岁序第 N 个(1–12):静态档名说得清选的是哪一段(第 1 个 = 起运那一限);快照按岁序换成该限所在宫
+export const ZIWEI_DAXIAN_ORD_OPTIONS = numRangeOptions(1, 12, (i)=>`第 ${i} 个大限`);
 
 export const LUNAR_MONTH_OPTIONS = numRangeOptions(1, 12, (i)=>`${i}月`);
 
 export const LUNAR_DAY_OPTIONS = numRangeOptions(1, 31, (i)=>`${i}日`);
+
+export const ZIWEI_LUNAR_DAY_OPTIONS = numRangeOptions(1, 30, (i)=>`${i}日`);
 
 const SHICHEN_LABELS = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 

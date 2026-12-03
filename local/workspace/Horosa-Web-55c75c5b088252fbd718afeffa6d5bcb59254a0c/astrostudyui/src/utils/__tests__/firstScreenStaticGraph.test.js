@@ -22,6 +22,10 @@ const FIRST_SCREEN_FORBIDDEN = {
 	'components/aianalysis/TaskCenterPanel.js': '任务中心抽屉:随铃铛懒加载',
 	'components/help/techniqueHelpRegistry.js': '技法手册注册表(三十多本手册):页眉打开操作手册弹窗才懒加载 TechniqueHelpModalBody',
 	'utils/aiAnalysisExport.js': '会话 docx / 工作区备份 zip(连带 docx 库):轻消费方只存文件,从 utils/fileSave 取',
+	'utils/aiExport.js': 'AI导出整套(连带各技法快照构造 / 段清单 / 导出格式,数百 KB):页头「AI导出」点了才 import(),设置弹窗是懒加载件 AIExportSettingsModal',
+	'components/user/ChartList.js': '星盘列表(连带存储健康 / 统一恢复 / 删除日志 / 交换格式):列表抽屉第一次打开才懒加载(recordDrawers 的 makeLazyBoundary)',
+	'components/user/CaseList.js': '事盘列表:同上,随事盘列表抽屉懒加载',
+	'utils/unifiedBackup.js': '全量备份构造(连带验证断语库 / 典籍 / AI 工作区 / 记录库各段与 jszip):自动备份真打备份时才 import()(布局层只接壳层定时器)',
 	'utils/aiAnalysisContext.js': '挂载快照(连带各技法主组件的无头起盘):只在 AI 分析 / 导出 / 工具执行时用',
 	'utils/techniqueMountSettings.js': '各技法挂载设置(连带多个技法主组件):只在 AI 分析 / 设置面用',
 	// 门面拆成子模块后,直接引子模块也不许进首屏:下面三份各自连带技法组件(其余子模块都经 schema 走到它们)

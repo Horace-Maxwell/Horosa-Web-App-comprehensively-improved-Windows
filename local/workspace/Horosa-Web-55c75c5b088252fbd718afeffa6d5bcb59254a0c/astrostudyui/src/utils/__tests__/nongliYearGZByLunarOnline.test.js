@@ -27,3 +27,25 @@ describe('联机 nongli 补 yearGZByLunar', ()=>{
 		expect(r.yearGZByLunar).toBe('测试值');
 	});
 });
+
+describe('联机 nongli 补 dayBoundaryLunar(随日界进位的农历月日)', ()=>{
+	beforeEach(()=>{ request.mockReset(); window.localStorage.clear(); });
+	test('「23 点算第二天」23:30:后端只给当日 → 补次日;不进位档补当日;后端字段不动', async()=>{
+		request.mockResolvedValue({ Result: { year: '二〇〇六', month: '四月', day: '廿六', monthInt: 4, dayInt: 26, dayGanZi: '壬子' } });
+		const on = await fetchPreciseNongli({ ...params, date: '2006-05-23', time: '23:30', after23NewDay: 1 });
+		expect(on.dayBoundaryLunar).toEqual({ monthNum: 4, dayNum: 27, leap: false });
+		expect(on.dayInt).toBe(26);
+		const off = await fetchPreciseNongli({ ...params, date: '2006-05-23', time: '23:31', after23NewDay: 0 });
+		expect(off.dayBoundaryLunar).toEqual({ monthNum: 4, dayNum: 26, leap: false });
+	});
+	test('除夕 23:30「23 点算第二天」:补的是正月初一', async()=>{
+		request.mockResolvedValue({ Result: { monthInt: 12, dayInt: 30 } });
+		const r = await fetchPreciseNongli({ ...params, date: '2007-02-17', time: '23:30', after23NewDay: 1 });
+		expect(r.dayBoundaryLunar).toEqual({ monthNum: 1, dayNum: 1, leap: false });
+	});
+	test('本地历法结果自带 ziwei* 键 → 不另补', async()=>{
+		request.mockResolvedValue({ Result: { monthInt: 4, dayInt: 26, ziweiMonthNum: 4, ziweiDayNum: 26, yearGZByLunar: '丙戌' } });
+		const r = await fetchPreciseNongli({ ...params, date: '2006-05-22', time: '10:00' });
+		expect(r.dayBoundaryLunar).toBeUndefined();
+	});
+});

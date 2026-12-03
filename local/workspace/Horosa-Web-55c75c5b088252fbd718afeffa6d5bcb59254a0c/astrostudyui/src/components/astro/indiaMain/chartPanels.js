@@ -313,7 +313,7 @@ export const chartPanelMethods = {
 				page="india"
 				className="horosa-india-quick-dock"
 				hasResult={!!this.props.value}
-				dispatch={this.props.dispatch}
+				note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch}
 			/>
 		);
 	},

@@ -1,0 +1,17 @@
+/* 星阙 Horosa 图片资产的共用配色(金 / 黑,与 horosa-skill 同一套)。render.sh 渲染明暗两版。 */
+:root {
+  --ink: #15130f; --ink-2: #5a5346; --ink-3: #8a8270;
+  --gold: #9a7536; --gold-soft: #f3ead8;
+  --card: #ffffff; --line: #e4ddcf; --chip-bg: #faf6ee;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+  --serif: "Songti SC", STSong, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+html[data-theme="dark"] {
+  --ink: #f4eee2; --ink-2: #cfc5b3; --ink-3: #9a917f;
+  --gold: #e8c486; --gold-soft: #2a2419;
+  --card: #15130f; --line: #3a342b; --chip-bg: #15130f;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent; }
+body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }

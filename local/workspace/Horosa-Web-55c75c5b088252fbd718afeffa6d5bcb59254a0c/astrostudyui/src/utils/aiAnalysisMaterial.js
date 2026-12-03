@@ -21,11 +21,17 @@ export function decodeTextSmart(arrayBuffer){
 	return { text: tryDecode('utf-8', false) || '', encoding: 'utf-8-lossy' };
 }
 
-function readFileAsArrayBuffer(file){
+// signal(可选):中途取消 —— 读到一半就停(FileReader.abort),回 AbortError
+export function abortError(){ const e = new Error('aborted'); e.name = 'AbortError'; return e; }
+export function throwIfAborted(signal){ if(signal && signal.aborted){ throw abortError(); } }
+function readFileAsArrayBuffer(file, signal){
 	return new Promise((resolve, reject)=>{
+		if(signal && signal.aborted){ reject(abortError()); return; }
 		const reader = new FileReader();
-		reader.onload = ()=>resolve(reader.result);
-		reader.onerror = ()=>reject(reader.error || new Error('file.read.failed'));
+		const onAbort = ()=>{ try{ reader.abort(); }catch(e){ /* 已读完 */ } reject(abortError()); };
+		if(signal){ signal.addEventListener('abort', onAbort, { once: true }); }
+		reader.onload = ()=>{ if(signal){ signal.removeEventListener('abort', onAbort); } resolve(reader.result); };
+		reader.onerror = ()=>{ if(signal){ signal.removeEventListener('abort', onAbort); } reject(reader.error || new Error('file.read.failed')); };
 		reader.readAsArrayBuffer(file);
 	});
 }
@@ -109,14 +115,19 @@ export async function sha256Hex(buffer){
 	return Array.from(new Uint8Array(digest)).map((item)=>item.toString(16).padStart(2, '0')).join('');
 }
 
-export async function parseMaterialFile(file){
+// opts.signal(可选):中途取消(读文件、编码、送去抽文字都认;取消 = 抛 AbortError)
+export async function parseMaterialFile(file, opts){
 	if(!file){
 		throw new Error('material.file.required');
 	}
+	const signal = opts && opts.signal ? opts.signal : null;
 	const kind = guessKind(file);
-	const arrayBuffer = await readFileAsArrayBuffer(file);
+	const arrayBuffer = await readFileAsArrayBuffer(file, signal);
+	throwIfAborted(signal);
 	const base64Data = await arrayBufferToBase64(arrayBuffer);
+	throwIfAborted(signal);
 	const fileHash = await sha256Hex(arrayBuffer);
+	throwIfAborted(signal);
 	let extracted = null;
 	if(kind === 'txt' || kind === 'md'){
 		const decoded = decodeTextSmart(arrayBuffer);   // 复用已读字节,按编码识别解码
@@ -139,7 +150,7 @@ export async function parseMaterialFile(file){
 			fileName: file.name || '未命名资料',
 			mimeType: file.type || '',
 			base64Data,
-		});
+		}, { signal });
 		extracted = rsp && rsp.Result ? rsp.Result : null;
 	}
 	if(!extracted){

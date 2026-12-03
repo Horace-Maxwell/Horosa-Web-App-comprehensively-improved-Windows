@@ -7,24 +7,21 @@ import { Component } from 'react';
 import { readGlobalZeriSnapshotExplainRows } from '../../utils/zeriSnapshotPrefs';
 import { zeriCaseSnapshotText, refreshZeriSlot, restoreZeriWorkbenchFromCase, buildZeriCasePayload, beginScanRun, scanRunIsCurrent, plottedFieldsOf, canonicalJson } from './zeriCaseRestore';
 import GuoLaoChartMain from '../guolao/GuoLaoChartMain';
-import { QIZHENG_ZERI_LOCKED } from '../../divination/zeri/zeriPageCalibre';
+import { QIZHENG_ZERI_LOCKED, QIZHENG_ZERI_LEGACY_SAVED, qizhengWorkbenchToRecord } from '../../divination/zeri/zeriPageCalibre';
 import { GUOLAO_AYANAMSA_PAGE_ONLY_KEY } from '../guolao/GuoLaoChartStyle';
 import QizhengZeriWorkbench, { qizhengWorkbenchParamFields } from './QizhengZeriWorkbench';
 import { buildFullDefaults } from './zeriOptionDefaults';
 import ZeriHostEntry from './ZeriHostEntry';
 import { openKentangCaseDrawer } from '../../utils/kentangCaseSave';
-import DateTime from '../comp/DateTime';
-import { convertLatToStr, convertLonToStr } from '../astro/AstroHelper';
 import { newQizhengLeaf, newQizhengGroup, compileQizhengTree } from '../../divination/zeri/qizhengZeriConditionTypes';
 import { fetchQizhengElectionScan, fetchQizhengElectionExplain } from '../../services/electionScan';
-import { runSegmentedRemoteScan } from '../../divination/zeri/scanOrchestrator';
-import { wallTextToMs, msToWallText } from '../../divination/zeri/hourlyScanEngine';
+import { runSegmentedRemoteScan, remoteIntervalRows } from '../../divination/zeri/scanOrchestrator';
 import { buildQizhengZeriSnapshotExtra } from '../../divination/zeri/qizhengZeriSnapshot';
 import { qizhengZeriSchemeStore } from '../../divination/zeri/schemeStore';
 import { fetchChart } from '../../services/astro';
 import { mergeEmbedPatch, withEmbedPatch, chartParamWithEmbedPatch } from '../../utils/scopedFieldsSink';
 import { castChartFor } from '../../utils/derivedChartSource';
-import { pad2, todayStr, mkField, mkDT } from './zeriHostUtils';
+import { mkField, mkDT, zeriGeoFromPick, zeriInitialGeo, zeriGeoFromFields, zeriPlotZone } from './zeriHostUtils';
 
 const ZERI_SCOPE = 'qizhengzeri';
 const ZERI_LABEL = '七政择日';
@@ -35,26 +32,26 @@ function initialTree(){
 
 // 工作台缺省参数(远端扫描口径)
 export function qizhengZeriDefaultOptions(){
-	return { su28Mode: 2, nodeType: 'mean', lilithType: 'mean' };
+	return { su28Mode: 2, nodeType: 'mean', nodeMode: 'northKetuSouthRahu', lilithType: 'mean' };
 }
 // 完整口径(工作台全部参数的出厂值;构造 / 载入存案 / 载入方案三处共用,见 zeriOptionDefaults)
 export function qizhengZeriFullDefaultOptions(){
 	return buildFullDefaults(qizhengWorkbenchParamFields(), qizhengZeriDefaultOptions());
 }
+// 载入方案 / 历史 / 存案时:改向前存的没有罗计南北一项 → 按当时实际的北罗南计补(见 zeriPageCalibre.QIZHENG_ZERI_LEGACY_SAVED)
+qizhengZeriFullDefaultOptions.legacySaved = QIZHENG_ZERI_LEGACY_SAVED;
 
 export default class QizhengZeriMain extends Component{
 	constructor(props){
 		super(props);
-		const today = todayStr();
-		const now = new Date();
-		const nowText = `${today} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
+		const { geo: geo0, today, nowText } = zeriInitialGeo(props.fields);   // 起始地点跟主盘(没有 = 北京),此刻按该地时区(不是本机钟面)
 		this.state = {
 			searchOpen: false,
 			embedPatch: {},	// 内嵌页左栏亲手改的字段:只进本宿主,不写主盘(见 utils/scopedFieldsSink)
 			embedRev: 0,
 			pickText: nowText,
 			cfg: { startDate: today, startTime: '00:00', endDate: today, endTime: '23:59' },
-			geo: { zone: '+08:00', lon: '116e28', lat: '39n54', gpsLon: 116.46, gpsLat: 39.9, ad: 1, pos: '北京' },
+			geo: geo0,
 			// 远端扫描口径(判别力 pytest 金标证:su28Mode 两档宿界差/nodeType 罗计位差/lilithType 孛位差)
 			options: qizhengZeriFullDefaultOptions(),
 			tree: initialTree(),
@@ -63,6 +60,7 @@ export default class QizhengZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: 0,
 		};
 		this.unmounted = false;
@@ -81,6 +79,7 @@ export default class QizhengZeriMain extends Component{
 		this.onPickInterval = this.onPickInterval.bind(this);
 		this.explainRow = this.explainRow.bind(this);
 		this.onGeoChange = this.onGeoChange.bind(this);
+		this.reloadFromBoard = this.reloadFromBoard.bind(this);
 		this.composeAiSnapshot = this.composeAiSnapshot.bind(this);
 		this.onEmbedFieldsChange = this.onEmbedFieldsChange.bind(this);
 	}
@@ -123,7 +122,7 @@ export default class QizhengZeriMain extends Component{
 			date: dt.format ? dt.format('YYYY/MM/DD') : '',
 			time: dt.format ? dt.format('HH:mm:ss') : '',
 			ad: 1,
-			zone: geo.zone !== undefined ? geo.zone : '+08:00',
+			zone: fields.zone && fields.zone.value !== undefined ? fields.zone.value : (geo.zone !== undefined ? geo.zone : '+08:00'),   // 与内嵌页 fields 同一时区(底盘才交得下去)
 			lon: geo.lon,
 			lat: geo.lat,
 			gpsLon: geo.gpsLon,
@@ -188,32 +187,22 @@ export default class QizhengZeriMain extends Component{
 	}
 
 	onGeoChange(rec){
-		if(!rec){
-			return;
-		}
-		if(rec.gpsLng !== undefined || rec.lng !== undefined){
-			const gpsLat = rec.gpsLat !== undefined ? rec.gpsLat : rec.lat;
-			const gpsLon = rec.gpsLng !== undefined ? rec.gpsLng : rec.lng;
-			this.setState({
-				geo: {
-					...(this.state.geo || {}),
-					gpsLat,
-					gpsLon,
-					lat: convertLatToStr(gpsLat),
-					lon: convertLonToStr(gpsLon),
-					pos: rec.name || (this.state.geo && this.state.geo.pos) || '',
-					zone: rec.zone !== undefined && rec.zone !== null ? rec.zone : (this.state.geo && this.state.geo.zone),
-				},
-			});
-			return;
-		}
-		this.setState({ geo: { ...(this.state.geo || {}), ...rec } });
+		// 选地点 → 时区按新地点在时间范围起始日求(zeriHostUtils.zeriGeoFromPick,九家同一口径)
+		const geo = zeriGeoFromPick(this.state.geo, rec, this.state.cfg && this.state.cfg.startDate);
+		if(geo){ this.setState({ geo }); }
+	}
+
+	// 「从主盘重载」:地点换成当前命盘的(时区按地点在起始日求,之后随起始日重求)
+	reloadFromBoard(){
+		const geo = zeriGeoFromFields(this.props.fields, this.state.cfg && this.state.cfg.startDate);   // 时区按起始日求(主盘的是出生那天的)
+		if(geo){ this.setState({ geo }); }
 	}
 
 	// 载入存案 / 方案的打底口径(zeriCaseRestore / 工作台方案载入):出厂完整缺省,不取会话现值
 	zeriFullDefaultOptions(){
 		return qizhengZeriFullDefaultOptions();
 	}
+	get zeriLegacySavedOptions(){ return QIZHENG_ZERI_LEGACY_SAVED; }
 
 	// 载入存案时还原扫描冻结口径用(zeriCaseRestore):与 runSearch 同一编译器
 	compileScanTree(tree){
@@ -247,6 +236,7 @@ export default class QizhengZeriMain extends Component{
 			gpsLon: geo.gpsLon,
 			su28Mode: o.su28Mode !== undefined ? o.su28Mode : 2,
 			nodeType: o.nodeType || 'mean',
+			nodeMode: o.nodeMode === 'northRahuSouthKetu' ? 'northRahuSouthKetu' : 'northKetuSouthRahu',
 			lilithType: o.lilithType || 'mean',
 			conditions: compiled,
 		};
@@ -280,41 +270,29 @@ export default class QizhengZeriMain extends Component{
 		}
 		// 运行代次:扫描途中载入存案会作废这一次(取消 + 推进代次),之后的进度 / 结果 / 收尾都不再写(见 zeriCaseRestore)
 		const run = beginScanRun(this);
+		this._scanAt = '';
+		// 开扫即作废上一轮的快照判读(缓存清空 + 推进代次):否则取消后留下的部分结果挂着上一轮的「设定 vs 实际」,
+		// 设定列却按本轮冻结的条件树配 —— 两棵树错配;上一轮在途的预取也会落进这一轮
+		this._snapshotExplains = null;
+		this._explainEpoch = (this._explainEpoch || 0) + 1;
 		this._abort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort(){ this.signal.aborted = true; } };
-		this.setState({ scanning: true, results: null, truncated: false, scanErr: '', scanProgress: null, scanEpoch: this.state.scanEpoch + 1 });
+		this.setState({ scanning: true, results: null, truncated: false, scanErr: '', cancelled: null, scanProgress: null, scanEpoch: this.state.scanEpoch + 1 });
 		try{
 			const out = await runSegmentedRemoteScan({
 				payload: this.buildScanPayload(compiled),
 				fetchFn: fetchQizhengElectionScan,
 				signal: this._abort.signal,
-				onProgress: (p)=>{ if(!this.unmounted && scanRunIsCurrent(this, run)){ this.setState({ scanProgress: p }); } },
+				// 命中边扫边上屏(与本地家 / 天星同):每段完成即按完成时同一套映射写进结果表;取消时留着这部分
+				onProgress: (p)=>{
+					if(this.unmounted || !scanRunIsCurrent(this, run)){ return; }
+					this._scanAt = (p && p.at) || this._scanAt;
+					this.setState({ scanProgress: p, results: p && p.partial && p.partial.length ? remoteIntervalRows(p.partial) : this.state.results });
+				},
 			});
 			if(this.unmounted || !scanRunIsCurrent(this, run)){
 				return;
 			}
-			// durationMin:后端 start/end 是扫描 zone 的墙钟串——按 UTC 假定手动差分
-			// (本机处 DST 时区且区间跨换令时刻,new Date 字符串解析会偏 ±60 分,审查实抓);
-			// pickEnd=end 内缩 1 分钟(边界分钟是判定翻转瞬间,本地引擎同律;恰在边界起盘
-			// 可能落界外侧出上一时辰盘)。
-			const wallMs = (s)=>{
-				const m = /^(-?\d+-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(`${s}`);
-				return m ? wallTextToMs(`${m[1]} ${m[2]}`) : NaN;   // 墙钟单一来源(0-99 年不走 Date.UTC)
-			};
-			const fmtWall = msToWallText;   // 年补足 4 位(墙钟单一来源)
-			const rows = (out.intervals || []).map((iv)=>{
-				const sMs = wallMs(iv.start);
-				const eMs = wallMs(iv.end);
-				const ok = Number.isFinite(sMs) && Number.isFinite(eMs);
-				return {
-					start: iv.start,
-					end: iv.end,
-					pick: iv.pick,
-					pickEnd: ok && eMs - sMs > 60000 ? fmtWall(eMs - 60000) : iv.pick,
-					startMs: 0,
-					endMs: 0,
-					durationMin: ok ? Math.max(1, Math.round((eMs - sMs) / 60000)) : 1,
-				};
-			});
+			const rows = remoteIntervalRows(out.intervals);   // 墙钟差分时长 / pickEnd 内缩一分钟(scanOrchestrator 单源)
 			this.setState({ scanning: false, results: rows, truncated: !!out.truncated }, ()=>{
 				// 扫描完成即重存本槽:内嵌七政页在场且有盘 → 它按「七政全文 + 择时三段」重存(此前直写三段版,把全文顶掉);
 				// 降级自足:kinastro 档 / chart 断链下内嵌页产不出基底文本 → 写宿主三段兜底(否则槽恒空、扫出结果导出却报无内容)。
@@ -326,7 +304,12 @@ export default class QizhengZeriMain extends Component{
 				return;
 			}
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 存案 / 快照都写「只扫到 某日」)
+				this.setState({ scanning: false, scanProgress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } }, ()=>{
+					// 部分结果也按本轮口径预取前 N 行判读(与扫完同一条路),取齐后重存本槽快照
+					refreshZeriSlot(this, 'qizhengzeri');
+					this.prefetchSnapshotExplains(this.state.results);
+				});
 			}else{
 				this.setState({ scanning: false, scanErr: (e && e.message) || '择时失败' });
 			}
@@ -382,6 +365,7 @@ export default class QizhengZeriMain extends Component{
 				tree: this._scanUiTree || this.state.tree,	// 冻结树:与命中行同源(活树曾致条件描述≠结果,复审 F5)
 				results: this.state.results,
 				truncated: this.state.truncated,
+				cancelled: this.state.cancelled,
 				explainAt: (row, i)=>(this._snapshotExplains ? this._snapshotExplains[i] || null : null),   // 预取缓存
 			});
 			return extra ? `${baseText ? `${baseText}\n\n` : ''}${extra}` : baseText;
@@ -397,18 +381,19 @@ export default class QizhengZeriMain extends Component{
 		// 工作台扫描口径(宿制/罗计交点/月孛)进 pick 后显示盘:母组件按 fields.doubingSu28/guolaoNodeType/
 		// guolaoLilithType 优先(guolaoSu28ModeFromFields/guolaoFieldValue),此前硬编 2/mean/mean → 显示盘≠命中判定口径。
 		const o = (frozen && this._scanOptions) || this.state.options || {};
+		const qz = qizhengWorkbenchToRecord(o);
 		return withEmbedPatch({
 			date: mkField(t),
 			time: mkField(t.clone ? t.clone() : t),
 			ad: mkField(1),
-			zone: mkField(geo.zone !== undefined ? geo.zone : '+08:00'),
+			zone: mkField(zeriPlotZone(geo, this.state.pickText, frozen && this._scanGeo)),   // 点选起盘按扫描口径;否则按起盘那天求(随起始日变的时区不配旧钟面)
 			lon: mkField(geo.lon),
 			lat: mkField(geo.lat),
 			gpsLat: mkField(geo.gpsLat),
 			gpsLon: mkField(geo.gpsLon),
 			pos: mkField(geo.pos || ''),
 			gender: mkField(1),
-			timeAlg: mkField(1),
+			timeAlg: mkField(qz.timeAlg),
 			// 七政 fieldsToParams/GuoLaoInput 消费全键(缺则 undefined.value 红屏——真机两连抓;
 			// 值=主页默认档,grep 两文件 fields.<k>.value 全集补齐)
 			name: mkField('七政择日'),
@@ -416,22 +401,22 @@ export default class QizhengZeriMain extends Component{
 			strongRecption: mkField(0),
 			simpleAsp: mkField(0),
 			virtualPointReceiveAsp: mkField(0),
-			doubingSu28: mkField(o.su28Mode !== undefined && o.su28Mode !== null && `${o.su28Mode}` !== '' ? Number(o.su28Mode) : 2),
+			doubingSu28: mkField(qz.doubingSu28),   // 工作台口径单源 qizhengWorkbenchToRecord(AI 存择日事盘起正文同取)
 			guolaoAyanamsa: mkField(''),
 			// 恒星岁差只认本页:空档即郑式(左栏显示的就是起盘用的),不回落七政页记住的岁差
 			[GUOLAO_AYANAMSA_PAGE_ONLY_KEY]: mkField(1),
-			guolaoBodyMode: mkField('taiyin'),
-			guolaoEqTropicalAnchor: mkField('dongzhi'),
-			guolaoGufaPrecess: mkField(0),
+			guolaoBodyMode: mkField(qz.guolaoBodyMode),
+			guolaoEqTropicalAnchor: mkField(qz.guolaoEqTropicalAnchor),
+			guolaoGufaPrecess: mkField(qz.guolaoGufaPrecess),
 			// 命主取法 / 行运法 / 童限基数留空 = 随本页左栏(内嵌页右栏与 AI 内容都按本页的显示偏好取,底板不再写死)
 			guolaoLifeMasterMode: mkField(''),
-			guolaoLifeMode: mkField('asc'),
-			guolaoLilithType: mkField(o.lilithType === 'true' ? 'true' : 'mean'),
+			guolaoLifeMode: mkField(qz.guolaoLifeMode),
+			guolaoLilithType: mkField(qz.guolaoLilithType),
 			guolaoMinorLimitType: mkField(''),
-			guolaoNodeMode: mkField('north_ketu'),
-			guolaoNodeType: mkField(o.nodeType === 'true' ? 'true' : 'mean'),
+			guolaoNodeMode: mkField(qz.guolaoNodeMode),
+			guolaoNodeType: mkField(qz.guolaoNodeType),
 			guolaoTongxianBase: mkField(''),
-			guolaoTrueSolarTime: mkField('true'),
+			guolaoTrueSolarTime: mkField(qz.guolaoTrueSolarTime),
 			guolaoTuibianMethod: mkField('jiyuan'),
 			houseStartMode: mkField(0),
 			szshape: mkField(0),
@@ -498,6 +483,7 @@ export default class QizhengZeriMain extends Component{
 					onCfgChange={(cfg)=>this.setState({ cfg })}
 					geo={this.state.geo}
 					onGeoChange={this.onGeoChange}
+					onReloadFromBoard={zeriGeoFromFields(this.props.fields) ? this.reloadFromBoard : undefined}
 					options={this.state.options}
 					onOptionsChange={(options)=>this.setState({ options })}
 					optionDefaults={qizhengZeriFullDefaultOptions}
@@ -518,6 +504,7 @@ export default class QizhengZeriMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

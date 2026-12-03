@@ -386,25 +386,26 @@ describe('lifeMasterBy 命主取法', ()=>{
 			expect(p.lifeMaster).toBe(tian.lifeMaster);
 		});
 	});
-	test('applyLifeMasterOption(Java 盘后处理):ming_branch 改命宫支值;year_branch/缺省不动;幂等', ()=>{
+	test('applyLifeMasterOption(Java 盘后处理):命宫支(缺省)/ 生年支两档都就地取值;幂等', ()=>{
 		const mk = ()=>({ yearZi: '子', lifeHouseIndex: 4, lifeMaster: LIFE_MASTER['子'], houses: Array.from({ length: 12 }, (_, i)=>({ ganzi: `甲${'子丑寅卯辰巳午未申酉戌亥'[i]}` })) });
 		const a = applyLifeMasterOption(mk(), 'ming_branch');
 		expect(a.lifeMaster).toBe(LIFE_MASTER['辰']);
 		expect(applyLifeMasterOption(a, 'ming_branch').lifeMaster).toBe(LIFE_MASTER['辰']);   // 幂等
 		expect(applyLifeMasterOption(mk(), 'year_branch').lifeMaster).toBe(LIFE_MASTER['子']);
-		expect(applyLifeMasterOption(mk(), undefined).lifeMaster).toBe(LIFE_MASTER['子']);
+		expect(applyLifeMasterOption({ ...mk(), lifeMaster: LIFE_MASTER['辰'] }, 'year_branch').lifeMaster).toBe(LIFE_MASTER['子']);   // 来回切也就地取值
+		expect(applyLifeMasterOption(mk(), undefined).lifeMaster).toBe(LIFE_MASTER['辰']);   // 缺省 = 命宫支(《全书》「安命主」)
 		expect(applyLifeMasterOption(null, 'ming_branch')).toBe(null);
 	});
 	test('🔴 [哨兵] 两处本地 opts 读选项且保留 fallback 字面量;Java 路径后处理带 needsLocalEngine 闸', ()=>{
 		const fs = require('fs'); const path = require('path');
 		const src = readSource(path.resolve(__dirname, '..', 'ZiWeiMain.js'));
-		const hits = src.match(/lifeMasterBy: ZWEngineOptions\.lifeMasterBy \|\| 'year_branch'/g) || [];
+		const hits = src.match(/lifeMasterBy: ZWEngineOptions\.lifeMasterBy \|\| 'ming_branch'/g) || [];
 		expect(hits.length).toBe(2);                             // 禁区⑤有意识退役:显式选项+fallback
 		const apply = src.match(/applyLifeMasterOption\(/g) || [];
 		expect(apply.length).toBeGreaterThanOrEqual(2);          // 两条 Java 盘路径都接了后处理
-		expect(src).toMatch(/!ziweiNeedsLocalEngine\(\)\)\{ applyLifeMasterOption\(/);   // 只在 Java 盘路径跑(防观察盘错基)
+		expect(src).toContain('(!ziweiNeedsLocalEngine() || result.localEngineSkipped)){ applyLifeMasterOption(');   // 只在 Java 盘路径跑(含越界回退;防观察盘错基)
 		const { ZWEngineOptions: opts } = require('../ziweiOptions');
-		expect(opts.lifeMasterBy).toBe('year_branch');           // 默认值哨兵
+		expect(opts.lifeMasterBy).toBe('ming_branch');           // 默认值哨兵(《全书》卷二「安命主」按命宫支)
 	});
 });
 

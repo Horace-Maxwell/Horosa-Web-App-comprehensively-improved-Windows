@@ -47,7 +47,8 @@ describe('缺省关 + 勾选后才拼装', ()=>{
 		const i = exp.indexOf('buildAIExportLegendSection(usedExportKey)');
 		expect(i).toBeGreaterThan(0);
 		expect(exp.slice(Math.max(0, i - 400), i)).toContain('isAIExportLegendEnabled()');
-		const hdr = fs.readFileSync(path.join(SRC, 'components', 'homepage', 'PageHeader.js'), 'utf8');
+		// AI导出设置弹窗已从页头拆成懒加载件(不进首屏)
+		const hdr = fs.readFileSync(path.join(SRC, 'components', 'homepage', 'AIExportSettingsModal.js'), 'utf8');
 		expect(hdr).toContain('data-ai-export-legend="1"');
 		expect(hdr).toContain('prefs.legend === true');
 	});

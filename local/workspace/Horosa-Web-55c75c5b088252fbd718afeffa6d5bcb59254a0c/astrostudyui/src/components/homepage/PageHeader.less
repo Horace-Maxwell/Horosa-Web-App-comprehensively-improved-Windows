@@ -356,7 +356,7 @@
   grid-template-columns: minmax(310px, 430px) minmax(420px, 1fr) minmax(160px, 230px);
   gap: 18px;
   padding: 0 22px;
-  background: #050607;
+  background: #0f0e0c;
   color: #f2e7d2;
 }
 
@@ -751,7 +751,8 @@
   }
 }
 
-.astroUserbox .astroBrandText {
+.astroUserbox[data-density='0'] .astroBrandText,
+.astroUserbox[data-density='1'] .astroBrandText {
   display: inline !important;
 }
 
@@ -760,9 +761,12 @@
 }
 
 .userbox.astroUserbox {
-  grid-template-columns: minmax(292px, 390px) minmax(430px, 1fr) minmax(126px, 170px) !important;
-  gap: 12px !important;
-  padding: 0 22px !important;
+  // 页头三列:左组(品牌 + 新命盘)/ 当前模块 / 右组(命令 + 工具)。左右两列等分剩余宽、最少按内容宽(minmax(max-content, 1fr)),
+  // 当前模块在正中且永远不与两侧相压(此前模块绝对定位在正中,窄窗 / 放大档时压到「AI导出」上;两侧再挤就整条越出窗口、右端工具被裁)。
+  // 权重 0,2,0 已高过媒体查询里给 .userbox 的列宽 / 间距,不靠 !important
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  gap: 12px;
+  padding: 0 22px;
 }
 
 .astroUserbox .astroCommandCenter {
@@ -777,7 +781,70 @@
   flex: 0 0 auto;
 }
 
-.astroUserbox .astroPrimaryCommand :global(span:not(.anticon)),
-.astroUserbox .astroHeaderCommand :global(span:not(.anticon)) {
+.astroUserbox[data-density='0'] .astroPrimaryCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='1'] .astroPrimaryCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='0'] .astroHeaderCommand :global(span:not(.anticon)) {
   display: inline-flex !important;
+}
+
+
+.astroUserbox .astroCurrentModule {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+}
+
+.astroRightGroup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+
+// 逐级收紧(data-density,utils/headerDensity 按页头自己的布局宽判;上面「只在 0 / 1 档显示字」的两条与这里互补):
+//   1 = 「AI导出 / 设置 / 帮助」只留图标(读屏名与悬停提示照旧);2 = 再收品牌字、「新命盘」只留图标;3 = 收紧间距与内边距
+.astroUserbox[data-density='1'] .astroHeaderCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='2'] .astroHeaderCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='3'] .astroHeaderCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='2'] .astroPrimaryCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='3'] .astroPrimaryCommand :global(span:not(.anticon)),
+.astroUserbox[data-density='2'] .astroBrandText,
+.astroUserbox[data-density='3'] .astroBrandText {
+  display: none;
+}
+
+.astroUserbox[data-density='2'] .astroBrand,
+.astroUserbox[data-density='3'] .astroBrand {
+  min-width: 0;
+  gap: 12px;
+}
+
+.astroUserbox[data-density='2'] .astroPrimaryCommand,
+.astroUserbox[data-density='3'] .astroPrimaryCommand {
+  min-width: 0;
+}
+
+.astroUserbox[data-density='1'] .astroCommandCenter,
+.astroUserbox[data-density='2'] .astroCommandCenter {
+  gap: 10px;
+  padding-right: 8px;
+}
+
+.userbox.astroUserbox[data-density='3'] {
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.astroUserbox[data-density='3'] .astroCommandCenter,
+.astroUserbox[data-density='3'] .astroUtilityBar,
+.astroUserbox[data-density='3'] .astroRightGroup {
+  gap: 4px;
+  padding-right: 0;
+}
+
+.astroUserbox[data-density='3'] .astroCurrentModule {
+  min-width: 0;
+  padding: 0 8px;
 }

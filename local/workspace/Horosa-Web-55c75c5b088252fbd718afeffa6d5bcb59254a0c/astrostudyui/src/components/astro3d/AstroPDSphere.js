@@ -1141,9 +1141,11 @@ class AstroPDSphere extends Component{
 						/>
 						<span style={{ minWidth: 58, fontVariantNumeric: 'tabular-nums' }}>{this.getPxPerYear().toFixed(1)} px/年</span>
 						<Button size="small" style={BTN_DARK} onClick={()=>this.setTlZoom(null, null)}>适配</Button>
-						{/* 年龄轴岁数可选:覆写 pdYears(数据与轴同步扩展),默认跟主限法设置 */}
+						{/* 年龄轴岁数可选:覆写 pdYears(数据与轴同步扩展),默认跟主限法设置。
+						    前后两段说明字跟控制行同色(行上的 #8fa3c2,与「缩放」同一档):这条控制行恒暗,不取随主题变的次级字色
+						    (亮色主题下那是宣纸档的深灰,压在 #070b14 上只有 3.6:1) */}
 						<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-							<span style={{ color: 'var(--horosa-text-secondary)' }}>年龄轴 0–</span>
+							<span>年龄轴 0–</span>
 							<Select
 								size="small" value={this.getAxisYears()} style={{ width: 72 }} dropdownMatchSelectWidth={false}
 								dropdownClassName="horosa-pdsphere-dark-pop"
@@ -1151,7 +1153,7 @@ class AstroPDSphere extends Component{
 							>
 								{AGE_YEARS_OPTIONS.map((y)=>(<Select.Option key={y} value={y}>{y}</Select.Option>))}
 							</Select>
-							<span style={{ color: 'var(--horosa-text-secondary)' }}>岁 · ⌘/Ctrl+滚轮缩放 · 滚轮横移 · 点章即播</span>
+							<span>岁 · ⌘/Ctrl+滚轮缩放 · 滚轮横移 · 点章即播</span>
 						</span>
 						<span style={{ flex: 1 }} />
 						<span><span style={{ color: DIRECT_HEX }}>●</span> 顺向 Direct</span>

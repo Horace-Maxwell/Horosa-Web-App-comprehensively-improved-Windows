@@ -144,19 +144,25 @@ def test_guard_and_span():
 
 # ── 全链同口径判别锚(2026-08-29 审查实抓四病防回潮) ──
 
-def test_rahu_is_ascending_node_mainline():
-    """罗睺=升交点直取(Java QizhengMoiraRuleService「North Node→罗」全链同口径);
-    曾互换(计都吃 node、罗睺+180°)——直锚 swisseph 升交点黄经,非自比对宫。"""
+def test_node_convention_north_ketu_by_default():
+    """罗计南北与七政页同值同义:缺省(含旧请求没带 nodeMode)北计南罗 —— 计都在升交点、罗睺在对冲(星命家旧说);
+    nodeMode=northRahuSouthKetu 北罗南计 —— 罗睺在升交点。直锚 swisseph 升交点黄经,非自比对宫。"""
     import swisseph
     res, _f = swisseph.calc_ut(JD_ANCHOR, swisseph.MEAN_NODE, swisseph.FLG_SWIEPH)
     node_lon = res[0] % 360.0
     m = _ctx().moment(JD_ANCHOR)
-    assert abs(m.lon('罗睺') - node_lon) < 1e-9
+    assert abs(m.lon('计都') - node_lon) < 1e-9
     # horosa_circular_delta_assert_v1(Windows 侧测试修;建议上游化):对冲断言必须用圆距,
     # 裸 (Δ-180)%360 在精确对冲时随 libm 尾差落 0+ε 或 360-ε 两侧 —— Windows 实测
     # 359.99999999999994(=360-6e-14,产品值正确、断言模界脆断;alcabitius 同族平台尾差)。
-    _ketu_delta = (m.lon('计都') - node_lon - 180.0) % 360.0
+    _rahu_delta = (m.lon('罗睺') - node_lon - 180.0) % 360.0
+    assert min(_rahu_delta, 360.0 - _rahu_delta) < 1e-9
+    m2 = _ctx({'nodeMode': 'northRahuSouthKetu'}).moment(JD_ANCHOR)
+    assert abs(m2.lon('罗睺') - node_lon) < 1e-9
+    _ketu_delta = (m2.lon('计都') - node_lon - 180.0) % 360.0
     assert min(_ketu_delta, 360.0 - _ketu_delta) < 1e-9
+    m3 = _ctx({'nodeMode': 'northKetuSouthRahu'}).moment(JD_ANCHOR)
+    assert abs(m3.lon('计都') - node_lon) < 1e-9
 
 
 def test_ziqi_is_purple_cloud_28y():

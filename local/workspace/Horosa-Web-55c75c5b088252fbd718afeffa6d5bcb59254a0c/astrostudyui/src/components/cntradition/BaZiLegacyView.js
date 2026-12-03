@@ -28,7 +28,7 @@ const AUX_KEYS = [
 	['tai', '胎元'],
 	['ming', '命宫'],
 	['shen', '身宫'],
-	['ming12', '命宫'],
+	['ming12', '串宫'],   // 自命宫起排的十二串宫,不再与上一张「命宫」卡同名
 ];
 
 const STEM_COLOR = {
@@ -169,7 +169,7 @@ class LegacyPillar extends Component{
 					{needBranchRelation ? line('地支', relationText(item.branch)) : null}
 					{line('藏干', hiddenText(item))}
 					{line('空亡', item.xunEmpty)}
-					{line('干支', item.ganziPhase)}
+					{line('星运', item.ganziPhase)}   {/* 日干在本柱地支的十二长生(与新版细盘「星运」同义) */}
 					{line('纳音', item.naying)}
 					{gods.length ? line('神煞', gods.join('、')) : null}
 				</div>
@@ -466,7 +466,7 @@ export class BaZiLegacyMain extends Component{
 						<strong>{gender}</strong>
 						<span>{name}</span>
 						<span>农历:{getNongliText(bazi)}</span>
-						<span>直接时间:{clockTime}</span>
+						<span>钟表时间:{clockTime}</span>
 						<span>真太阳时:{solarTime}</span>
 						<span>计算基准:{timeAlgNames[timeAlgVal] || '真太阳时'}</span>
 						<p>{getExtraLine(bazi)}</p>

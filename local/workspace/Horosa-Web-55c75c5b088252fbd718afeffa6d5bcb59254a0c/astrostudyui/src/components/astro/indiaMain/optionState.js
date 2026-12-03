@@ -22,7 +22,7 @@ export const DASHA_SYSTEM_LABEL = {
 	dwisaptatiSama: 'Dwisaptati-sama 七二均（72 年 · 条件）',
 	shashtihayani: 'Shashtihayani 六十（60 年 · 条件）',
 	shattrimshaSama: 'Shattrimsha-sama 三六均（36 年 · 条件）',
-	chara: 'Chara 耆那星座大运（Jaimini · 按座推）',
+	chara: 'Chara 星座大运（Jaimini · 按座推）',
 	taraDasha: 'Tāra 大运（kendra 强度序 · Vimshottari 年表 · 120 年）',
 	akkg: 'AKKG 大运（Karaka Kendradi Graha · AK 播种 · 二轮补足）',
 };
@@ -53,8 +53,8 @@ export const DASHA_SEED_OPTIONS = [
 		{ value: 'sreeLagna', label: 'Sree Lagna 吉祥上升' },
 	] },
 	{ label: '副星 · 虚点', options: [
-		{ value: 'gulika', label: 'Gulika 土曜子' },
-		{ value: 'maandi', label: 'Maandi 摩底' },
+		{ value: 'gulika', label: 'Gulika 土曜子(土段中点)' },
+		{ value: 'maandi', label: 'Maandi 摩底(土段起点)' },
 		{ value: 'dhuma', label: 'Dhuma 烟' },
 		{ value: 'vyatipata', label: 'Vyatipata' },
 		{ value: 'parivesha', label: 'Parivesha 晕' },
@@ -146,3 +146,6 @@ export const VARGA_GRID_DEFAULT = [1, 9, 10, 12];
 export function indiaSnapshotScope(techniqueScope){
 	return techniqueScope && techniqueScope !== 'india' ? techniqueScope : undefined;
 }
+
+// 九曜中文名(后端行星键 → 中文;行运对照、Chara 座主等显示共用这一份)
+export const JYOTISH_PLANET_CN = Object.freeze({ Sun: '太阳', Moon: '月亮', Mars: '火星', Mercury: '水星', Jupiter: '木星', Venus: '金星', Saturn: '土星', 'North Node': '罗睺', 'South Node': '计都' });

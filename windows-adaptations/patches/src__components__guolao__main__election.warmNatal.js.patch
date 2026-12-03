@@ -1,16 +1,16 @@
 diff --git a/astrostudyui/src/components/guolao/main/election.js b/astrostudyui/src/components/guolao/main/election.js
-index 4d41f90d..3f8f4533 100644
+index a64f2d76..1bc59a01 100644
 --- a/astrostudyui/src/components/guolao/main/election.js
 +++ b/astrostudyui/src/components/guolao/main/election.js
-@@ -7,6 +7,7 @@ import { fetchQizhengElection } from '../../../services/qizheng';
- import { getMagneticDeclination } from '../electionGeomag';
+@@ -8,6 +8,7 @@ import { getMagneticDeclination } from '../electionGeomag';
  import { paramsWithMoiraTransit } from './params';
+ import { guolaoNodeModeFromFields } from './aspectsNodeMode';
  import { toSlashDate, parseDateParts } from '../../../utils/dateStrSafe';
 +import { guolaoSunriseMode } from './params';
  
  export const electionMethods = {
  	// ── 天星择日双轮(pick 盘式)数据链 ──
-@@ -79,8 +80,44 @@ export const electionMethods = {
+@@ -83,8 +84,44 @@ export const electionMethods = {
  		});
  	},
  

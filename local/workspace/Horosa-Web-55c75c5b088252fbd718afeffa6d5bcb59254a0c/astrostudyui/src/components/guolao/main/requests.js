@@ -3,9 +3,10 @@
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import { claimTrigger, settleTrigger, identityOf } from '../../../utils/singleTrigger';
 import * as Constants from '../../../utils/constants';
-import { GUOLAO_CHART_STYLE_QIZHENG } from '../GuoLaoChartStyle';
+import { GUOLAO_CHART_STYLE_QIZHENG, GUOLAO_CHART_STYLE_PICK } from '../GuoLaoChartStyle';
 import { fetchKinastroQizheng, fetchMoiraQizhengRules } from '../../../services/qizheng';
 import { saveModuleAISnapshot, saveModuleAISnapshotLazy } from '../../../utils/moduleAiSnapshot';
+import { guolaoElectionRows, buildGuolaoElectionSnapshotText } from '../electionRows';
 import { isIncompleteMoiraRules } from './format';
 import { clonePlain, applyGuolaoNodeMode, hasGuolaoRiseSetFields } from './aspectsNodeMode';
 import { GUOLAO_SU28_CACHE_REV, guolaoMem, pushCache, buildGuolaoKey, isChartObjMatchParams, isChartObjSameNatal, fetchGuolaoChartCached, GUOLAO_COMPOSITE_EMPTY } from './chartCache';
@@ -285,6 +286,19 @@ export const requestMethods = {
 		return result;
 	},
 
+	// 天星择日双轮盘式下:快照末尾附 [天星择日双轮](与右下双列表同一份行数据;择时时刻 = 流年时刻)。其余盘式原样
+	withElectionSection(base){
+		const st = this.state || {};
+		if(st.chartStyle !== GUOLAO_CHART_STYLE_PICK || !st.electionData){ return base; }
+		try{
+			const declination = this.resolveElectionDeclination();
+			const rows = guolaoElectionRows({ electionData: st.electionData, transitChartObj: this.shownMoiraTransitChartObj(), moiraRules: st.moiraRules, election: st.electionOptions, declination });
+			const tp = paramsWithMoiraTransit(this.props.fields, st.moiraTransitTime) || {};
+			const sec = buildGuolaoElectionSnapshotText({ rows, election: st.electionOptions, declination, at: tp.date ? `${tp.date} ${tp.time || ''}`.trim() : '', lifeMode: st.eleLifeMode });
+			return sec ? `${base}${base ? '\n\n' : ''}${sec}` : base;
+		}catch(e){ return base; }
+	},
+
 	saveGuolaoAISnapshot(params, result){
 		const p = params || this.genParams();
 		const r = result || this.state.chartObj;
@@ -296,7 +310,7 @@ export const requestMethods = {
 		// 命主取法 / 行运法 / 童限 / 年界按本页显示偏好写(与右栏、大限环同源)
 		const displayPrefs = this.state ? this.state.guolaoDisplay : null;
 		saveModuleAISnapshotLazy(this.props.techniqueScope || 'guolao', ()=>{
-			const base = buildGuolaoSnapshotTextV2(p, r, planetDisplay, fields, this.state ? this.state.moiraRules : null, displayPrefs) || '';
+			const base = this.withElectionSection(buildGuolaoSnapshotTextV2(p, r, planetDisplay, fields, this.state ? this.state.moiraRules : null, displayPrefs) || '');
 			// 择日宿主经 composeAiSnapshot 拼接择时三段(scope 化,主七政页零影响)
 			if(typeof this.props.composeAiSnapshot === 'function'){
 				try{ return `${this.props.composeAiSnapshot(base) || base}`; }catch(e){ return base; }
@@ -320,7 +334,7 @@ export const requestMethods = {
 				// 带本盘出生签名写槽(与 saveGuolaoAISnapshot 同一份 meta):不带则刷新一次后槽失去签名,对话挂载认不出是这位命主
 				meta = guolaoSnapshotMeta(p);
 				if(p && r){
-					text = `${buildGuolaoSnapshotTextV2(p, r, this.props.planetDisplay, this.props.fields, this.state ? this.state.moiraRules : null, this.state ? this.state.guolaoDisplay : null) || ''}`.trim();
+					text = this.withElectionSection(`${buildGuolaoSnapshotTextV2(p, r, this.props.planetDisplay, this.props.fields, this.state ? this.state.moiraRules : null, this.state ? this.state.guolaoDisplay : null) || ''}`.trim());
 				}
 			}else if(moduleName === 'guolao-qizhengkin' && (this.props.techniqueScope || 'guolao') === 'guolao'){
 				// 🔴 全站共用槽只归主页实例应答:择日内嵌实例(techniqueScope='qizhengzeri')在

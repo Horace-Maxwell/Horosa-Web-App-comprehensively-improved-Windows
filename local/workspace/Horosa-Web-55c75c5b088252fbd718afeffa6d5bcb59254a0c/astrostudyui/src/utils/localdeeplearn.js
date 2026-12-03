@@ -27,32 +27,43 @@ function cloneObj(obj){
     return JSON.parse(JSON.stringify(obj));
 }
 
+// 存法版本:2 = 每题三态,没答的(不详)不落键。
+// 旧存法(没有 v)的问卷每题都带缺省值(是非题缺省「否」、年龄题缺省 100),「答了否」与「没动过」分不出 ——
+// 读旧存法时把缺省值一律当「不详」(是非题只认「是」、数值题只认不等于缺省的),免得没填的题被当成「已知为否」进验证统计。
+// (「已知为否」与「没有资料」必须分开,否则统计无效。)
+export const FATE_FORMAT_VERSION = 2;
+const isBlank = (v)=>v === undefined || v === null || v === '';
+// 没有版本号 = 旧存法;版本号 ≥ 2 都按三态读(将来的新版本不会被误当旧档)
+const isLegacy = (rec)=>!(Number(rec && rec.v) >= FATE_FORMAT_VERSION);
+
 function buildDefaultVals(evtMap){
     const vals = {};
     if(!evtMap){
         return vals;
     }
-    Object.keys(evtMap).forEach((key)=>{
-        const cfg = evtMap[key];
-        vals[key] = cfg && cfg.defval !== undefined ? cfg.defval : 0;
-    });
+    Object.keys(evtMap).forEach((key)=>{ vals[key] = null; });   // 新问卷每题都是「不详」
     return vals;
 }
 
-function mergeVals(evtMap, vals){
+// 一题存下的值 → 界面上的值(null = 不详)
+function answerOf(cfg, raw, legacy){
+    if(isBlank(raw)){ return null; }
+    const n = Number(raw);
+    if(!Number.isFinite(n)){ return null; }
+    if(legacy){
+        const def = Number(cfg && cfg.defval !== undefined ? cfg.defval : 0);
+        if(cfg && cfg.type === 0){ return n === 1 ? 1 : null; }
+        return n === def ? null : n;
+    }
+    return n;
+}
+
+function mergeVals(evtMap, vals, legacy){
     const res = {};
     if(!evtMap){
         return res;
     }
-    Object.keys(evtMap).forEach((key)=>{
-        const cfg = evtMap[key];
-        const defval = cfg && cfg.defval !== undefined ? cfg.defval : 0;
-        if(vals && vals[key] !== undefined && vals[key] !== null){
-            res[key] = vals[key];
-        }else{
-            res[key] = defval;
-        }
-    });
+    Object.keys(evtMap).forEach((key)=>{ res[key] = answerOf(evtMap[key], vals ? vals[key] : undefined, legacy); });
     return res;
 }
 
@@ -94,13 +105,54 @@ export function loadLocalFateEvents(cid){
     if(!localRec){
         return def;
     }
+    const legacy = isLegacy(localRec);
     return {
         ...def,
-        Val10000: mergeVals(def.Evt10000, localRec.Val10000),
-        Val20000: mergeVals(def.Evt20000, localRec.Val20000),
-        Val30000: mergeVals(def.Evt30000, localRec.Val30000),
-        Val40000: mergeVals(def.Evt40000, localRec.Val40000),
+        Val10000: mergeVals(def.Evt10000, localRec.Val10000, legacy),
+        Val20000: mergeVals(def.Evt20000, localRec.Val20000, legacy),
+        Val30000: mergeVals(def.Evt30000, localRec.Val30000, legacy),
+        Val40000: mergeVals(def.Evt40000, localRec.Val40000, legacy),
     };
+}
+
+// 问卷里有没有还没保存的改动:界面上的答案(dl.Val*)与本机存的比,不详 / 空 / null 算同一种
+export function isFateDirty(dl){
+    if(!dl || !dl.Cid){ return false; }
+    const saved = loadLocalFateEvents(dl.Cid);
+    const norm = (v)=>(isBlank(v) ? null : Number(v));
+    return FATE_EVENT_GROUPS.some((g)=>{
+        const a = dl[`Val${g.id}`] || {}; const b = saved[`Val${g.id}`] || {};
+        return Array.from(new Set([...Object.keys(a), ...Object.keys(b)])).some((k)=>norm(a[k]) !== norm(b[k]));
+    });
+}
+
+// 整库成批取:{ cid: 同 readFateAnswers 的结果 }(只读一次存储)
+export function readAllFateAnswers(){
+    const store = readLocalStore();
+    const out = {};
+    Object.keys(store).forEach((cid)=>{ const a = answersOfRecord(store[cid]); if(a){ out[cid] = a; } });
+    return out;
+}
+
+// 某张命盘明确答过的题:{ [组 id]: { [题 id]: 数值 } },不详的不在里面(旧存法按上面的口径换算)。
+// AI 的「命主实况」与验证页「我的命盘」样本都从这里取,口径一致
+export function readFateAnswers(cid){
+    return cid ? answersOfRecord(readLocalStore()[cid]) : null;
+}
+function answersOfRecord(rec){
+    if(!rec || typeof rec !== 'object' || Array.isArray(rec)){ return null; }
+    const legacy = isLegacy(rec);
+    const out = {};
+    FATE_EVENT_GROUPS.forEach((g)=>{
+        const vals = rec[`Val${g.id}`];
+        const got = {};
+        Object.keys(g.events || {}).forEach((id)=>{
+            const a = answerOf(g.events[id], vals && typeof vals === 'object' ? vals[id] : undefined, legacy);
+            if(a !== null){ got[id] = a; }
+        });
+        out[g.id] = got;
+    });
+    return out;
 }
 
 // 某张命盘存下的原始答案({ Val10000, Val20000, Val30000, Val40000 });没填过 = null。只读,不补缺省、不克隆题目表
@@ -119,11 +171,14 @@ export function saveLocalFateEvents(data){
     }
     const cid = data.Cid;
     const store = readLocalStore();
+    // 不详的题不落键(见 FATE_FORMAT_VERSION)
+    const keep = (m)=>{ const o = {}; if(m && typeof m === 'object'){ Object.keys(m).forEach((k)=>{ if(!isBlank(m[k])){ o[k] = m[k]; } }); } return o; };
     store[cid] = {
-        Val10000: data.Val10000 || {},
-        Val20000: data.Val20000 || {},
-        Val30000: data.Val30000 || {},
-        Val40000: data.Val40000 || {},
+        v: FATE_FORMAT_VERSION,
+        Val10000: keep(data.Val10000),
+        Val20000: keep(data.Val20000),
+        Val30000: keep(data.Val30000),
+        Val40000: keep(data.Val40000),
     };
     if(!writeLocalStore(store)){
         return false;

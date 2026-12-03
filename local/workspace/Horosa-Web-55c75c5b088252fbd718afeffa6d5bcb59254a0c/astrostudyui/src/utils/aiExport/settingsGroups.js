@@ -88,8 +88,9 @@ export function listAIExportTechniqueGroupDefs(){
 	return AI_EXPORT_TECHNIQUE_GROUPS.map((group)=>({ title: group.title, keys: group.keys.slice() }));
 }
 
-export function listAIExportTechniqueSettingGroups(){
-	const items = listAIExportTechniqueSettings();
+// itemsIn:调用方已算好的技法清单(listAIExportTechniqueSettings 的结果;设置弹窗打开时算过一次)—— 给了就不再遍历一遍全部技法
+export function listAIExportTechniqueSettingGroups(itemsIn){
+	const items = Array.isArray(itemsIn) ? itemsIn : listAIExportTechniqueSettings();
 	const byKey = new Map(items.map((item)=>[item.key, item]));
 	const used = new Set();
 	const groups = AI_EXPORT_TECHNIQUE_GROUPS.map((group)=>({

@@ -5,30 +5,43 @@ jest.mock('../../../utils/kentangCaseSave', () => {
 	const actual = jest.requireActual('../../../utils/kentangCaseSave');
 	return { __esModule: true, ...actual, getKentangSavedCasePayload: () => mockSaved };
 });
-import LingQiMain, { STORE_KEY } from '../LingQiMain';
+import LingQiMain, { STORE_KEY, LINGQI_PAGE_SETTINGS } from '../LingQiMain';
 
-const read = ()=>JSON.parse(window.localStorage.getItem(STORE_KEY) || '{}');
-const self = (seedMode)=>({ state: { seedMode, display: 'simp', category: 'general', zhuVisible: {} } });
+// 按页面改设置的那条入口(setPersisted)走:setState 换成同步合并,saveSnap 不管
+const mk = ()=>{ const i = new LingQiMain({ fields: null }); i.setState = (st, cb)=>{ i.state = { ...i.state, ...st }; if(cb){ cb(); } }; i.saveSnap = ()=>{}; return i; };
 
 describe('灵棋种子来源持久化', ()=>{
 	beforeEach(()=>{ window.localStorage.clear(); });
 	test('选「手动」(含锁定复现)不进库;库里保持上一次的「时间」', ()=>{
-		LingQiMain.prototype.persist.call(self('time_seed'), {});
-		expect(read().seedMode).toBe('time_seed');
-		LingQiMain.prototype.persist.call(self('manual'), { seedMode: 'manual' });
-		expect(read().seedMode).toBe('time_seed');
-		LingQiMain.prototype.persist.call(self('manual'), { display: 'trad' });
-		expect(read()).toEqual(expect.objectContaining({ seedMode: 'time_seed', display: 'trad' }));
+		const i = mk();
+		i.setPersisted('seedMode', 'time_seed');
+		expect(LINGQI_PAGE_SETTINGS.load().seedMode).toBe('time_seed');
+		i.setPersisted('seedMode', 'manual');
+		expect(i.state.seedMode).toBe('manual');   // 本次照常用
+		expect(LINGQI_PAGE_SETTINGS.load().seedMode).toBe('time_seed');
+		i.state.lastSeed = 't-1'; i.clickReproduce();
+		expect(LINGQI_PAGE_SETTINGS.load().seedMode).toBe('time_seed');
+		i.setPersisted('display', 'orig');
+		expect(LINGQI_PAGE_SETTINGS.load()).toEqual(expect.objectContaining({ seedMode: 'time_seed', display: 'orig' }));
 	});
 	test('库里从没存过 → 「手动」不记,回落缺省「随机」', ()=>{
-		LingQiMain.prototype.persist.call(self('manual'), { seedMode: 'manual' });
-		expect(read().seedMode).toBe('random');
+		mk().setPersisted('seedMode', 'manual');
+		expect(window.localStorage.getItem(STORE_KEY)).toBe(null);
+		expect(LINGQI_PAGE_SETTINGS.load().seedMode).toBe('random');
 	});
-	test('旧版存过 manual → 打开时回落缺省', ()=>{
-		window.localStorage.setItem(STORE_KEY, JSON.stringify({ seedMode: 'manual', display: 'trad' }));
+	test('旧版存过 manual(旧版平铺格式)→ 打开时回落缺省,其余照读', ()=>{
+		window.localStorage.setItem(STORE_KEY, JSON.stringify({ seedMode: 'manual', display: 'orig' }));
 		const inst = new LingQiMain({ fields: null });
 		expect(inst.state.seedMode).toBe('random');
-		expect(inst.state.display).toBe('trad');
+		expect(inst.state.display).toBe('orig');
+	});
+	test('注家显示只落亲手改的那一个子键(state 里那张表可能刚被事盘回灌过)', ()=>{
+		const i = mk();
+		i.state.zhuVisible = { yan: false, he: false, chen: false, liu: false, ke: false, shi: false };   // 假装刚载了一份全关的旧案
+		i.setZhuVisible('he', true);
+		const v = LINGQI_PAGE_SETTINGS.load().zhuVisible;
+		expect(v.he).toBe(true);
+		expect(v.yan).toBe(true);   // 没亲手改的仍是库里的(缺省开)
 	});
 	test('🔴 载入存档说「手动」却没带种子 → 不切到手动(空种子再掷恒得同一卦);带了种子才切', ()=>{
 		const inst = new LingQiMain({ fields: null });
@@ -48,7 +61,7 @@ describe('灵棋种子来源持久化', ()=>{
 		const r = await CAST_SPECS.lingqi.build({ counts: [2, 1, 3] }, { divTime: '2026-10-17 10:00:00', zone: '+08:00', gpsLat: 31.2, gpsLon: 121.5, lat: '31n12', lon: '121e30' }, { question: '' });
 		expect(r.ok).toBe(true);
 		expect(r.body.options.seedMode).toBe('random');
-		window.localStorage.setItem(STORE_KEY, JSON.stringify({ seedMode: 'time_seed' }));
+		LINGQI_PAGE_SETTINGS.save({ seedMode: 'time_seed' });
 		const r2 = await CAST_SPECS.lingqi.build({ counts: [2, 1, 3] }, { divTime: '2026-10-17 10:00:00', zone: '+08:00', gpsLat: 31.2, gpsLon: 121.5, lat: '31n12', lon: '121e30' }, { question: '' });
 		expect(r2.body.options.seedMode).toBe('time_seed');
 	});

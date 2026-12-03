@@ -34,13 +34,14 @@ def obj(co, oid):
 
 def test_voc_modes_disagree_at_scanned_moment():
     # 2026-08-20 14:00 北京:月亮天蝎 28.75°,最近主相位点在前方 12.44°(跨座)。
-    # classic=False;by_sign_perfect=True(本座余 1.25° 内无相位可完成);kenodromia 改为 30° 窗 → 12.44° 在窗内=非空(False;
-    # 此前与「本座内入容许度」同支判 True)。三档仍两两分叉(扫描实找)。
+    # 1647=True(对七政此刻没有容许度内的入相;旧实现对全点集判,虚点 / 四轴入相也解空 → False);
+    # by_sign_perfect=True(本座余 1.25° 内无相位可完成);kenodromia=False(30° 窗内能完成);
+    # by_sign_orb=False(16c:出座前逼近到容许度内即不空 —— 12.44 − 12 = 0.44° ≤ 1.25°)。六口径逐刻定义与两两可分见 test_voc_modes_definitions.py
     va = bool(gv(obj(chartobj('2026/08/20', '14:00:00'), 'Moon'), 'isVOC'))
     vb = bool(gv(obj(chartobj('2026/08/20', '14:00:00', vocMode='kenodromia'), 'Moon'), 'isVOC'))
     vc = bool(gv(obj(chartobj('2026/08/20', '14:00:00', vocMode='by_sign_perfect'), 'Moon'), 'isVOC'))
     vd = bool(gv(obj(chartobj('2026/08/20', '14:00:00', vocMode='by_sign_orb'), 'Moon'), 'isVOC'))
-    assert va is False and vb is False and vc is True and vd is True
+    assert va is True and vb is False and vc is True and vd is False
 
 
 def test_via_combusta_narrow_vs_standard_at_libra16():

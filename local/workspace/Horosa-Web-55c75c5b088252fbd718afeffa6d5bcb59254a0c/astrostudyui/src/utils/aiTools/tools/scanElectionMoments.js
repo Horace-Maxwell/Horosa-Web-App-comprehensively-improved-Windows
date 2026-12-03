@@ -45,7 +45,7 @@ export default {
 		ranked: { type: 'array', items: { type: 'object', required: ['time', 'score'] } }, total: { type: 'integer' }, failed: { type: 'integer' }, recommendation: { type: 'string' }, mode: { type: 'string' },
 	} },
 	async run(args, ctx){
-		const [{ buildSourceFromArgs }, mount, regen, wf] = await Promise.all([import('./castTechnique'), import('../../techniqueMountSettings'), import('../../aiAnalysisContext/regenHoraryElection'), import('../../../divination/election/workflow')]);
+		const [{ buildSourceFromArgs }, mount, regen, wf, scoring] = await Promise.all([import('./castTechnique'), import('../../techniqueMountSettings'), import('../../aiAnalysisContext/regenHoraryElection'), import('../../../divination/election/workflow'), import('../../../divination/election/scoring')]);
 		const built = await buildSourceFromArgs(args.source || {});
 		if(built.error){ return built.error; }
 		const record = (built.source && built.source.record) || {};
@@ -64,12 +64,13 @@ export default {
 				const i = next; next += 1;
 				const c = cands[i];
 				try{
-					const r = await regen.runElectionForRecord({ ...record, birth: c.time, divTime: c.time }, opts);   // eslint-disable-line no-await-in-loop
+					const r = await regen.runElectionForRecord({ ...record, birth: c.time, divTime: c.time }, opts, { skipPdHits: true });   // eslint-disable-line no-await-in-loop —— 逐候选时刻只比判读,不拉本命主限命中
 					const rep = r && r.report;
 					if(rep && rep.overall){
 						const flags = Array.isArray(rep.hard_flags) ? rep.hard_flags : [];
 						rows[i] = { time: c.time, label: c.label, idx: c.idx, score: rep.overall.score, grade: rep.overall.gradeCn,
-							crit: flags.filter((x)=>x.severity === 'critical').length, high: flags.filter((x)=>x.severity === 'high').length };
+							crit: flags.filter((x)=>x.severity === 'critical').length, high: flags.filter((x)=>x.severity === 'high').length,
+							vetoed: scoring.vetoedByTopic(flags, rep.topic) };   // 与页面扫描同一判据:被本用事一票否决的排在可用时刻之后
 					}
 				}catch(e){ rows[i] = null; }
 				done += 1;
@@ -83,9 +84,9 @@ export default {
 		const limit = args.limit || 5;
 		return { ok: true, data: {
 			mode: args.mode || 'hours', total: ranked.length, failed: cands.length - ranked.length,
-			ranked: ranked.slice(0, limit).map(({ time, score, grade, crit, high })=>({ time, score, grade, crit, high })),
+			ranked: ranked.slice(0, limit).map(({ time, score, grade, crit, high, vetoed })=>({ time, score, grade, crit, high, vetoed: !!vetoed })),
 			recommendation: wf.buildScanRecommendation(ranked),
-		}, summary: `${args.mode === 'days' ? '14 日' : '当日逐时'}择优:${ranked.length} 个时刻已评,最高 ${ranked[0].score} 分(${ranked[0].time})`,
+		}, summary: `${args.mode === 'days' ? '14 日' : '当日逐时'}择优:${ranked.length} 个时刻已评,排第一的是 ${ranked[0].time}(${ranked[0].score} 分${ranked[0].vetoed ? ',但被本用事一票否决' : ''})`,
 		...(built.assumptions && built.assumptions.length ? { assumptions: built.assumptions } : {}) };
 	},
 };

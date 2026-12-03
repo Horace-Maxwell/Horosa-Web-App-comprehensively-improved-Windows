@@ -2,8 +2,8 @@ cff-version: 1.2.0
 title: Horosa Web App Comprehensively Improved Windows
 message: If you use this repository in academic or technical work, please cite it.
 type: software
-version: 3.15.0
-date-released: 2026-11-22
+version: 3.16.0
+date-released: 2026-12-02
 authors:
   - given-names: Horace
     family-names: Maxwell
@@ -12,7 +12,19 @@ repository-code: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensivel
 url: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows
 license: AGPL-3.0-only
 abstract: >-
-  Horosa for Windows v3.15.0 beta is a local-first metaphysics workstation. This release completes a set of
+  Horosa for Windows v3.16.0 beta is a local-first metaphysics workstation. This release adds two tools
+  pages: Classics, a built-in library of 186 public-domain metaphysics classics that can be read (with a
+  vertical layout, facsimile pages and an optional pack of original figures), searched, highlighted and
+  annotated, and quoted to the AI with word-for-word verification; and Verify, which turns a statement from
+  a book into a mechanically testable proposition and tests it against the celebrity database or one's own
+  charts with exact tests and honest wording. Saved cases can record the judgement made at the time and the
+  outcome; every page's bottom bar becomes one shared chart-action bar that stays visible at large zoom
+  levels; a batch of conventions is corrected against the source classics (BaZi year and month pillars by
+  the absolute moment of the solar term, Zi Wei life-ruler and Sky Horse defaults and pattern rules, Qi Men
+  hidden stems, Tai Yi tables, Jin Kou Jue monthly generals, Seven Governors node direction, void-of-course
+  definitions, horary and electional rules, zodiacal releasing); the external agent interface grows from 80
+  to 88 tools; and on Windows the built-in libraries open even when the install path contains '#' or '%'.
+  It builds on v3.15.0, which completes a set of
   Qi Men Dun Jia overlay layers (a sixth hidden-stem method, lodged stems and Tian Qin, palace-flip and
   palace-turn derivations, the twelve day officers) and corrects two board-casting cases; switches every
   random cast, card draw and dice roll to true randomness taken from the operating system, with the raw

@@ -136,6 +136,37 @@ export const listElectionConditionsTool = {
 	},
 };
 
+// 构参 + 扫描(search_election 与 save_zeri_case 天星档同一段):回 { out, geo, zone, base, start, end, ui, compiled } | { error }
+export async function runElectionSearch(args, ctx){
+	const report = ctx && typeof ctx.progress === 'function' ? ctx.progress : null;
+	const start = splitDateTime(args.start, '00:00:00');
+	const end = splitDateTime(args.end, '23:59:59');
+	if(!start || !end){ return { error: { ok: false, code: 'E_ARGS_INVALID', message: 'start / end 需写成 YYYY-MM-DD 或 YYYY-MM-DD HH:mm' } }; }
+	let tree;
+	let ui;
+	try{ ({ ui, compiled: tree } = compileAgentTree(args.conditions)); }catch(e){ return { error: { ok: false, code: 'E_ARGS_INVALID', message: `条件树无效:${e && e.message ? e.message : e}` } }; }
+	const geo = await geoOf(args, start.date.replace(/\//g, '-'));
+	if(geo.error){ return { error: geo.error }; }
+	const zone = args.zone || resolveZone({ gpsLat: geo.gpsLat, gpsLon: geo.gpsLon, dateStr: start.date.replace(/\//g, '-') }).zone || '+08:00';
+	const base = scanBaseOf(start, end, geo, zone, args);
+	let out;
+	try{
+		out = await runScan({ base, tree, signal: ctx && ctx.signal, onProgress: report ? (p)=>{ report(p.done, p.total, `已扫 ${p.done}/${p.total} 段,命中 ${p.hits} 个区间`); } : undefined });
+	}catch(e){
+		if(e && e.name === 'AbortError'){ return { error: { ok: false, code: 'E_ABORTED', message: '本次择日搜索已被停止' } }; }
+		const msg = e && e.message ? e.message : `${e}`;
+		const backend = /未运行|fetch|Failed|ECONN|network/i.test(msg);
+		return { error: backend ? { ok: false, code: 'E_CAST_BACKEND_FAILED', message: `择日搜索没算出来:${msg}`, retryable: true } : { ok: false, code: 'E_ARGS_INVALID', message: msg } };
+	}
+	return { out, geo, zone, base, start, end, ui, compiled: tree };
+}
+
+// 天星一刻的判读(explain_election 与 save_zeri_case 天星档同一请求)
+export function explainElectionAt(base, compiled, t, ctx){
+	return fetchElectionExplain({ ...base, conditions: compiled, t }, { signal: ctx && ctx.signal });
+}
+export { scanBaseOf as electionScanBaseOf, WHERE_SCHEMA as ELECTION_WHERE_SCHEMA };
+
 export const searchElectionTool = {
 	name: 'search_election',
 	level: 'read',
@@ -160,25 +191,9 @@ export const searchElectionTool = {
 		properties: { intervals: { type: 'array', items: { type: 'object', required: ['start', 'end'] } }, total: { type: 'integer' }, truncated: { type: 'boolean' }, nextOffset: { type: 'integer' }, offset: { type: 'integer' }, engineTruncated: { type: 'boolean' }, place: { type: 'string' }, zone: { type: 'string' } },
 	},
 	async run(args, ctx){
-		const report = ctx && typeof ctx.progress === 'function' ? ctx.progress : null;
-		const start = splitDateTime(args.start, '00:00:00');
-		const end = splitDateTime(args.end, '23:59:59');
-		if(!start || !end){ return { ok: false, code: 'E_ARGS_INVALID', message: 'start / end 需写成 YYYY-MM-DD 或 YYYY-MM-DD HH:mm' }; }
-		let tree;
-		try{ tree = compileAgentTree(args.conditions).compiled; }catch(e){ return { ok: false, code: 'E_ARGS_INVALID', message: `条件树无效:${e && e.message ? e.message : e}` }; }
-		const geo = await geoOf(args, start.date.replace(/\//g, '-'));
-		if(geo.error){ return geo.error; }
-		const zone = args.zone || resolveZone({ gpsLat: geo.gpsLat, gpsLon: geo.gpsLon, dateStr: start.date.replace(/\//g, '-') }).zone || '+08:00';
-		const base = scanBaseOf(start, end, geo, zone, args);
-		let out;
-		try{
-			out = await runScan({ base, tree, signal: ctx && ctx.signal, onProgress: report ? (p)=>{ report(p.done, p.total, `已扫 ${p.done}/${p.total} 段,命中 ${p.hits} 个区间`); } : undefined });
-		}catch(e){
-			if(e && e.name === 'AbortError'){ return { ok: false, code: 'E_ABORTED', message: '本次择日搜索已被停止' }; }
-			const msg = e && e.message ? e.message : `${e}`;
-			const backend = /未运行|fetch|Failed|ECONN|network/i.test(msg);
-			return backend ? { ok: false, code: 'E_CAST_BACKEND_FAILED', message: `择日搜索没算出来:${msg}`, retryable: true } : { ok: false, code: 'E_ARGS_INVALID', message: msg };
-		}
+		const sc = await runElectionSearch(args, ctx);
+		if(sc.error){ return sc.error; }
+		const { out, geo, zone } = sc;
 		const all = Array.isArray(out.intervals) ? out.intervals : [];
 		const limit = args.limit || 50;
 		const offset = args.offset || 0;

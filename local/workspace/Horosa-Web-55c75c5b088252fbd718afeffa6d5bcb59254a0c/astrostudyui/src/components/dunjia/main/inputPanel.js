@@ -7,7 +7,7 @@ import DateTime from '../../comp/DateTime';
 import { QimenOverlayFields, JianChuField } from '../QimenOverlayControls';
 import SpaceTimePanel from '../../comp/SpaceTimePanel';
 import { sideSectionIcon } from '../../../constants/sideSectionIcons';
-import { SEX_OPTIONS, PAIPAN_OPTIONS, YUEJIA_QIJU_OPTIONS, ZHISHI_OPTIONS, qijuMethodOptionsFor, FEI_MEN_ZHONG_CAN_LABELS, MIX_LAYER_LABELS, mixLayerDefaultLabel, qijuMethodSelectValue, ZHIRUN_LEAP_OPTIONS, GODS_PRESET_OPTIONS, ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS, SHIFT_ZHIFU_OPTIONS, DAYJIA_JU_OPTIONS, YEARJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS, SCHOOL_OPTIONS, KONG_MODE_OPTIONS, MA_MODE_OPTIONS, TIME_ALG_OPTIONS, YIXING_OPTIONS, DAY_SWITCH_OPTIONS, CHART_CATEGORY_OPTIONS, qijuMethodUsesJieqiFa } from '../DunJiaCalc';
+import { SEX_OPTIONS, PAIPAN_OPTIONS, YUEJIA_QIJU_OPTIONS, ZHISHI_OPTIONS, qijuMethodOptionsFor, FEI_MEN_ZHONG_CAN_LABELS, MIX_LAYER_LABELS, mixLayerDefaultLabel, qijuMethodSelectValue, ZHIRUN_LEAP_OPTIONS, GODS_PRESET_OPTIONS, ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS, SHIFT_ZHIFU_OPTIONS, DAYJIA_JU_OPTIONS, YEARJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS, SCHOOL_OPTIONS, KONG_MODE_OPTIONS, MA_MODE_OPTIONS, TIME_ALG_OPTIONS, YIXING_OPTIONS, DAY_SWITCH_OPTIONS, CHART_CATEGORY_OPTIONS, qijuMethodUsesJieqiFa, godsPresetApplies } from '../DunJiaCalc';
 import { FENGJU_OPTIONS } from './options';
 import { normalizeTimeAlg, savePatternInterpretationPreference } from './pageState';
 const { Option } = Select;
@@ -63,6 +63,9 @@ export const inputPanelMethods = {
 								size="small"
 								value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)}
 								onChange={(v)=>this.onOptionChange('qijuMethod', v)}
+								// 刻家等把存着的「阴盘·时间起局」显示成别的档:点显示着的那一档不发 onChange,这里补发,选择才落得下
+								onSelect={(v)=>{ if(v === qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod) && v !== opt.qijuMethod){ this.onOptionChange('qijuMethod', v); } }}
+								dropdownMatchSelectWidth={false}
 							>
 								{qijuMethodOptionsFor(opt.paiPanType).map((item)=><Option key={item.value} value={item.value}>{item.label}</Option>)}
 							</Select>
@@ -253,7 +256,7 @@ export const inputPanelMethods = {
 								{/* 八神取神/暗干族(传本口径) */}
 								<label className="horosa-dunjia-select-field is-wide">
 									<span>八神取神</span>
-									<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} onChange={(v)=>this.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
+									<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} disabled={!godsPresetApplies(opt)} title={godsPresetApplies(opt) ? undefined : '飞盘 / 神层取飞的九神按飞布本身取神,八神取神不起作用'} onChange={(v)=>this.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
 										{GODS_PRESET_OPTIONS.map((item)=><Option key={item.value} value={item.value}>{item.label}</Option>)}
 									</Select>
 								</label>
@@ -265,8 +268,8 @@ export const inputPanelMethods = {
 								</label>
 								<label className="horosa-dunjia-select-field is-wide">
 									<span>暗干</span>
-									<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false}>
-										{ANGAN_MODE_OPTIONS.map((item)=><Option key={item.value} value={item.value}>{item.label}</Option>)}
+									<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false} optionLabelProp="label">
+										{ANGAN_MODE_OPTIONS.map((item)=><Option key={item.value} value={item.value} label={item.short || item.label}>{item.label}</Option>)}
 									</Select>
 								</label>
 								<label className="horosa-dunjia-select-field is-wide">

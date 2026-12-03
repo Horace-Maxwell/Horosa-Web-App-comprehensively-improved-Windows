@@ -1,8 +1,8 @@
 diff --git a/astrostudyui/src/pages/index.js b/astrostudyui/src/pages/index.js
-index 18ac44c0..c3055363 100644
+index 14e1decb..1add054f 100644
 --- a/astrostudyui/src/pages/index.js
 +++ b/astrostudyui/src/pages/index.js
-@@ -13,6 +13,11 @@ import TechniqueErrorBoundary from '../components/common/TechniqueErrorBoundary'
+@@ -14,6 +14,11 @@ import TechniqueErrorBoundary from '../components/common/TechniqueErrorBoundary'
  import { makeLazyBoundary } from '../utils/lazyBoundary';
  import { orderByUsage, recordTechniqueVisit } from '../utils/techUsage';
  import { clientToFixed } from '../utils/zoomDomain';
@@ -14,7 +14,7 @@ index 18ac44c0..c3055363 100644
  
  // 流畅度:可预取的 lazy —— 启动仍只载首包(快),首屏就绪后空闲时段后台预载全部技法 chunk,
  // 用户切任何技法时模块早已就绪(零等待)。preload 引用同一 factory,React.lazy 缓存同一 promise。
-@@ -71,6 +76,16 @@ function startIdlePreload(){
+@@ -72,6 +77,16 @@ function startIdlePreload(){
  	}, 1000);
  }
  
@@ -31,7 +31,7 @@ index 18ac44c0..c3055363 100644
  // 3D 星盘动态化(首包瘦身):babylon 系重组件不入主包;lazyPreloadable 自带 Suspense+错误边界,并进 idle 预取队列(用户点击时通常已就绪)。
  const AstroChartMain3D = lazyPreloadable(() => import('../components/astro3d/AstroChartMain3D'), { order: 3, navKey: 'astrochart3D' });
  const PlanetariumMain = lazyPreloadable(() => import('../components/planetarium/PlanetariumMain'), { order: 3, navKey: 'planetarium' });
-@@ -91,7 +106,9 @@ const CnYiBuMain = lazyPreloadable(() => import('../components/cnyibu/CnYiBuMain
+@@ -92,7 +107,9 @@ const CnYiBuMain = lazyPreloadable(() => import('../components/cnyibu/CnYiBuMain
  const TarotMain = lazyPreloadable(() => import(/* webpackChunkName: "tarot-main" */ '../components/tarot/TarotMain'), { order: 2, navKey: 'tarot' });
  const XuanShiMain = lazyPreloadable(() => import('../components/xuanshi/XuanShiMain'), { order: 3, navKey: 'xuanshi' });
  const AstrodataPage = lazyPreloadable(() => import('../components/astrodata/AstrodataPage'), { order: 3, navKey: 'astrodata' });
@@ -39,10 +39,10 @@ index 18ac44c0..c3055363 100644
 +// horosa_zeri_render_slice_v1(Windows-ahead,W3b-Z4):order 3→2 —— 择日是主导航技法页
 +// (非重可视化;重引擎 3D/天文馆/数据库才配 3),v3.7.1 起含天星/奇门双分册更该早暖。
 +const ZeriMain = lazyPreloadable(() => import('../components/zeri/ZeriMain'), { order: 2, navKey: 'zeri' });
+ const DianJiMain = lazyPreloadable(() => import('../components/dianji/DianJiMain'), { order: 3, navKey: 'dianji' });
+ const VerifyMain = lazyPreloadable(() => import('../components/verify/VerifyMain'), { order: 3, navKey: 'verify' });
  const CalendarMain = lazyPreloadable(() => import('../components/calendar/CalendarMain'), { order: 2, navKey: 'calendar' });
- const FengShuiMain = lazyPreloadable(() => import('../components/fengshui/FengShuiMain'), { order: 2, navKey: 'fengshui' });
- const SanShiUnitedMain = lazyPreloadable(() => import('../components/sanshi/SanShiUnitedMain'), { order: 2, navKey: 'sanshiunited' });
-@@ -602,8 +619,16 @@ function AstroIndex({dispatch, astro, app, user, rules, }){
+@@ -614,8 +631,16 @@ function AstroIndex({dispatch, astro, app, user, rules, }){
          if(values.southchart !== undefined && values.southchart !== null){
              setFld(flds, 'southchart', values.southchart);
          }

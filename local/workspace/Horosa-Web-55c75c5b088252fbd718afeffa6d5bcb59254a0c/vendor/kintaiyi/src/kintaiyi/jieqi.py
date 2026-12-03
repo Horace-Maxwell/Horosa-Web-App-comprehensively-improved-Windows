@@ -50,10 +50,11 @@ def new_list(olist, o):
     res1 = olist[a:] + olist[:a]
     return res1
 #%% 節氣計算
-def _civil_moment(year, month, day, hour=0, minute=0):
-    """民用历时刻(sxtwl 收发的是民用历标签:1582 以前儒略历)。stdlib datetime 是外推格里历,1500-02-29 抛错。"""
+def _civil_moment(year, month, day, hour=0, minute=0, second=0):
+    """民用历时刻(sxtwl 收发的是民用历标签:1582 以前儒略历)。stdlib datetime 是外推格里历,1500-02-29 抛错。
+    交节时刻带秒(秒向下取整);起课时刻只到分,秒为 0。"""
     from kin_year_domain import civil_moment
-    return civil_moment(year, month, day, hour, minute)
+    return civil_moment(year, month, day, hour, minute, second)
 
 
 def _is_moment(value):
@@ -74,7 +75,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
             "時": int(t.h),
             "分": round(t.m),
             "節氣": jqmc[jq_index-1],
-            "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+            "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
         }
     else:
         current_day = day
@@ -91,7 +92,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
                     "時": int(t.h),
                     "分": round(t.m),
                     "節氣": jqmc[jq_index-1],
-                    "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+                    "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
                 }
             
 def get_before_jieqi_start_date(year, month, day, hour, minute):
@@ -109,7 +110,7 @@ def get_before_jieqi_start_date(year, month, day, hour, minute):
                 "時": int(t.h),
                 "分": round(t.m),
                 "節氣": jqmc[jq_index-1],
-                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
             }
         current_day = current_day.before(1)
 
@@ -128,7 +129,7 @@ def get_next_jieqi_start_date(year, month, day, hour, minute):
                 "時": int(t.h),
                 "分": round(t.m),
                 "節氣": jqmc[jq_index-1],
-                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m))
+                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
             }
         current_day = current_day.after(1)
 

@@ -32,7 +32,14 @@ export const DECENNIAL_PLANET_BASE_MONTHS = {
 };
 
 // Hephaistio's day allocations are given as fixed tables in the source material.
-// These do not always sum back to the parent month-lord period, so we keep them verbatim.
+// These do not always sum back to the parent month-lord period, so we keep them verbatim —
+// including Saturn→Mercury 150: the Saturn row as transmitted totals 913 days (13 over Saturn's 900),
+// and no rule in the text says the cells must be minor years × 7, so the cell is not "corrected".
+// 出处:与 Hephaistio《Apotelesmatika》卷二第 29 章所列七行 49 格逐格相同(已对原书译文核过)。
+//   书中紧接着给了速算法「月主日数 ÷ 129 取近似乘数 × 各星小年的月数」(土星 ×7 得 210 / 84 …);照此复算,
+//   土、木、火、日四行除两格外都在 1 日以内 —— 土星→水星书中列 150(×7 应 140)、太阳→月亮书中列 118(复算 108⅓);
+//   Valens《Anthologies》的古代增补同用这一速算法(土星一行水星作 140,一抄本 141)。这是书中列表与速算法本身的出入,
+//   照书中列表、一格不改;逐格锁定与这两格差异的锁定见 __tests__/decennials.test.js。
 export const DECENNIAL_HEPHAISTIO_DAY_TABLE = {
 	[AstroConst.SATURN]: {
 		[AstroConst.SATURN]: 210,
@@ -569,7 +576,7 @@ export function getDecennialOrderLabel(orderType){
 
 export function getDecennialDayMethodLabel(dayMethod){
 	if(dayMethod === DECENNIAL_DAY_METHOD_HEPHAISTIO){
-		return 'Hephaistio（原表日数）';
+		return 'Hephaistio（整日表）';
 	}
 	return 'Valens（精确）';
 }

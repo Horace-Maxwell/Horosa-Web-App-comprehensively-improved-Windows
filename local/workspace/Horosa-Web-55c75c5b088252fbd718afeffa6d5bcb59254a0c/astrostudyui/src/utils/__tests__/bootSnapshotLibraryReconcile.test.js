@@ -8,8 +8,8 @@ jest.mock('../ziweiCustomTablesPersist', ()=>({
 	mirrorZiweiCustomTable: jest.fn(()=>Promise.resolve(null)),
 	restoreZiweiCustomTablesOnce: jest.fn(()=>Promise.resolve([])),
 }));
-import fs from 'fs';
 import path from 'path';
+const { readSource, fnBody } = require('./helpers/sourceSet');   // 拆成子模块的大文件按「门面 + 子模块」全集读,其余文件原样读
 import {
 	buildBootChartRecord, saveBootChartSnapshot, loadBootChartSnapshot, reconcileBootSnapshotWithLibrary, settleBootChartSnapshotAfterRestore, __bootChartStoreKeyForTest,
 } from '../bootChartRestore';
@@ -159,13 +159,10 @@ describe('② 读快照时对照命盘库', ()=>{
 });
 
 describe('④ 源码合同', ()=>{
-	const read = (rel)=>fs.readFileSync(path.join(SRC, rel), 'utf8');
+	const read = (rel)=>readSource(path.join(SRC, rel));
 	it('restoreUnifiedBackup 写完之后按换掉的记录号结算温启快照', ()=>{
-		const s = read('utils/unifiedBackup.js');
-		const start = s.indexOf('export async function restoreUnifiedBackup(');
-		const end = s.indexOf('\n}\n', start);
-		expect(start).toBeGreaterThan(0);
-		expect(s.slice(start, end)).toMatch(/settleBootChartSnapshotAfterRestore\(/);
+		const body = fnBody(read('utils/unifiedBackup.js'), 'export async function restoreUnifiedBackup(');
+		expect(body).toMatch(/settleBootChartSnapshotAfterRestore\(/);
 	});
 	it('loadBootChartSnapshot 经库里对照;单库导入 / 影子并回广播带记录号', ()=>{
 		expect(read('utils/bootChartRestore.js')).toMatch(/normalizeLegacyBootSnapshot\(reconcileBootSnapshotWithLibrary\(snap\)\)/);

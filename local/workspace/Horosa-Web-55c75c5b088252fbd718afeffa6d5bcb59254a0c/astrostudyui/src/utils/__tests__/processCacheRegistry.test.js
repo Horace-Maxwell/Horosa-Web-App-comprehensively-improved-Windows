@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { registerProcessCache, clearRegisteredProcessCaches, registeredProcessCacheNames } from '../processCacheRegistry';
 import '../aiAnalysisContext';
+import '../aiAnalysisContext/regenMundane';
 import { REGENERATED_SNAPSHOT_CACHE } from '../aiAnalysisContext/snapshotMatch';
 
 describe('进程内结果缓存登记处', ()=>{
@@ -13,6 +14,7 @@ describe('进程内结果缓存登记处', ()=>{
 			'aiAnalysis.regeneratedSnapshot',   // 挂载重算结果(同记录同口径整份正文复用)
 			'services.requestCache', 'services.astro.chart', 'requestDedupe', 'kentang',
 			'india.chart', 'preciseCalc.nongliJieqi', 'localCalc.memory', 'huangji.classicFull', 'divinationTimeDraft.remoteNongli',
+			'mundane.eventsAndIngress',   // 世俗盘事件表 / 恒星派与吠陀入境求根(建档整形与冻结正文共用一次)
 		];
 		expected.forEach((n)=>expect(names).toContain(n));
 	});

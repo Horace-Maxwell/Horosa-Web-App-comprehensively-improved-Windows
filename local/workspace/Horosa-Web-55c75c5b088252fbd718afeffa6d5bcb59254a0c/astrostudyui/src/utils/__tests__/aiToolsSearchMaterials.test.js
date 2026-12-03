@@ -23,12 +23,12 @@ import { __records } from '../aiAnalysisStore';
 beforeEach(()=>{ __records.materials.length = 0; });
 
 describe('search_materials', ()=>{
-	it('目录形状:read/query/cacheable;query 必填;顶层封闭', ()=>{
+	it('目录形状:read/query/cacheable;query 可不给(不给 = 列资料);顶层封闭', ()=>{
 		expect(def.name).toBe('search_materials');
 		expect(def.level).toBe('read');
 		expect(def.category).toBe('query');
 		expect(def.cacheable).toBe(true);
-		expect(def.inputSchema.required).toEqual(['query']);
+		expect(def.inputSchema.required).toBeUndefined();
 		expect(def.inputSchema.additionalProperties).toBe(false);
 	});
 	it('资料库为空 → E_MATERIAL_INDEX_EMPTY;有资料但未提取文本 → 同码不同文案', async ()=>{
@@ -39,6 +39,17 @@ describe('search_materials', ()=>{
 		const r1 = await def.run({ query: '紫微' });
 		expect(r1.code).toBe('E_MATERIAL_INDEX_EMPTY');
 		expect(r1.message).not.toBe(r0.message);
+	});
+	it('不带检索词 = 列资料:新的在前、带总数与下一页;空库回空表不报错', async ()=>{
+		const empty = await def.run({});
+		expect([empty.ok, empty.data.items, empty.data.total]).toEqual([true, [], 0]);
+		__records.materials.push({ id: 'm1', name: '紫微讲义', kind: 'pdf', extractedText: '紫微斗数', updatedAt: '2026-01-01' }, { id: 'm2', name: '八字笔记', kind: 'note', tags: ['八字'], extractedText: '十神', updatedAt: '2026-02-01' }, { id: 'm3', name: '三', updatedAt: '2026-03-01' });
+		const p1 = await def.run({ limit: 2 });
+		expect(p1.data.items.map((x)=>x.materialId)).toEqual(['m3', 'm2']);
+		expect([p1.data.total, p1.data.nextOffset]).toEqual([3, 2]);
+		expect(p1.data.items[1]).toEqual(expect.objectContaining({ title: '八字笔记', kind: 'note', tags: ['八字'], chars: 2 }));
+		const p2 = await def.run({ limit: 2, offset: 2 });
+		expect([p2.data.items.map((x)=>x.materialId), p2.data.nextOffset]).toEqual([['m1'], null]);
 	});
 	it('关键词命中:hits[{materialId,title,score,text}];未命中给 assumptions 不给 hits;summary 含 mode', async ()=>{
 		__records.materials.push({ id: 'm1', name: '紫微讲义', text: '紫微斗数十四主星' }, { id: 'm2', name: '八字笔记', text: '十神六亲' });

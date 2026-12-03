@@ -1,14 +1,17 @@
 // AI 分析页 · 会话管理:删除 / 复制 / 改名 / 导出会话、工作区备份恢复、清理会话里失效的资料引用
 // 从 AIAnalysisMain.js 按职责拆出的 AIAnalysisMain 内层函数 / Hook 回调体 / 渲染树片段:原文原样,用到的局部名字经第一个参数显式传入;
 // 门面原位置换成调用它的包装 / 箭头 / 表达式,调用那一刻取值传入(与闭包读到的是同一份)。读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
-import { message } from 'antd';
+import React from 'react';
+import { message, Modal as AntdModal } from 'antd';
 import { AI_ANALYSIS_STORES, AI_BACKUP_EXCLUDED_STORES, bulkPutStoreRecords, deleteStoreRecord, clearStore, deleteWhere, listConversationMessages, listStoreRecords, putStoreRecord, replaceConversationMessages, AI_STORE_UNAVAILABLE_ERROR, AI_STORE_UNAVAILABLE_MESSAGE, assertAiStoreDurable } from '../../../utils/aiAnalysisStore';
 import { planWorkspaceRestore, restoreWorkspaceStores, AI_BACKUP_MAX_ZIP_BYTES } from '../../../utils/aiWorkspaceRestore';
 import { base64ToBlob, exportConversationByFormat, parseWorkspaceBackupBlob, saveBlobToBrowser } from '../../../utils/aiAnalysisExport';
 import { openDesktopBackup } from '../../../utils/aiAnalysisDesktop';
 import { sortByUpdatedDesc } from './providerForm';
-import { asyncInput, asyncConfirm } from './chatHelpers';
+import { asyncInput } from './chatHelpers';
 import { notifySaveResult } from './pageConst';
+import { footnoteCitations } from '../../../utils/dianjiFootnotes';
+import { loadDianjiState } from '../../../utils/dianjiState';
 
 // silent 同义:批量删除逐条调用时只由调用方弹一条汇总
 export async function handleDeleteConversation({
@@ -81,9 +84,49 @@ export async function exportConversation(conversation, format, options){
 			}
 		}catch(_){ /* 截图失败绝不阻断导出 */ }
 	}
-	const exported = await exportConversationByFormat(conversation, msgList, format, pageShotOpts);
+	// 回答里的〔典N〕换成上标注号、每条回答末尾附引文出处(写法按典籍页的设置)
+	let msgs = msgList;
+	try{
+		if((msgList || []).some((m)=>m && m.role === 'assistant' && `${m.content || ''}`.indexOf('〔典') >= 0)){
+			const mats = (await listStoreRecords(AI_ANALYSIS_STORES.materials)) || [];
+			const byNo = {};
+			mats.forEach((m)=>{ if(m && Number.isInteger(m.citeNo)){ byNo[m.citeNo] = { name: m.name || '', src: m.citeSrc || null }; } });
+			const fmt = loadDianjiState().citeFormat;
+			msgs = msgList.map((m)=>(m && m.role === 'assistant' ? { ...m, content: footnoteCitations(m.content, (n)=>byNo[n], fmt) } : m));
+		}
+	}catch(_){ msgs = msgList; }
+	const exported = await exportConversationByFormat(conversation, msgs, format, pageShotOpts);
 	// 单源保存:桌面壳保存桥(取消不回落浏览器、不报成功);失败如实提示。
 	notifySaveResult(await saveBlobToBrowser(exported.fileName, exported.blob), '已导出对话');
+}
+
+// 恢复 AI 工作区确认框里的几条说明(分条写;关键的「几本书没带正文」单独一条)
+export function workspaceRestoreNotes(plan){
+	const p = plan || {};
+	return [
+		p.unified ? '识别为全量备份包：只恢复其中的 AI 工作区段；命盘 / 事盘请到「命盘列表 → 恢复全量备份」。' : '',
+		`只替换备份里带的 ${(p.present || []).length} 个数据集（共 ${p.total || 0} 条记录）；备份里没有的 ${(p.absent || []).length} 个数据集不动。`,
+		// 包里的书没带正文(全量备份时选了「不带正文」):本机已有正文的同一本书照留,本机没有的恢复后标「正文没随备份」
+		p.bookBodiesOmitted ? `这份备份里有 ${p.bookBodiesOmitted} 本书没带正文：本机已有正文的同一本书照留正文；本机没有的，恢复后标「正文没随备份」，在典籍页重新添加同一文件即补回。` : '',
+		'接口档案与集成档案的密钥按 id 保留本机现值（备份里是脱敏占位，不会清空本机密钥）。',
+		'替换前会先做内存快照，中途出错自动回滚；建议先导出一份当前备份。',
+	].filter(Boolean);
+}
+// 破坏性替换:默认聚焦「取消」(回车不直接替换)、确认钮标危险色(与验证页同类确认框同一写法)
+function confirmWorkspaceRestore(notes){
+	return new Promise((resolve)=>{
+		AntdModal.confirm({
+			title: '恢复备份将替换备份里带的数据集，确定继续？',
+			content: <ul>{notes.map((t)=><li key={t}>{t}</li>)}</ul>,
+			okText: '确认恢复',
+			okButtonProps: { danger: true },
+			cancelText: '取消',
+			autoFocusButton: 'cancel',
+			centered: true,
+			onOk: ()=>resolve(true),
+			onCancel: ()=>resolve(false),
+		});
+	});
 }
 
 export async function restoreWorkspaceBackup({ loadWorkspace, resetConversationDraft }, blob){
@@ -109,17 +152,13 @@ export async function restoreWorkspaceBackup({ loadWorkspace, resetConversationD
 			: '备份内容无效(缺少工作区数据),已取消恢复 —— 现有数据未改动');
 		return;
 	}
-	const ok = await asyncConfirm({
-		title: '恢复备份将替换包内的数据集',
-		content: `${plan.unified ? '(识别为全量备份包,只恢复其中的 AI 工作区段;命盘 / 事盘请到「命盘列表 → 恢复全量备份」)' : ''}只替换备份包里带的 ${plan.present.length} 个数据集(共 ${plan.total} 条记录),包里没有的 ${plan.absent.length} 个数据集不动。接口档案与集成档案的密钥按 id 保留本机现值(备份包里是脱敏占位,不会清空本机 Key)。替换前会先做内存快照,中途出错自动回滚;建议先导出一份当前备份。确定继续?`,
-		okText: '确认恢复',
-		cancelText: '取消',
-	});
+	const ok = await confirmWorkspaceRestore(workspaceRestoreNotes(plan));
 	if(!ok){
 		return;
 	}
+	let done = null;
 	try{
-		await restoreWorkspaceStores(plan, { clearStore, bulkPutStoreRecords, listStoreRecords, putStoreRecord, metaStore: AI_ANALYSIS_STORES.workspaceMeta, assertDurable: assertAiStoreDurable });
+		done = await restoreWorkspaceStores(plan, { clearStore, bulkPutStoreRecords, listStoreRecords, putStoreRecord, metaStore: AI_ANALYSIS_STORES.workspaceMeta, assertDurable: assertAiStoreDurable });
 	}catch(e){
 		console.error(e);
 		if(e && e.code === AI_STORE_UNAVAILABLE_ERROR){ message.error(AI_STORE_UNAVAILABLE_MESSAGE); return; }
@@ -135,7 +174,8 @@ export async function restoreWorkspaceBackup({ loadWorkspace, resetConversationD
 	}else{
 		await loadWorkspace({ keepConversation: true });
 	}
-	message.success(`备份已恢复(${plan.present.length} 个数据集)`);
+	const bodyDone = done && (done.bookBodiesKept || done.bookBodiesMissing) ? `；${done.bookBodiesKept ? `${done.bookBodiesKept} 本书留用本机正文` : ''}${done.bookBodiesKept && done.bookBodiesMissing ? '、' : ''}${done.bookBodiesMissing ? `${done.bookBodiesMissing} 本标「正文没随备份」` : ''}` : '';
+	message.success(`备份已恢复（${plan.present.length} 个数据集${bodyDone}）`);
 }
 
 export async function handleRestoreWorkspaceBackup({ desktopBridge, restoreWorkspaceBackup, backupRestoreInputRef }){

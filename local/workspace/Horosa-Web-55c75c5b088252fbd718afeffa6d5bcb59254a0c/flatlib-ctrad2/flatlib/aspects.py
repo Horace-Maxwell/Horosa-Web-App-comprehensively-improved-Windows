@@ -42,13 +42,15 @@ MAX_EXACT_ORB = 0.3
 # 'byAspect'   : 按相位名固定表封顶(合/冲/刑/拱 8°,六合 4°,次相 2°——现代口径);
 # 'wholeSign'  : 整星座位相(星座距匹配相位角即成相,度距不设限);
 # 'wholeSignMoiety': 整星座先决 + 两星轨半距和收紧(sign 匹配且 orb ≤ (orb1+orb2)/2)。
-# 发光体/四轴加成 luminaryOrbBonus(0/10/20/30%):日月 Asc MC 的有效轨 ×(1+bonus)。
+# 发光体轨加成 luminaryOrbBonus(0/10/20/30%):日、月的有效轨 ×(1+bonus)。
+# 上升 / 天顶是 GenericObject,没有自身轨(orb() = -1,成相全看对方星轨):不放大 —— 曾把它们也列进来,
+# -1 × 1.3 = -1.3 让整星座半距和 / 简单相位的中值轨反被收紧(加成方向反了)。
 # 照 _DOC_REVERSE 范式:默认不 push 零锁开销;push/pop 由 perchart 复合临界区统一管理。
 import threading as _orb_threading
 _ORB_POLICY_LOCK = _orb_threading.Lock()
 _orbPolicy = {'mode': 'perObject', 'lumBonus': 0.0}
 _BY_ASPECT_ORBS = {0: 8.0, 180: 8.0, 90: 8.0, 120: 8.0, 60: 4.0}
-_LUM_BONUS_IDS = ('Sun', 'Moon', 'Asc', 'MC')
+_LUM_BONUS_IDS = ('Sun', 'Moon')
 
 
 def push_request_orb_policy(orbSystem, luminaryOrbBonus):
@@ -81,10 +83,10 @@ def pop_request_orb_policy(token):
 
 
 def _effOrb(obj):
-    """星体有效轨:发光体/四轴按 lumBonus 放大;其余原值。"""
+    """星体有效轨:日、月按 lumBonus 放大;其余原值(没有自身轨的点 orb ≤ 0,不参与放大)。"""
     o = obj.orb()
     p = _orbPolicy
-    if p['lumBonus'] > 0 and getattr(obj, 'id', None) in _LUM_BONUS_IDS:
+    if p['lumBonus'] > 0 and o > 0 and getattr(obj, 'id', None) in _LUM_BONUS_IDS:
         return o * (1.0 + p['lumBonus'])
     return o
 

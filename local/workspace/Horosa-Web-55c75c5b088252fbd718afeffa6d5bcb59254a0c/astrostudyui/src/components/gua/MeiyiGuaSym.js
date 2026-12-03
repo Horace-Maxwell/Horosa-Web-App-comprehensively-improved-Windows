@@ -86,7 +86,7 @@ export default class MeiyiGuaSym extends Component{
             )
         });
         let dom = (
-            <Select style={{width: '100%'}} onChange={this.changeGua} value={this.state.gua} size='small'>
+            <Select style={{width: '100%'}} onChange={this.changeGua} value={this.state.gua || undefined} size='small' placeholder={this.props.placeholder || '选一卦'} aria-label={this.props.placeholder || '选一卦'}>
                 {ops}
             </Select>
         );
@@ -144,7 +144,7 @@ export default class MeiyiGuaSym extends Component{
                         {gua8dom}
                     </Col>
                     <Col span={6}>
-                        <GuaChartDiv value={val} height={30} width={40} />
+                        {val ? <GuaChartDiv value={val} height={30} width={40} /> : null}
                     </Col>
                 </Row>
                 <div style={fill ? { flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>

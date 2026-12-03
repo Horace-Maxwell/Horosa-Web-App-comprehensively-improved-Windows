@@ -13,7 +13,7 @@ import {
 } from './core/feigongConst';
 import { saveModuleAISnapshot, clearModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { openKentangCaseDrawer, getKentangSavedCasePayload } from '../../utils/kentangCaseSave';
-import { safeJsonStringifyToStorage, safeJsonParseFromStorage } from '../../utils/safeStorage';
+import { definePageSettings } from '../../utils/pageSettingsStore';
 import SpaceTimePanel, { buildDateTimeFromFields } from '../comp/SpaceTimePanel';
 import { sideSectionIcon } from '../../constants/sideSectionIcons';
 import { resolveDivinationNongli, subscribeRemoteNongli, timePatchFromDateTime, geoPatchFromRec, snapshotMetaFromFields, buildQiKeTimeLines } from '../../utils/divinationTimeDraft';
@@ -24,6 +24,12 @@ import { FreezeSubTab } from '../comp/FreezeInactive';
 const TabPane = Tabs.TabPane;
 const STORE_KEY = 'horosa.feigong.settings.v1';
 const DEFAULT_SETTINGS = { qiMode: 'hour', heKuiKoujing: 'zheng' };
+// 排盘设置跨会话保留(全站单源件;旧版自己写的平铺格式读一次即换成统一格式)。
+// 起支法不进:占时以外三式(选支 / 数取 / 年命佈局)都离不开这一局的输入(支 / 数 / 生年支),只留法不留数 = 重开后按缺省输入起出一局错盘
+// (与小六壬「取数」、塔罗 / 灵棋「手动种子」同口径);起支法是每一局的起法,随事盘存、载档回填。
+export const FEIGONG_PAGE_SETTINGS = definePageSettings('horosa.feigong.settings.v1', {
+	heKuiKoujing: { label: '河魁口径', def: 'zheng', oneOf: ['zheng', 'yi'] },
+}, { legacyFlat: true });
 // 八方环序(FANG_WEI_RING=[1,8,3,4,9,2,7,6] 自北顺时针);每宫扇区 45°,北(宫1)居下。
 const GONG_ANGLE = {};
 FANG_WEI_RING.forEach((g, i)=>{ GONG_ANGLE[g] = 90 + i * 45; }); // SVG 角:北=90°(下方),顺时针
@@ -144,9 +150,8 @@ class FeiGongMain extends Component {
 
 	constructor(p){
 		super(p);
-		const stored = safeJsonParseFromStorage(STORE_KEY);
 		this.state = {
-			settings: { ...DEFAULT_SETTINGS, ...(stored || {}) },
+			settings: { ...DEFAULT_SETTINGS, ...FEIGONG_PAGE_SETTINGS.load() },
 			inputs: { zhi: '子', num: null, mingAge: null, mingGender: 'male', askEvent: '', useDayGZ: true, dayGan: '甲', dayZhi: '子', liuYueMonth: null },
 			ju: null, error: '',
 			// [自由起盘] 本地时间地理草稿(null=跟主命盘,字节现状;非空=用户左栏自选时间/经纬起局)。
@@ -281,7 +286,7 @@ class FeiGongMain extends Component {
 	setSettings(patch){
 		const settings = { ...this.state.settings, ...patch };
 		this.setState({ settings });
-		safeJsonStringifyToStorage(STORE_KEY, settings);
+		FEIGONG_PAGE_SETTINGS.save(patch);   // 只收 schema 里的键:起支法(每一局的起法)不记
 	}
 	saveSnap(){
 		const t = buildFeiGongSnapshotText(this.state.ju, { askEvent: this.state.inputs.askEvent, mingAge: this.state.inputs.mingAge, mingGender: this.state.inputs.mingGender, liuYueMonth: this.state.inputs.liuYueMonth, koujing: this.state.settings.heKuiKoujing, timeLines: buildQiKeTimeLines(this.activeFields ? this.activeFields() : (this.state.localFields || this.props.fields)) });

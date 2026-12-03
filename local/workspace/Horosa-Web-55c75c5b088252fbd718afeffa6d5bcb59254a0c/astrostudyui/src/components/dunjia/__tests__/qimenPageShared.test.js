@@ -28,7 +28,9 @@ describe('qimenPageShared', ()=>{
 	});
 	test('农历签名', ()=>{
 		expect(getNongliKey(null)).toBe('');
-		expect(getNongliKey({ yearGanZi: '丙午', monthGanZi: '庚寅', dayGanZi: '甲子', time: '甲子', jieqi: '立春', runyear: '' })).toBe('丙午|庚寅|甲子|甲子|立春|');
+		expect(getNongliKey({ yearGanZi: '丙午', monthGanZi: '庚寅', dayGanZi: '甲子', time: '甲子', jieqi: '立春', runyear: '' })).toBe('丙午|庚寅|甲子|甲子|立春||');
+		// 随日界进位后的农历月日也进签名:旧缓存缺它、补上后要认得出不是同一份(阴盘·时间起局读它)
+		expect(getNongliKey({ yearGanZi: '丙午', monthGanZi: '庚寅', dayGanZi: '甲子', time: '甲子', jieqi: '立春', runyear: '', dayBoundaryLunar: { monthNum: 4, dayNum: 27, leap: false } })).toBe('丙午|庚寅|甲子|甲子|立春||4-27-0');
 	});
 	test('三式合一原有的 safe / clamp 导出仍在,且就是同一个函数', ()=>{
 		expect(SanShi.safe).toBe(safe);

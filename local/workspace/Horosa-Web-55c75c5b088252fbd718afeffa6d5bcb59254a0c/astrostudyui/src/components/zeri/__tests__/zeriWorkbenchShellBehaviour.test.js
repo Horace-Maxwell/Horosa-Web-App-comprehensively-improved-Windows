@@ -67,7 +67,7 @@ describe.each(CASES)('$file', (C)=>{
 		const spy = jest.spyOn(store, 'saveScheme').mockReturnValue({ ok: true });
 		const scanOpts = { timeAlg: 1, pageKey: 'P' };
 		render(Cmp(), baseProps({ getSchemeOptions: ()=>scanOpts }));
-		typeInto(host.querySelector('input[placeholder="方案名…"]'), '我的方案');
+		typeInto(host.querySelector('input[placeholder="给方案取名…"]'), '我的方案');
 		act(()=>{ btn('保存方案').click(); });
 		expect(spy).toHaveBeenCalledTimes(1);
 		const [name, conf, tree] = spy.mock.calls[0];
@@ -80,7 +80,7 @@ describe.each(CASES)('$file', (C)=>{
 		expect(keys).toEqual(C.natal ? ['cfg', 'geo', 'natal', 'natalInput', 'options'] : ['cfg', 'geo', 'options']);
 	});
 
-	it('🔴 载入方案回灌:树 / 时间范围 / 地点 / 参数经单源打底 / 本命只回灌带本命区的家', ()=>{
+	it('🔴 载入方案回灌(连时间地点):树 / 时间范围 / 地点 / 参数经单源打底 / 本命只回灌带本命区的家', ()=>{
 		const store = stores[C.store];
 		const rec = { id: 's1', name: '旧方案', savedAt: '2026-01-01T00:00:00Z', tree: { kind: 'group', op: 'all', children: [] },
 			config: { cfg: { startDate: '2030-05-05' }, geo: { pos: '北京' }, options: { timeAlg: 3 }, natal: { label: '旧本命' }, natalInput: { date: '1990-01-01' } } };
@@ -88,10 +88,10 @@ describe.each(CASES)('$file', (C)=>{
 		const props = baseProps();
 		render(Cmp(), props);
 		act(()=>{ btn('方案管理…').click(); });
-		act(()=>{ btn('载入').click(); });
+		act(()=>{ btn(C.dayGrain ? '连时间范围载入' : '连时间地点载入').click(); });
 		expect(props.onTreeChange).toHaveBeenCalledWith(rec.tree);
 		expect(props.onCfgChange).toHaveBeenCalledWith({ ...props.cfg, startDate: '2030-05-05' });
-		expect(props.onGeoChange).toHaveBeenCalledWith({ ...props.geo, pos: '北京' });
+		expect(props.onGeoChange).toHaveBeenCalledWith({ ...props.geo, pos: '北京', zoneAuto: false });   // 方案里的地点没写 zoneAuto = 定下的时区
 		expect(props.onOptionsChange).toHaveBeenCalledWith(withFullDefaults(props.optionDefaults, { timeAlg: 3 }), { source: 'scheme' });
 		if(C.natal){
 			expect(props.onRestoreNatal).toHaveBeenCalledWith(normalizeSavedNatal(rec.config.natal));
@@ -100,6 +100,22 @@ describe.each(CASES)('$file', (C)=>{
 			expect(props.onRestoreNatal).not.toHaveBeenCalled();
 			expect(props.onNatalInputChange).not.toHaveBeenCalled();
 		}
+	});
+
+	it('🔴 载入条件(缺省):只回灌条件 / 参数 / 本命,时间范围与地点留当前的(去年的方案今年载入不把范围拉回去年)', ()=>{
+		const store = stores[C.store];
+		const rec = { id: 's1', name: '旧方案', savedAt: '2026-01-01T00:00:00Z', tree: { kind: 'group', op: 'all', children: [] },
+			config: { cfg: { startDate: '2030-05-05' }, geo: { pos: '北京' }, options: { timeAlg: 3 }, natal: { label: '旧本命' }, natalInput: { date: '1990-01-01' } } };
+		jest.spyOn(store, 'listSchemes').mockReturnValue([rec]);
+		const props = baseProps();
+		render(Cmp(), props);
+		act(()=>{ btn('方案管理…').click(); });
+		act(()=>{ btn('载入条件').click(); });
+		expect(props.onTreeChange).toHaveBeenCalledWith(rec.tree);
+		expect(props.onCfgChange).not.toHaveBeenCalled();
+		expect(props.onGeoChange).not.toHaveBeenCalled();
+		expect(props.onOptionsChange).toHaveBeenCalledWith(withFullDefaults(props.optionDefaults, { timeAlg: 3 }), { source: 'scheme' });
+		if(C.natal){ expect(props.onRestoreNatal).toHaveBeenCalledWith(normalizeSavedNatal(rec.config.natal)); }
 	});
 
 	it('结果表措辞与徽标列随家;过期提示带口径注', ()=>{

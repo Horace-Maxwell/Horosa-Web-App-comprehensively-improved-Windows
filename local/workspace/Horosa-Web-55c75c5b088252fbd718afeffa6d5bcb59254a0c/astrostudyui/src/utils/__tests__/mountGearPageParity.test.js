@@ -41,7 +41,10 @@ describe('档位:页面藏起的档不列,现值所在档照列', ()=>{
 	});
 	test('🔴 奇门起局法随排盘体例:非时家刻家只有「本家默认 / 阴盘」,存的节气法回显为本家默认', ()=>{
 		const f = fieldOf('qimen', 'qijuMethod');
-		expect(vals(mountFieldOptions(f, { paiPanType: 3 }, 'chaibu'))).toEqual(['zhirun', 'chaibu', 'maoshan', 'wurun', 'shuzi']);
+		expect(vals(mountFieldOptions(f, { paiPanType: 3 }, 'chaibu'))).toEqual(['zhirun', 'chaibu', 'maoshan', 'wurun', 'shuzi', 'yinpan_time']);
+		expect(vals(mountFieldOptions(f, { paiPanType: 4 }, 'chaibu'))).toEqual(['zhirun', 'chaibu', 'maoshan', 'wurun', 'shuzi']);
+		expect(f.displayValue('yinpan_time', { paiPanType: 4 })).toBe('chaibu');
+		expect(f.displayValue('yinpan_time', { paiPanType: 0 })).toBe('zhirun');
 		const nianjia = mountFieldOptions(f, { paiPanType: 0 }, 'chaibu');
 		expect(vals(nianjia)).toEqual(['zhirun', 'shuzi']);
 		expect(nianjia.find((o)=>o.value === 'zhirun').label).toBe('本家默认');
@@ -447,7 +450,7 @@ describe('命理类文字与页面同', ()=>{
 		py.replace(/"(\w+)":\s*\{\s*"file":[^}]*?"title":\s*"([^"]+)"/g, (m, k, t)=>{ titles[k] = t; return m; });
 		fieldOf('huangji', 'classicKey').options.forEach((o)=>expect(o.label).toBe(titles[o.value]));
 		expect(src('components/ziwei/ZiWeiInput.js')).not.toContain('（现状）');
-		expect(fieldOf('ziwei', 'ziweiXiaoxianYinyang').options.map((o)=>o.label)).toEqual(['男顺女逆（默认）', '阳男阴女顺（中州）']);
+		expect(fieldOf('ziwei', 'ziweiXiaoxianYinyang').options.map((o)=>o.label)).toEqual(['男顺女逆（默认）', '阳男阴女顺（阴男阳女逆）']);
 	});
 });
 
@@ -459,9 +462,13 @@ describe('卜类文字与页面同 + 六壬十二长生随日干', ()=>{
 		const { WuXing } = require('../../components/liureng/LRConst');
 		const f = fieldOf('liureng', 'wuxing');
 		expect(f.default).toBe('auto');
-		expect(f.label).toBe('十二长生');
-		expect(f.options.slice(1).map((o)=>o.label)).toEqual(WuXing.map((w)=>`十二长生：${w.elem}--${w.ganzi}`));
-		expect(fieldOf('jinkou', 'wuxing').options.slice(1).map((o)=>o.label)).toEqual(WuXing.map((w)=>`${w.elem}·${w.ganzi}`));
+		expect(f.label).toBe('十二长生');   // 与六壬页栏名、金口诀同名
+		expect(fieldOf('jinkou', 'wuxing').label).toBe(f.label);
+		expect(f.options.slice(1, 6).map((o)=>o.label)).toEqual(WuXing.map((w)=>`${w.elem}·${w.ganzi}`));   // 与六壬页、金口诀同一写法
+		expect(fieldOf('jinkou', 'wuxing').options.slice(1, 6).map((o)=>o.label)).toEqual(WuXing.map((w)=>`${w.elem}·${w.ganzi}`));
+		// 十干长生一组:自动·十干 + 甲…癸(阳顺阴逆),两技法同一份
+		expect(f.options.slice(6).map((o)=>o.value)).toEqual(['auto_gan', '甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸']);
+		expect(fieldOf('jinkou', 'wuxing').options).toEqual(f.options);
 		jest.isolateModules(()=>{
 			jest.doMock('../request', ()=>({ __esModule: true, default: jest.fn(async ()=>({ Result: {} })) }));
 			const { resolveZhangshengElem } = require('../aiAnalysisContext');
@@ -669,15 +676,20 @@ describe('进快照的页面项,齿轮都有、缺省 = 页面保存值', ()=>{
 		expect(req.length).toBe(5);
 		[...shown, ...req].forEach((k)=>{ expect([k, typeof fieldOf('bazi', k).globalCurrent]).toEqual([k, 'function']); });
 	});
-	test('铁板双胞胎分 / 过房养子:只是页面标题的标签,页面快照与 AI 快照都不读 —— 不进齿轮(进了是死开关);谁把它接进快照,这里要求同时补齿轮', ()=>{
+	test('铁板双胞胎分 / 过房养子:进框架段([框架·流派刻制] 一行),页面快照与 AI 快照同读 —— 齿轮里也有、缺省「不分 / 否」(页面不跨会话存这两项)', ()=>{
 		const kin = readSource(path.join(__dirname, '..', '..', 'components', 'kinastro', 'KinAstroMain.js'));
-		const fw = readSource(path.join(__dirname, '..', 'tiebanFrameworkLocal.js'));
 		const calls = kin.match(/buildTiebanFramework\(fourPillars, \{[^}]*\}/g) || [];
 		expect(calls.length).toBeGreaterThanOrEqual(2);
-		const intoSnapshot = calls.some((c)=>/twin|guofang/i.test(c)) || /twin|guofang/i.test(fw);
+		expect(calls.every((c)=>/twinFen/.test(c) && /guofang/.test(c))).toBe(true);   // 页面与无头两处都传
 		const schema = getTechniqueSettingsSchema('tieban');
-		const inGear = schema.fields.some((x)=>/twin|guofang/i.test(x.name));
-		expect({ intoSnapshot, inGear }).toEqual({ intoSnapshot: false, inGear: false });
+		const f = (n)=>schema.fields.find((x)=>x.name === n);
+		expect([f('tiebanTwinFen').default, f('tiebanGuofang').default]).toEqual(['off', false]);
+		const { buildTiebanFramework, buildTiebanFrameworkSnapshot } = require('../tiebanFrameworkLocal');
+		const pillars = { year: '甲子', month: '丙寅', day: '戊辰', hour: '庚申' };
+		expect(buildTiebanFrameworkSnapshot(buildTiebanFramework(pillars, {}))).not.toMatch(/双胞胎|过房/);
+		const txt = buildTiebanFrameworkSnapshot(buildTiebanFramework(pillars, { twinFen: 'zhong', guofang: true }));
+		expect(txt).toContain('双胞胎:中分');
+		expect(txt).toContain('过房 / 养子:是');
 	});
 	test('通书:齿轮缺省 = 通书页保存的流派 / 用事;重算以同一份为底', async ()=>{
 		const { saveTongshuSettings } = require('../../components/calendar/tongshuStore');

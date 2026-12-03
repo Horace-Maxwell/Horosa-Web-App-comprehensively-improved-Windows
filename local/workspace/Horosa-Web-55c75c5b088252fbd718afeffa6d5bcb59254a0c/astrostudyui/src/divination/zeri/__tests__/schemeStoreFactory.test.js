@@ -65,14 +65,16 @@ describe('基本操作(双实例各自跑)', ()=>{
 		expect(r.ok).toBe(true);
 		expect(r.added).toBe(2);
 		expect(s.listSchemes().map((x)=>x.name).sort()).toEqual(['一', '二'].sort());
-		// 再导入:同名覆盖,不翻倍
+		// 再导入:同名覆盖,不翻倍;回执分开写新增与覆盖(此前一律记作「导入 N 个」)
 		const r2 = s.importSchemes(all);
-		expect(r2.added).toBe(2);
+		expect(r2.added).toBe(0);
+		expect(r2.replaced.slice().sort()).toEqual(['一', '二'].sort());
 		expect(s.listSchemes().length).toBe(2);
 		// 缺 name/tree 的脏条目跳过
 		const dirty = JSON.parse(all);
 		dirty.schemes.push({ name: '', tree: null }, { name: '三' });
-		expect(s.importSchemes(JSON.stringify(dirty)).added).toBe(2);
+		const r3 = s.importSchemes(JSON.stringify(dirty));
+		expect(r3.added + r3.replaced.length).toBe(2);
 	});
 	test.each(RUNNERS)('%s:导入拒斥(坏 JSON/无格式头)', (label, s)=>{
 		expect(s.importSchemes('not json').ok).toBe(false);

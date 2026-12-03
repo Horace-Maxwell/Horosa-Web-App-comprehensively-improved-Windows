@@ -3,7 +3,7 @@
 // 运行层双重拒绝(带 cid 走 upsert 即「覆盖更新」,永远不许从工具面进入)。
 import { toolLabel } from './labels';   // MCP 导出面 title(标签单源;labels.js 零 import,无环)
 export const AGENT_TOOL_LEVELS = ['read', 'additive'];
-export const AGENT_UNDO_KINDS = ['none', 'trash-record', 'restore-settings', 'cancel-task', 'restore-record-flag', 'restore-chat-mount', 'discard-material-note'];
+export const AGENT_UNDO_KINDS = ['none', 'trash-record', 'restore-settings', 'cancel-task', 'restore-record-flag', 'restore-chat-mount', 'discard-material-note', 'restore-custom-calibre'];
 // 「所有写入可一键撤销」的显式豁免登记:additive 工具 undoKind 为 none 必须在此登记理由,否则合同测试(aiToolsUndoContract)红;
 // 面板/手册文案从这里生成「除 … 外」句,不再手写。
 export const UNDO_EXEMPT = Object.freeze({
@@ -19,6 +19,8 @@ export const UNDO_EXEMPT = Object.freeze({
 	propose_persona_text: '只挂提案、不写入;用户拒绝即作废,采纳后在任务中心可撤销采纳',
 	save_document: '只新增文件、不覆盖;文件在固定导出目录,不再需要时用户自己删',
 	chat_in_conversation: '只往对话里新增一问一答(标明来自外部 AI),不改已有消息;不要的那两条用户在对话页删',
+	start_conversation: '只新建一段对话与一问一答(标明来自外部 AI),不动已有对话;不要的那段用户在对话页删',
+	save_zeri_scheme: '只新增一个择日方案,不覆盖同名的、不挤掉旧的;不要的那个用户在择日页删',
 });
 // 工具类别(审批档可按类别单独收紧;信任档案只对 workspace/query 放行):缺省 query
 // ui=界面动作(导航/合盘配对):read 级、不落盘、自动执行、可见可回退;外部客户端看到的 readOnlyHint 为 false(它改的是页面状态)

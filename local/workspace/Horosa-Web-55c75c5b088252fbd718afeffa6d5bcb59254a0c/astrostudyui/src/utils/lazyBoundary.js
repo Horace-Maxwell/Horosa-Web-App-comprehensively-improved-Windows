@@ -37,12 +37,45 @@ export function makeHealingFactory(factory){
 	};
 }
 
+// 分包加载失败后的重试间隔(毫秒):首帧前后正赶上换包 / 网络抖一下时,一次失败不该让这块功能整场都不在。
+// 三次都不成才作罢(那多半是包真的不在了,要刷新页面)。
+export const LAZY_RETRY_DELAYS = [2000, 10000, 30000];
+
+/**
+ * 带重试的按需加载:`factory` 失败后按 delays 逐次再试,都失败才 reject(最后一次的错误)。
+ * 给「不是组件」的分包用(接线模块之类);组件走 makeLazyBoundary。
+ */
+export function importWithRetry(factory, delays = LAZY_RETRY_DELAYS){
+	return new Promise((resolve, reject)=>{
+		let i = 0;
+		const attempt = ()=>{
+			Promise.resolve().then(factory).then(resolve, (err)=>{
+				const d = delays[i];
+				i += 1;
+				if(d === undefined){ reject(err); return; }
+				setTimeout(attempt, d);
+			});
+		};
+		attempt();
+	});
+}
+
 // 静默边界:浮层小部件懒加载失败时不在版面里出错误卡(那张卡会落在布局末尾、和小部件的位置毫无关系),只记控制台。
+// 失败后按 LAZY_RETRY_DELAYS 自己再试:renderAttempt(第几次) 由外面给(每次重试要换一个新的 React.lazy —— 旧的已经把失败钉死了)。
 class SilentBoundary extends React.Component {
-	constructor(props){ super(props); this.state = { failed: false }; }
+	constructor(props){ super(props); this.state = { failed: false, attempt: 0 }; this.timer = null; }
 	static getDerivedStateFromError(){ return { failed: true }; }
-	componentDidCatch(error){ try{ console.warn(`[lazy] ${this.props.label || '小部件'} 加载失败`, error); }catch(_e){ /* noop */ } }
-	render(){ return this.state.failed ? null : this.props.children; }
+	componentDidCatch(error){
+		try{ console.warn(`[lazy] ${this.props.label || '小部件'} 加载失败`, error); }catch(_e){ /* noop */ }
+		const delay = LAZY_RETRY_DELAYS[this.state.attempt];
+		if(delay === undefined || typeof this.props.renderAttempt !== 'function'){ return; }
+		this.timer = setTimeout(()=>{ this.timer = null; this.setState((st)=>({ failed: false, attempt: st.attempt + 1 })); }, delay);
+	}
+	componentWillUnmount(){ if(this.timer){ clearTimeout(this.timer); this.timer = null; } }
+	render(){
+		if(this.state.failed){ return null; }
+		return typeof this.props.renderAttempt === 'function' ? this.props.renderAttempt(this.state.attempt) : this.props.children;
+	}
 }
 
 /**
@@ -69,13 +102,19 @@ export function makeLazyBoundary(factory, opts = {}){
 	const fallback = opts.fallback ? opts.fallback : opts.plainFallback
 		? (<div style={{ padding: 16, textAlign: 'center', opacity: 0.75 }}><Spin size="small" /> {tip}</div>)
 		: (<div style={{ padding: 40, textAlign: 'center' }}><Spin size="large" tip={tip} /></div>);
+	// 静默件失败后重试:第 0 次用上面那个 C(与 preload 共用一份加载);之后每次换一个新的 React.lazy 重新去拉
+	const retryLazies = [C];
+	const lazyOfAttempt = (n)=>{ if(!retryLazies[n]){ retryLazies[n] = React.lazy(healingFactory); } return retryLazies[n]; };
 	const Wrapped = opts.silent
 		? (props) => (
-			<SilentBoundary label={opts.label}>
-				<React.Suspense fallback={null}>
-					<C {...props} />
-				</React.Suspense>
-			</SilentBoundary>
+			<SilentBoundary label={opts.label} renderAttempt={(n)=>{
+				const L = lazyOfAttempt(n);
+				return (
+					<React.Suspense fallback={null}>
+						<L {...props} />
+					</React.Suspense>
+				);
+			}} />
 		)
 		: (props) => (
 			<TechniqueErrorBoundary label={opts.label}>

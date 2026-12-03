@@ -27,12 +27,17 @@ const soft = { fontSize: 12, color: 'var(--horosa-text-soft, #8a8f99)' };
 //   人审时看不到后半段,等于没审;长文在卡片里的滚动框内看。
 export function proposalContentText(p){
 	const c = (p && p.changes) || {};
-	const t = p.kind === 'template-new' ? c.instructionText : (p.kind === 'skill-new' ? `触发词:${((c.skill && c.skill.triggers) || []).map((x)=>`/${x}`).join(' ')}\n${(c.skill && c.skill.promptTemplate) || ''}` : c.text);
+	const tplText = [c.instructionText, c.jsonSchema ? `—— 输出结构(JSON Schema)——\n${c.jsonSchema}` : ''].filter(Boolean).join('\n\n');
+	const t = (p.kind === 'template-new' || p.kind === 'template-edit') ? tplText : (p.kind === 'skill-new' ? `触发词:${((c.skill && c.skill.triggers) || []).map((x)=>`/${x}`).join(' ')}\n${(c.skill && c.skill.promptTemplate) || ''}` : c.text);
 	return `${t || ''}`;
 }
 // 采纳后果的一句话(个人口径是整段替换:写明新旧各多少字)
 export function proposalContentNote(p){
 	const n = Array.from(proposalContentText(p)).length;
+	if(p.kind === 'template-edit'){
+		const oldN = Array.from(`${(p.before && p.before.instructionText) || ''}`).length;
+		return `共 ${n} 字;采纳后替换这个模版现有的内容(${oldN} 字),并留一个新版本`;
+	}
 	if(p.kind !== 'persona-text'){ return `共 ${n} 字`; }
 	const old = Array.from(`${(p.before && p.before.text) || ''}`).length;
 	return old ? `共 ${n} 字;采纳后整段替换现有的个人口径(${old} 字)` : `共 ${n} 字;现在没有个人口径,采纳后写入`;
@@ -43,6 +48,7 @@ function proposalVerb(p){
 	if(p.kind === 'record-unlink'){ return '解除关联'; }
 	if(p.kind === 'record-restore'){ return '从回收站恢复'; }
 	if(p.kind === 'template-new'){ return '新建模版'; }
+	if(p.kind === 'template-edit'){ return '修改模版'; }
 	if(p.kind === 'skill-new'){ return '新建技能包'; }
 	if(p.kind === 'persona-text'){ return '改个人口径'; }
 	return '修改';
@@ -138,7 +144,7 @@ function ProposalRows({ pending, recent }){
 			{pending.map((p)=>(
 				<div key={p.id} data-todo="proposal" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
 					<div><Tag style={{ margin: 0 }}>{p.client ? `外部·${p.client}` : 'AI 提案'}</Tag> {`${proposalVerb(p)}「${p.title}」`}</div>
-					{['template-new', 'skill-new', 'persona-text'].indexOf(p.kind) >= 0 ? (
+					{['template-new', 'template-edit', 'skill-new', 'persona-text'].indexOf(p.kind) >= 0 ? (
 						<>
 							<div data-proposal-content="1" style={{ paddingLeft: 8, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 160, overflow: 'auto' }}>{proposalContentText(p)}</div>
 							<div data-proposal-content-note="1" style={{ ...soft, paddingLeft: 8 }}>{proposalContentNote(p)}</div>

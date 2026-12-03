@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { clampChipTranslate, placeChip } from './acgLabelClamp';
+import { buildTreasureField, treasureScoreAt } from '../../utils/acgTreasureScore';
 import { watchChartAppearance } from '../../utils/chartDrawGuard';
 import * as d3 from 'd3';
 import * as AstroConst from '../../constants/AstroConst';
@@ -749,25 +750,6 @@ class AcgD3Map extends Component {
 	// σ=2.5°、8°截断(1°≈70mi/111km 衰减锚);只计当前选中的行星线(可自行"定主题")。
 	// 权重(古典吉凶,完全公开):木/金+2 日/月+1 水+0.5 | 土−2 火−1.5 冥−1 天/海−0.5;
 	// MC/ASC×1、IC/DSC×0.75。金色=有利集中带,蓝色=压力集中带。纯渲染层:不改任何后端数据。
-	buildCurveLUT(pts, w) {
-		const lut = new Array(181).fill(NaN);
-		for (let i = 0; i < pts.length - 1; i++) {
-			const a = pts[i], b = pts[i + 1];
-			let lonA = a.lon, lonB = b.lon;
-			if (lonB - lonA > 180) lonB -= 360;
-			else if (lonB - lonA < -180) lonB += 360;
-			let la = Math.round(a.lat) + 90, lb = Math.round(b.lat) + 90;
-			if (la > lb) { const t = la; la = lb; lb = t; const u = lonA; lonA = lonB; lonB = u; }
-			for (let s = Math.max(0, la); s <= Math.min(180, lb); s++) {
-				const t = (lb === la) ? 0 : (s - la) / (lb - la);
-				let v = lonA + t * (lonB - lonA);
-				v = ((v + 180) % 360 + 360) % 360 - 180;
-				lut[s] = v;
-			}
-		}
-		return { w, lut };
-	}
-
 	drawTreasure(data) {
 		if (!this.heatG || !this.projection || !data || !data.planets) return;
 		const { w, h } = this.size;
@@ -775,31 +757,9 @@ class AcgD3Map extends Component {
 		const dark = this.state.themeName === 'dark';
 		const key = `${this.props.projection}|${w}x${h}|${dark}`;
 		if (!(this._heatUrl && this._heatData === data && this._heatLines === this.props.lines && this._heatKey === key)) {
-			const W_PLANET = {
-				[AstroConst.SUN]: 1, [AstroConst.MOON]: 1, [AstroConst.MERCURY]: 0.5,
-				[AstroConst.VENUS]: 2, [AstroConst.MARS]: -1.5, [AstroConst.JUPITER]: 2,
-				[AstroConst.SATURN]: -2, [AstroConst.URANUS]: -0.5, [AstroConst.NEPTUNE]: -0.5,
-				[AstroConst.PLUTO]: -1,
-			};
-			const W_ANGLE = { mc: 1, asc: 1, ic: 0.75, desc: 0.75 };
-			const SIG = 2.5, CUT = 8;
-			const meridians = [], curves = [];
-			Object.keys(W_PLANET).forEach((pk) => {
-				const pd = data.planets[pk];
-				if (!pd || !pd.lines) return;
-				['mc', 'ic', 'asc', 'desc'].forEach((f) => {
-					if (!this.lineVisible(pk, f)) return;
-					const wgt = W_PLANET[pk] * W_ANGLE[f];
-					if (f === 'mc' || f === 'ic') {
-						const L = pd.lines[f];
-						if (L && typeof L.lon === 'number') meridians.push({ w: wgt, lon: L.lon });
-					} else {
-						const pts = pd.lines[f];
-						if (pts && pts.length > 2) curves.push(this.buildCurveLUT(pts, wgt));
-					}
-				});
-			});
-			if (!meridians.length && !curves.length) return;
+			// 权重、建场、逐点评分 = treasureScore.js(与文字版落点评分同一份)
+			const field = buildTreasureField(data, (pk, f) => this.lineVisible(pk, f));
+			if (!field.meridians.length && !field.curves.length) return;
 			const scale = 3;
 			const gw = Math.ceil(w / scale), gh = Math.ceil(h / scale);
 			const canvas = document.createElement('canvas');
@@ -809,30 +769,13 @@ class AcgD3Map extends Component {
 			const img = ctx.createImageData(gw, gh);
 			const pos = dark ? [246, 196, 84] : [212, 148, 18];
 			const neg = dark ? [96, 132, 208] : [58, 92, 168];
-			const D2R = Math.PI / 180;
 			for (let y = 0; y < gh; y++) {
 				for (let x = 0; x < gw; x++) {
 					const inv = this.projection.invert([x * scale + scale / 2, y * scale + scale / 2]);
 					if (!inv || !isFinite(inv[0]) || !isFinite(inv[1])) continue;
 					const lon = inv[0], lat = inv[1];
 					if (lat > 85 || lat < -85) continue;
-					const cosl = Math.cos(lat * D2R);
-					let s = 0;
-					for (let i = 0; i < meridians.length; i++) {
-						let dl = Math.abs(lon - meridians[i].lon) % 360;
-						if (dl > 180) dl = 360 - dl;
-						const d = dl * cosl;
-						if (d < CUT) s += meridians[i].w * Math.exp(-0.5 * (d / SIG) * (d / SIG));
-					}
-					const li = Math.round(lat) + 90;
-					for (let i = 0; i < curves.length; i++) {
-						const clon = curves[i].lut[li];
-						if (clon !== clon || clon === undefined) continue;
-						let dl = Math.abs(lon - clon) % 360;
-						if (dl > 180) dl = 360 - dl;
-						const d = dl * cosl;
-						if (d < CUT) s += curves[i].w * Math.exp(-0.5 * (d / SIG) * (d / SIG));
-					}
+					const s = treasureScoreAt(field, lat, lon);
 					if (s === 0) continue;
 					const k = (y * gw + x) * 4;
 					const c = s > 0 ? pos : neg;

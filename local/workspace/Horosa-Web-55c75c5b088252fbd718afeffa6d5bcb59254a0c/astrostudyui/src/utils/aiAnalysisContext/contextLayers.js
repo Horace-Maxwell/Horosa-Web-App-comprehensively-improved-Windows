@@ -261,16 +261,28 @@ export function buildContextLayers({
 		}
 	});
 	const directMaterials = (materials || []).filter((item)=>!item.retrievedOnly);
+	let citedClassics = 0;
 	directMaterials.forEach((item, idx)=>{
 		if(item.extractedText){
+			// 从典籍页引来的古籍原文带永久编号〔典N〕:回答里引原文时照编号标出处,界面据此点回原文、逐字核对
+			const citeNo = Number.isInteger(item.citeNo) && item.citeKey ? item.citeNo : null;
+			if(citeNo){ citedClassics += 1; }
 			layers.push({
 				key: `material:${item.id}`,
-				title: `参考资料 ${idx + 1}：${neutralizeLabel(item.name) || '未命名资料'}`,   // 层标题在围栏之外:资料名过中和
+				title: `参考资料 ${idx + 1}：${neutralizeLabel(item.name) || '未命名资料'}${citeNo ? `〔典${citeNo}〕` : ''}`,   // 层标题在围栏之外:资料名过中和
 				priority: 70,
 				content: wrapUntrustedData(item.extractedText, item.name || '未命名资料'),   // 数据围栏
 			});
 		}
 	});
+	if(citedClassics){
+		layers.push({
+			key: 'dianji-cite-rule',
+			title: '古籍引文的写法',
+			priority: 71,
+			content: '上面标了〔典N〕的参考资料是用户从典籍书库引来的古籍原文。回答里引用其中的原文时,写成「原文」〔典N〕:引号里逐字照抄原文的字(中间可用「…」省略),紧跟对应的编号;转述、概括不加引号也不加编号;不要编造原文,不要给没有引来的书标编号。',
+		});
+	}
 	if(Array.isArray(retrievedChunks) && retrievedChunks.length){
 		const retrievedText = buildRetrievedContextText(retrievedChunks);
 		if(retrievedText){

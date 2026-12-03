@@ -9,6 +9,7 @@
 // techOptions=工作台参数透传(贵人体系/月将/局法/日界…):概览口径=扫描口径。
 import React, { useEffect, useMemo, useState } from 'react';
 import GuoLaoMoiraWheel from '../guolao/GuoLaoMoiraWheel';
+import { applyGuolaoNodeMode } from '../guolao/main/aspectsNodeMode';
 import IndiaSouthChart from '../astro/IndiaSouthChart';
 // 本地技法不再手绘缩微卡,直接嵌**中栏真组件**,
 // 数据走主页面同源本地引擎(八字 buildLocalBaziResult / 紫微 calcZiwei 全量),
@@ -16,6 +17,7 @@ import IndiaSouthChart from '../astro/IndiaSouthChart';
 import PaiBaZi from '../cntradition/PaiBaZi';
 import ZiWeiChart from '../ziwei/ZiWeiChart';
 import { buildLocalBaziResult } from '../../utils/baziLunarLocal';
+import { completeNongliLocalFields } from '../../utils/preciseCalcBridge';
 import { calcZiwei } from '../ziwei/ZiweiCalc';
 import { ziweirulesCached } from '../../services/rules';
 import LiuRengChart from '../lrzhan/LiuRengChart';
@@ -23,6 +25,7 @@ import request from '../../utils/request';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../utils/dayBoundary';
 import { resolveAfter23NewDay, resolveLateZiHourUseNextDay } from '../../utils/dayBoundaryResolve';
 import { GanZiWuXing } from '../liureng/LRConst';
+import { resolveZhangShengKey } from '../liureng/LRZhangSheng';
 import { buildLiuRengCastOverride } from '../lrzhan/LiuRengMain';
 import * as Constants from '../../utils/constants';
 import * as AstroConst from '../../constants/AstroConst';
@@ -81,7 +84,9 @@ function RemoteChartCard({ tech, row, geo, techOptions }){
 			pos: g.pos || '', gender: 1, name: '概览', cid: null,
 			...techParams,
 		}, { cache: true }).then((rsp)=>{
-			const chart = (rsp && rsp.Result) ? rsp.Result : rsp;
+			const raw = (rsp && rsp.Result) ? rsp.Result : rsp;
+			// 七政:罗计南北按工作台那一档换位(与七政页主盘、扫描判定同一档;缺省北计南罗)
+			const chart = tech === 'qizheng' ? applyGuolaoNodeMode(raw, { guolaoNodeMode: { value: o.nodeMode } }) : raw;
 			if(!dead){ setChartObj(chart); }
 		}).catch((e)=>{ if(!dead){ setErr((e && e.message) || '排盘失败'); } });
 		return ()=>{ dead = true; };
@@ -243,7 +248,8 @@ function liurengChartProps(data, opt){
 	const castOpts = liurengPopupCastOptions(opt || {});
 	const guirengType = castOpts.guireng !== undefined ? Number(castOpts.guireng) : 0;
 	const dayGan = data.gods && data.gods.nongli && data.gods.nongli.dayGanZi ? `${data.gods.nongli.dayGanZi}`.charAt(0) : '';
-	const wuxing = GanZiWuXing[dayGan] || '土';
+	// 十二长生与内嵌六壬页同一种选法(自动 = 随日干五行 / 自动·十干 / 指定;单源 resolveZhangShengKey)。此前恒按日干五行
+	const wuxing = resolveZhangShengKey(opt && opt.zhangShengChoice, dayGan, GanZiWuXing[dayGan] || '土');
 	const castOverride = buildLiuRengCastOverride(data.chart, castOpts);
 	return { guireng: guirengType, zhangshengElem: wuxing, castOverride };
 }
@@ -293,7 +299,12 @@ function SanshiRealCard({ row, geo, techOptions }){
 			const chartWrap = (crsp && crsp.Result) ? crsp.Result : crsp;
 			const astroChart = chartWrap && chartWrap.chart ? chartWrap.chart : null;
 			if(!astroChart){ throw new Error('排盘失败'); }
-			const nongli = astroChart.nongli || null;
+			// /chart 随盘的农历没有本地历法补的字段(随日界进位后的农历月日):补上再起局,否则阴盘·时间起局在「23 点算第二天」的
+			// 那一小时比扫描判定少一天(浮窗写着与扫描同源)。参数与奇门页取农历同形
+			const nongli = completeNongliLocalFields(astroChart.nongli || null, {
+				date: tp.date, time: tp.time, zone, ad: 1, lon: g.lon, lat: g.lat, gpsLon: g.gpsLon, gpsLat: g.gpsLat,
+				timeAlg: split.qimen.timeAlg, after23NewDay: boundaryA23, lateZiHourUseNextDay: boundaryLz,
+			});
 			// fields shim:fetchQimenPan/parseDateTime 只吃 format()/zone(taiyiZeriScanEngine 同款)
 			const fields = {
 				date: { value: { format: (f)=>(f === 'YYYY' ? `${leadingYearOf(tp.date)}` : tp.date), zone } },

@@ -22,7 +22,8 @@ const stripNewSections = (t)=>`${t}`.split('\n\n[断诀命中]')[0];
 // 与上面 stripNewSections 同一手法。本轮新增两项(各由 guaSnapshot.test 的专项用例守):
 //   ① [六爻与动爻] 增 伏神卦 / 综卦 / 错卦 三块逐爻装卦(页面「关联卦」区早已五卦俱全);
 //   ② [断卦结构] 逐爻表 状态列 增 岁破 / 日破(页面装卦表状态列早有);
-//   ③ [断卦结构] 增「次用神」「取用说明」两行(页面用神卡早有)。
+//   ③ [断卦结构] 增「次用神」「取用说明」两行(页面用神卡早有);
+//   ④ [断卦结构] 逐爻表 状态列 改与页面装卦表同一判据(长生按「长生用法」、月破当月 / 长期、暗动、余气强;见 STRIP_PO)。
 const NEW_YAO_BLOCKS = /^(伏神卦\(本宫首卦\)|综卦|错卦)逐爻（初→上）：$/;
 const NEW_YONGSHEN_LINES = /^(次用神|取用说明)：/;
 function stripNewRelatedBlocks(t){
@@ -40,8 +41,16 @@ function stripNewRelatedBlocks(t){
 	});
 	return out.join('\n');
 }
-// 状态列剔除本轮新增的 岁破/日破 两 token(其余 token 与顺序不动)。
-const STRIP_PO = (stat)=>`${stat || ''}`.split(',').filter((x)=>x && x !== '岁破' && x !== '日破').join(',');
+// 状态列归一回 v1 口径(其余 token 与相对顺序不动):
+//   ② 剔除后来新增的 岁破 / 日破;
+//   ④ 状态格改与页面装卦表同一判据(liuyaoStatusTags)后新增的事实也剔除 —— 暗动、余气强、月破的「·当月 / ·长期」后缀,
+//      以及「长生用法」十二宫全用时 v1 不标的长生位(v1 固定只标 长生 / 帝旺 / 绝)。
+const V1_STAGES = new Set(['长生', '帝旺', '绝']);
+const ALL_STAGES = new Set(['长生', '沐浴', '冠带', '临官', '帝旺', '衰', '病', '死', '墓', '绝', '胎', '养']);
+const STRIP_PO = (stat)=>`${stat || ''}`.split(',')
+	.map((x)=>(/^月破·(当月|长期)$/.test(x) ? '月破' : x))
+	.filter((x)=>x && x !== '岁破' && x !== '日破' && x !== '暗动' && x !== '余气强' && !(ALL_STAGES.has(x) && !V1_STAGES.has(x)))
+	.join(',');
 
 const YAO_LEGEND = '逐爻(初→上)：六神│伏神│本爻│世应│旺衰│状态│神煞';
 const DASH = '—';

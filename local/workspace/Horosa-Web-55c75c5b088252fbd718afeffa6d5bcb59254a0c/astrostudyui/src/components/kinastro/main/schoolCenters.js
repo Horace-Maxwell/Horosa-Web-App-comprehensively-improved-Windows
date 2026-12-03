@@ -2,7 +2,7 @@
 // 从 KinAstroMain.js 按职责拆出的 KinAstroMain 方法:this 仍是 KinAstroMain 实例,门面里 mixinMethods(KinAstroMain, …) 原样挂回原型(与写在类里等价)。
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import React from 'react';
-import { buildTiebanFramework, buildTiebanFrameworkSnapshot, tiebanKeBeyondEight } from '../../../utils/tiebanFrameworkLocal';
+import { buildTiebanFramework, TWIN_FEN_LABEL, buildTiebanFrameworkSnapshot, tiebanKeBeyondEight } from '../../../utils/tiebanFrameworkLocal';
 import ZiWeiChart from '../../ziwei/ZiWeiChart';
 import { parseYearFromDateStr } from '../../../utils/dateStrSafe';
 import { ownedBoxSizeRef, narrowBoardVars } from '../../../utils/boxSizeVars';
@@ -151,12 +151,12 @@ export const schoolCenterMethods = {
 		const fw = this.tiebanFrameworkOf(pan);
 		if(!fw){ return null; }
 		const keLabel = ['初', '二', '三', '四', '五', '六', '七', '八'];
-		const twinLabel = { off: '', shang: '·上分', zhong: '·中分', xia: '·下分' }[this.state.tiebanTwinFen] || '';
+		const twinLabel = TWIN_FEN_LABEL[fw.twinFen] ? `·${TWIN_FEN_LABEL[fw.twinFen]}` : '';
 		return (
 			<div className="horosa-kinastro-tieban-framework">
 				<div className="horosa-kinastro-tieban-fw-head">
 					<h3>框架推演</h3>
-					<span className="horosa-kinastro-tieban-fw-tags">{fw.schoolInfo.label} · {fw.keSystemInfo.label} · {fw.sanyuanLabel}{twinLabel}{this.state.tiebanGuofang ? ' · 过房对条' : ''}</span>
+					<span className="horosa-kinastro-tieban-fw-tags">{fw.schoolInfo.label} · {fw.keSystemInfo.label} · {fw.sanyuanLabel}{twinLabel}{fw.guofang ? ' · 过房对条' : ''}</span>
 				</div>
 				<div className="horosa-kinastro-tieban-fw-grid">
 					<div className="horosa-huangji-info-card">
@@ -194,7 +194,7 @@ export const schoolCenterMethods = {
 		const gz = (k, i)=>{ const byKey = pillars.find((pp)=>pp.key === k); return (byKey && byKey.ganzhi) || (pillars[i] && pillars[i].ganzhi) || ''; };
 		const fourPillars = { year: gz('year', 0), month: gz('month', 1), day: gz('day', 2), hour: gz('hour', 3) };
 		const birthYear = parseYearFromDateStr(`${pan.dateStr || ''}`) || 0;
-		return buildTiebanFramework(fourPillars, { school: this.state.tiebanSchool, keSystem: this.state.tiebanKeSystem, ke: this.state.tiebanKe, gender: this.state.gender, birthYear });
+		return buildTiebanFramework(fourPillars, { school: this.state.tiebanSchool, keSystem: this.state.tiebanKeSystem, ke: this.state.tiebanKe, gender: this.state.gender, birthYear, twinFen: this.state.tiebanTwinFen, guofang: this.state.tiebanGuofang });
 	},
 
 	renderTiebanGua(lines){

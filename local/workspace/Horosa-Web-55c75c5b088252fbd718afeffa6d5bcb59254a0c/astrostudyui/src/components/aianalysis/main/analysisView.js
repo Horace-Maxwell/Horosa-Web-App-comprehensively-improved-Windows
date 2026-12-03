@@ -2,11 +2,11 @@
 // 从 AIAnalysisMain.js 按职责拆出的 AIAnalysisMain 内层函数 / Hook 回调体 / 渲染树片段:原文原样,用到的局部名字经第一个参数显式传入;
 // 门面原位置换成调用它的包装 / 箭头 / 表达式,调用那一刻取值传入(与闭包读到的是同一份)。读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import React from 'react';
-import { Alert, Badge, Collapse, Dropdown, Popover, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Badge, Collapse, Popover, Space, Tag, Tooltip, Typography, message } from 'antd';
 import { copyTextSmart } from '../../../utils/clipboardText';
 import styles from '../AIAnalysisMain.less';
 import XQIcon from '../../xq-icons';
-import { XQButton as Button, XQInput as Input, XQSelect as Select, XQSwitch as Switch, XQInputNumber, XQSlider } from '../../xq-ui';
+import { XQButton as Button, XQInput as Input, XQSelect as Select, XQSwitch as Switch, XQInputNumber, XQSlider, XQDropdown } from '../../xq-ui';
 import AgentActionBar from '../AgentActionBar';
 import ComposerAssist from '../chat/ComposerAssist';
 import { landingTitle, landingHint } from '../../../utils/aiChat/landingGreeting';
@@ -83,46 +83,16 @@ export function renderLandingSetup({
 	);
 }
 
-// 空态输入框顶行:案例 / 模型 / 挂载三个入口 + 「状态」展开钮。有消息后不出现(那时上方是「当前挂载」条与常驻状态胶囊)
+// 空态输入框顶行:挂载入口(选了案例后)+ 「状态」展开钮。案例与模型只在顶栏选(这里不重复放);有消息后不出现(那时上方是「当前挂载」条与常驻状态胶囊)
 export function renderComposerContextRow({
-	modelSelection, activeProviderProfile, activeTechniqueKeys, referenceIds, partnerSource,
-	activeSource, focusSourceSelect, modelOptions, openProviderEditor, setModelSelectOpen,
-	setMountDrawerOpen, chatAssist, landingStatusOpen, setLandingStatusOpen,
+	activeTechniqueKeys, referenceIds, partnerSource, activeSource, setMountDrawerOpen, chatAssist, landingStatusOpen, setLandingStatusOpen,
 }){
-	const sel = parseModelSelection(modelSelection || '');
-	const modelText = !activeProviderProfile ? '未配置' : (sel.model || '未选择');
-	const modelUnset = !activeProviderProfile || !sel.model;
 	const tCnt = activeTechniqueKeys ? activeTechniqueKeys.length : 0;
 	const refCnt = referenceIds ? referenceIds.length : 0;
 	const mountText = [`${tCnt} 技法`, refCnt > 0 ? `${refCnt} 资料/组合` : '', partnerSource ? `对方 ${partnerSource.title}` : ''].filter(Boolean).join(' · ');
-	const pick = (unset)=>[styles.composerPick, unset ? styles.composerPickUnset : ''].filter(Boolean).join(' ');
+	if(!activeSource && !chatAssist.statusBarNode){ return null; }
 	return (
 		<div className={styles.composerContextRow} data-composer-context="1">
-			<button
-				type="button"
-				className={pick(!activeSource)}
-				data-pick="source"
-				title="选择或更换案例(事盘挂载的是保存那一刻的盘面)"
-				onClick={focusSourceSelect}
-			>
-				<span className={styles.composerPickLabel}>案例</span>
-				<span className={styles.composerPickValue}>{activeSource ? activeSource.title : '未选择'}</span>
-				<XQIcon name="chevronDown" />
-			</button>
-			<button
-				type="button"
-				className={pick(modelUnset)}
-				data-pick="model"
-				title="选择模型(还没有接口时去配置)"
-				onClick={()=>{
-					if(!activeProviderProfile || !modelOptions.length){ openProviderEditor(activeProviderProfile || null); return; }
-					setModelSelectOpen(true);
-				}}
-			>
-				<span className={styles.composerPickLabel}>模型</span>
-				<span className={styles.composerPickValue}>{modelText}</span>
-				<XQIcon name="chevronDown" />
-			</button>
 			{activeSource ? (
 				<button type="button" className={styles.composerPick} data-pick="mount" title="本轮会带上的技法与资料;点击打开挂载设置" onClick={()=>setMountDrawerOpen(true)}>
 					<span className={styles.composerPickLabel}>挂载</span>
@@ -138,7 +108,7 @@ export function renderComposerContextRow({
 	);
 }
 
-// landing = 空态(还没有消息):顶行换成案例 / 模型入口,状态胶囊收起,工具按钮带文字、次要动作进「更多」;有消息后的停靠态不变
+// landing = 空态(还没有消息):顶行是挂载入口与「状态」钮(案例 / 模型在顶栏选),状态胶囊收起,工具按钮带文字、次要动作进「更多」;有消息后的停靠态不变
 export function renderComposer({
 	sending, prompt, pendingImages, activeConversation, resetConversationDraft,
 	handleRegenerateLastReply, handleEditLastUserAndBranch, setSources, setComposerDragOver,
@@ -236,7 +206,7 @@ export function renderComposer({
 					<input ref={imageInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e)=>{ handlePickImages(e.target.files); e.target.value = ''; }} />
 					{landing ? <Tooltip title="本轮带哪些技法与资料"><Button size="small" type="text" icon={<XQIcon name="tool" />} onClick={()=>setMountDrawerOpen(true)}>挂载</Button></Tooltip> : null}
 					{landing ? <Tooltip title="提示词模版"><Button size="small" type="text" onClick={()=>setInnerTab('templates')}>模版</Button></Tooltip> : null}
-					{landing ? <Dropdown trigger={['click']} placement="topLeft" menu={moreMenu}><Button size="small" type="text" icon={<XQIcon name="more" />} aria-label="更多" title="更多：新对话 / 重新生成 / 编辑上一条 / 刷新案例列表" /></Dropdown> : null}
+					{landing ? <XQDropdown trigger={['click']} placement="topLeft" menu={moreMenu}><Button size="small" type="text" icon={<XQIcon name="more" />} aria-label="更多" title="更多：新对话 / 重新生成 / 编辑上一条 / 刷新案例列表" /></XQDropdown> : null}
 					{sending ? <Tooltip title="停止生成"><Button size="small" type="text" danger icon={<XQIcon name="stop" />} onClick={handleStopStreaming} /></Tooltip> : null}
 				</Space>
 				<div className={styles.composerSend}>
@@ -249,7 +219,7 @@ export function renderComposer({
 }
 
 export function renderAnalysisPane({
-	modelSelection, modelSelectOpen, setModelSelectOpen, setModelSelection, modelOptions,
+	modelSelection, modelSelectOpen, setModelSelectOpen, setModelSelection, modelOptions, sourceSelectRef, modelSelectRef,
 	activeProviderProfile, openProviderEditor, fetchModelsAndEmbeddings, setProviderSwitchModalOpen,
 	setInnerTab, embeddingSelection, setEmbeddingSelection, embeddingOptions, thinkingLevel,
 	setThinkingLevel, paramPopover, chatTemperature, setChatTemperature, chatTopP, setChatTopP,
@@ -261,7 +231,7 @@ export function renderAnalysisPane({
 	visibleMessages, renderLandingSetup, renderComposer, renderLandingExamples, autoFollow, chatLogRef,
 	setAutoFollow, setChatLogEl, activeConversation, exportConversation, handleEditMessageAndBranch,
 	sending, chatAssist, handleBranchFromMessage, setMessages, handleRegenerateMessage,
-	handleCopyMessage, renderContextBanner,
+	handleCopyMessage, renderContextBanner, dianjiCiteTitles, dianjiLink,
 }){
 	return (
 		<div className={styles.paneShell}>
@@ -274,6 +244,7 @@ export function renderAnalysisPane({
 							placeholder="选择模型"
 							className={styles.modelSelect}
 							optionFilterProp="children"
+							ref={modelSelectRef}
 							open={modelSelectOpen}
 							onDropdownVisibleChange={(open)=>setModelSelectOpen(open)}
 							onChange={(val)=>setModelSelection(val || '')}
@@ -282,7 +253,7 @@ export function renderAnalysisPane({
 								<Select.Option key={item.value} value={item.value}>{item.label}</Select.Option>
 							))}
 						</Select>
-						<Dropdown
+						<XQDropdown
 							trigger={['click']}
 							placement="bottomLeft"
 							menu={{
@@ -302,7 +273,7 @@ export function renderAnalysisPane({
 							}}
 						>
 							<Button size="small" className={styles.topBtn} icon={<XQIcon name="setting" />}>配置</Button>
-						</Dropdown>
+						</XQDropdown>
 						<Select
 							showSearch
 							allowClear
@@ -379,6 +350,7 @@ export function renderAnalysisPane({
 					<span className={styles.topDivider} />
 					<div className={styles.topGroup}>
 						<Select
+							ref={sourceSelectRef}
 							showSearch
 							allowClear
 							open={sourceSelectOpen}
@@ -469,7 +441,7 @@ export function renderAnalysisPane({
 										<div className={styles.chatThreadHead}>
 											<span className={styles.chatThreadTitle}>{activeConversation.title}</span>
 											{activeConversation.updatedAt ? <Text type="secondary">{buildTimestampLabel(activeConversation.updatedAt)}</Text> : null}
-											<Dropdown
+											<XQDropdown
 												trigger={['click']}
 												menu={{
 													items: [
@@ -481,7 +453,7 @@ export function renderAnalysisPane({
 												}}
 											>
 												<Button size="small" type="text" className={styles.chatThreadExportBtn} icon={<XQIcon name="download" />}>导出 ▾</Button>
-											</Dropdown>
+											</XQDropdown>
 										</div>
 									) : null}
 									{visibleMessages.map((item)=>(
@@ -543,7 +515,7 @@ export function renderAnalysisPane({
 											) : null}
 											{item.role === 'user'
 												? <div className={styles.messageText}>{chatAssist.userTurnContent(item)}{Array.isArray(item.images) && item.images.length ? (<div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: item.content ? 6 : 0 }}>{item.images.map((u, i)=>(<img key={i} src={u} alt="" style={{ maxWidth: 160, maxHeight: 160, borderRadius: 4, border: "1px solid var(--horosa-border, #d9d9d9)" }} />))}</div>) : null}</div>
-												: <AssistantMarkdown className={styles.markdownBody} content={item.content} streaming={item.streamStatus === 'streaming'} hasTrace={!!item.agentTrace} />}
+												: <AssistantMarkdown className={styles.markdownBody} content={item.content} streaming={item.streamStatus === 'streaming'} hasTrace={!!item.agentTrace} citeTitles={dianjiCiteTitles} citeNos={dianjiLink ? dianjiLink.citeNos : null} fold={dianjiLink ? dianjiLink.fold : null} />}
 											{chatAssist.bestOfCards(item)}
 											{chatAssist.reviewNotes(item)}
 											{chatAssist.orchestrationPanel(item)}
@@ -570,6 +542,21 @@ export function renderAnalysisPane({
 													<Tooltip title="重新生成">
 														<Button size="small" type="text" className={styles.messageActionBtn} icon={<XQIcon name="sync" />} onClick={()=>handleRegenerateMessage(item)} disabled={sending} />
 													</Tooltip>
+													{dianjiLink && dianjiLink.askCites.length ? (()=>{
+														// 这条回答存回书上那一处的批注(这次对话挂着从书上「问 AI」来的引文时才有)
+														const idx = visibleMessages.indexOf(item);
+														const q = (visibleMessages.slice(0, idx).reverse().find((m)=>m.role === 'user') || {}).content || '';
+														const cites = dianjiLink.askCites;
+														return cites.length === 1 ? (
+															<Tooltip title={`存到典籍笔记:《${(cites[0].noteAnchor || {}).title || ''}》那一处`}>
+																<Button size="small" type="text" className={styles.messageActionBtn} icon={<XQIcon name="bookmark" />} aria-label="存到典籍笔记" onClick={()=>dianjiLink.saveAnswer(item.content, q, cites[0])} />
+															</Tooltip>
+														) : (
+															<XQDropdown trigger={['click']} menu={{ items: cites.map((c)=>({ key: c.id, label: `存到:${c.name}` })), onClick: ({ key })=>{ const c = cites.find((x)=>x.id === key); if(c){ dianjiLink.saveAnswer(item.content, q, c); } } }}>
+																<Button size="small" type="text" className={styles.messageActionBtn} icon={<XQIcon name="bookmark" />} aria-label="存到典籍笔记" />
+															</XQDropdown>
+														);
+													})() : null}
 													<Tooltip title="审阅:优先用另一家模型对照挂载的排盘数据检查这条回答,列出错误/夸大/漏项/无据;批注可一键重写">
 														<Button size="small" type="text" className={styles.messageActionBtn} icon={<XQIcon name="search" />} onClick={()=>chatAssist.review.run(item)} disabled={sending || !!chatAssist.review.busy} />
 													</Tooltip>

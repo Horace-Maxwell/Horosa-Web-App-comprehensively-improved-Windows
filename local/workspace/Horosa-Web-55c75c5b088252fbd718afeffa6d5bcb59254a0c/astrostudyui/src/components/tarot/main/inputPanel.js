@@ -14,6 +14,11 @@ import { DUMMETT_ORDERS } from '../decks/visconti';
 import { REVERSAL_MODE_GROUPS, REVERSAL_TEMPLATES } from '../engine/reversalModes';
 import { SIGN_KEYS } from './layout';
 import { TAROT_PAGE_SETTINGS } from './settings';
+import { readingPool } from '../engine/pool';
+import { resolveSettings } from '../engine/reading';
+import { isTrumpArcana } from '../engine/cardSchema';
+import { resolveSignificatorSid } from '../engine/significator';
+import { settingsFromState } from '../engine/settingsMap';
 import { seedDisplayText } from '../../../utils/trueRandom';
 const { Option, OptGroup } = Select;
 
@@ -38,6 +43,58 @@ export const inputPanelMethods = {
 	isSmallSpread(){
 		const sp = SPREADS[this.state.spreadType];
 		return !!(sp && Array.isArray(sp.positions) && sp.positions.length < 4);
+	},
+
+	// 实体牌录入:按牌阵位序逐张选牌(可搜中文 / 英文名 / sid)+ 正逆;单张逆位占卜按翻牌顺序录到第一张逆位为止。
+	// 牌池与抽牌同一来源(readingPool:大牌子集阵只列大牌、空白牌开着才列空白牌),指示牌不列(抽牌前已拿出)。
+	renderPhysicalEntry(){
+		const s = this.state;
+		const sp = SPREADS[s.spreadType];
+		if(!sp){ return null; }
+		if(sp.ook){ return <div className="horosa-tarot-physical-note">开钥要整副七十八张逐次分堆计数,实体牌局报不全;请换别的牌阵,或改用随机 / 种子抽牌。</div>; }
+		const deck = this.currentDeck();
+		const eff = resolveSettings(deck, settingsFromState(s));
+		const sigSid = deck.caps && deck.caps.significator ? resolveSignificatorSid(eff.sig) : null;
+		const pool = readingPool(deck, s.spreadType, eff).filter((c) => c.sid !== sigSid);
+		const groupOf = (c) => (isTrumpArcana(c.arcana) ? '大牌' : (SUIT_CN[c.suit] || deck.title));
+		const groups = [];
+		pool.forEach((c) => { const g = groupOf(c); let e = groups.find((x) => x.label === g); if(!e){ e = { label: g, cards: [] }; groups.push(e); } e.cards.push(c); });
+		const input = s.drawnInput || [];
+		const rows = sp.firstReversal
+			? Array.from({ length: Math.max(1, input.length) }, (_, i) => ({ key: `flip_${i}`, label: `第 ${i + 1} 张`, alwaysUpright: false }))
+			: sp.positions.map((p, i) => ({ key: p.key || `p${i}`, label: p.label || `位 ${i + 1}`, alwaysUpright: !!p.alwaysUpright }));
+		const showRev = !!eff.reversals;
+		return (
+			<div className="horosa-tarot-physical">
+				<div className="horosa-tarot-physical-note">{sp.firstReversal ? '按翻牌顺序逐张录入,录到第一张逆位牌为止(那一张勾「逆」)。' : `用你自己的牌洗切、抽出,按牌阵位序录入这 ${rows.length} 张,再点「排出」。`}</div>
+				{rows.map((row, i) => {
+					const v = input[i] || {};
+					return (
+						<div className="horosa-tarot-physical-row" key={row.key}>
+							<span className="horosa-tarot-physical-pos" id={`tarot-phys-pos-${i}`}>{i + 1}. {row.label}</span>
+							<Select
+								showSearch allowClear optionFilterProp="label" size="small" placeholder="选牌"
+								aria-label={`${i + 1}. ${row.label} · 选牌`}
+								value={v.sid || undefined}
+								onChange={(sid) => this.setDrawnInput(i, { sid: sid || undefined })}
+								className="horosa-tarot-physical-pick" listHeight={320}
+							>
+								{groups.map((g) => (
+									<OptGroup label={g.label} key={g.label}>
+										{g.cards.map((c) => (<Option value={c.sid} key={c.sid} label={`${this.cardLabel(c)} ${c.name_en || ''} ${c.sid}`}>{this.cardLabel(c)}</Option>))}
+									</OptGroup>
+								))}
+							</Select>
+							{showRev && !row.alwaysUpright
+								? <XQCheckbox checked={!!v.reversed} onChange={(e) => this.setDrawnInput(i, { reversed: e.target.checked })} aria-label={`${i + 1}. ${row.label} 逆位`}>逆</XQCheckbox>
+								: <span className="horosa-tarot-physical-rev-blank" aria-hidden="true" />}
+							{sp.firstReversal && rows.length > 1 ? <Button size="small" type="link" onClick={() => this.removeDrawnRow(i)} aria-label={`删掉${row.label}`}>删掉</Button> : null}
+						</div>
+					);
+				})}
+				{sp.firstReversal ? <Button size="small" onClick={() => this.addDrawnRow()}>再翻一张</Button> : null}
+			</div>
+		);
 	},
 
 	renderInputPanel(){
@@ -329,8 +386,10 @@ export const inputPanelMethods = {
 						<Option value="random">随机</Option>
 						<Option value="birth">出生信息(可复现)</Option>
 						<Option value="manual">手动种子</Option>
+						<Option value="physical">实体牌(逐张录入)</Option>
 					</Select>
 				</div>
+				{s.seedMode === 'physical' ? this.renderPhysicalEntry() : null}
 				{s.seedMode === 'manual' ? (
 					<div className="horosa-tarot-field"><label>手动种子</label>
 						{/* 文本框:锁定复现带来的种子可能是真随机记录(tr1-…)、旧随机种子(rnd-…)或出生信息串,数字框装不下、一碰就改;原样存原样显 */}
@@ -343,11 +402,12 @@ export const inputPanelMethods = {
 				</div>
 				</XQSideSection>
 				<div className="horosa-tarot-actions">
-					<Button type="primary" size="small" iconName="quickPrimary" onClick={this.drawCards}>抽牌</Button>
+					<Button type="primary" size="small" iconName="quickPrimary" onClick={this.drawCards}>{s.seedMode === 'physical' ? '排出' : '抽牌'}</Button>
 					<Button size="small" iconName="quickFirdaria" onClick={this.clickReproduce}>锁定复现</Button>
 					<Button size="small" iconName="quickNote" onClick={this.clickSaveCase}>保存</Button>
 				</div>
-				{s.lastSeed ? <div className="horosa-tarot-seed-hint" title={`${s.lastSeed}`}>当前种子：{seedDisplayText(s.lastSeed)}</div> : null}
+				{s.drawn ? <div className="horosa-tarot-seed-hint">当前牌局:实体牌(按录入的牌面)</div> : null}
+				{!s.drawn && s.lastSeed ? <div className="horosa-tarot-seed-hint" title={`${s.lastSeed}`}>当前种子：{seedDisplayText(s.lastSeed)}</div> : null}
 			</div>
 		);
 	},

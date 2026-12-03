@@ -43,12 +43,13 @@ class PaiBaZi extends Component{
 	renderStyleButtons(chartStyle){
 		const styles3 = [['simple', '简盘'], ['fine', '细盘'], ['ancient', '古法盘']];
 		return (
-			<div className="horosa-bazi-summary-style-actions" aria-label="盘式">
+			<div className="horosa-bazi-summary-style-actions" role="group" aria-label="盘式">
 				{styles3.map(([style, label])=>(
 					<button
 						key={style}
 						type="button"
 						className={`horosa-bazi-summary-style-button ${chartStyle === style ? 'is-active' : ''}`}
+						aria-pressed={chartStyle === style}
 						onClick={()=>this.changeChartStyle(style)}
 					>
 						{label}
@@ -152,7 +153,7 @@ class PaiBaZi extends Component{
 			const clockTm = rec.nongli.clockTime || formClock || rec.nongli.birth || '';
 			const solarTm = rec.nongli.solarTime || rec.nongli.birth || '';
 			// 三段各自不可内断:窄容器/极端长年份时在词组边界整段换行,不再把「真太阳时」拦腰割裂
-			realtm = [`直接时间:${clockTm}`, `真太阳时:${solarTm}`, `计算基准:${timeAlgNames[timeAlgVal] || '真太阳时'}`];
+			realtm = [`钟表时间:${clockTm}`, `真太阳时:${solarTm}`, `计算基准:${timeAlgNames[timeAlgVal] || '真太阳时'}`];   // 「钟表时间」不与时间算法里的「直接时间」一档同名
 			chef = rec.nongli.chef || '';
 			jiedelta = rec.nongli.jiedelta || '';
 		}

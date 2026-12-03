@@ -19,8 +19,9 @@
         box-sizing: border-box;
     }
 
+    /* 右边不留内边距:右栏 / 底栏贴死窗口右边缘(全站同一口径,见 22-tail-fixes「主内容区贴边」) */
     .horosa-workspace-shell .mainRootTabs.horosa-astro-shell-active > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane-active {
-        padding: 0 4px !important;
+        padding: 0 0 0 4px !important;
     }
 
     .horosa-workspace-shell :is(
@@ -81,6 +82,12 @@
     .horosa-workspace-shell .horosa-relative-chart-row {
         flex: 1 1 auto !important;
         min-height: 0;
+    }
+
+    /* 合盘页底部的本盘动作栏:固定一行,与盘区隔 4px(与其他命类页同一间距) */
+    :root .horosa-workspace-shell .horosa-relative-page > .horosa-bottom-quick-dock {
+        flex: 0 0 auto;
+        margin-top: 4px;
     }
 
     .horosa-workspace-shell .horosa-relative-chart-row > .ant-col {
@@ -149,7 +156,7 @@
     .horosa-workspace-shell .horosa-jieqi-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
     .horosa-workspace-shell .horosa-relative-tabs .ant-tabs-tab .ant-tabs-tab-btn:focus,
     .horosa-workspace-shell .horosa-jieqi-tabs .ant-tabs-tab .ant-tabs-tab-btn:focus {
-        color: var(--horosa-gold, #c0883a) !important;
+        color: var(--horosa-tab-active-text, var(--horosa-accent-strong)) !important;   /* 与其它竖排页签同一选中字色(亮色下纯金字对浅金底只有 3.55:1) */
     }
     .horosa-workspace-shell .horosa-relative-tabs .ant-tabs-tab:hover .ant-tabs-tab-btn,
     .horosa-workspace-shell .horosa-jieqi-tabs .ant-tabs-tab:hover .ant-tabs-tab-btn {
@@ -341,8 +348,8 @@
         overflow: visible !important;
     }
 
-    /* 印占右栏:tab 内容容器(tabpane)底色 #050607 比四周右栏 #090b0e 暗一档 → 每个 tab 内容区与四周边界跳色。
-       统一为透明(露出右栏 #090b0e),消除边界不一致。仅改背景,不动内容。 */
+    /* 印占右栏:tab 内容容器(tabpane)底色 #0f0e0c 比四周右栏 #161410 暗一档 → 每个 tab 内容区与四周边界跳色。
+       统一为透明(露出右栏 #161410),消除边界不一致。仅改背景,不动内容。 */
     .horosa-workspace-shell .horosa-india-info-panel .ant-tabs-content-holder,
     .horosa-workspace-shell .horosa-india-info-panel .ant-tabs-tabpane {
         background: transparent !important;

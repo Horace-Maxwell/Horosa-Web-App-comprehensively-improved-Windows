@@ -1,12 +1,12 @@
 diff --git a/astrostudyui/src/components/comp/EditableTags.js b/astrostudyui/src/components/comp/EditableTags.js
-index f555442d..7a96ddd0 100644
+index 3f22ccbb..a2cf2d1d 100644
 --- a/astrostudyui/src/components/comp/EditableTags.js
 +++ b/astrostudyui/src/components/comp/EditableTags.js
 @@ -1,8 +1,10 @@
  import { Component } from 'react';
- import { Tag, Popconfirm, } from 'antd';
+ import { Tag } from 'antd';
 -import {randomStr} from '../../utils/helper';
- import { XQInput } from '../xq-ui';
+ import { XQInput, XQPopconfirm } from '../xq-ui';
  import XQIcon from '../xq-icons';
 +// horosa_stable_react_keys_v1(PERF-R9):本文件的 React key 已从 randomStr(8) 改为内容派生的稳定 key。
 +// 随机 key 每次渲染都变 → React 无法 diff → 整棵子树卸载重建。此标记供 apply.sh 的
@@ -26,7 +26,7 @@ index f555442d..7a96ddd0 100644
 @@ -66,11 +68,11 @@ class EditableTags extends Component{
  			if(editable){
  				tagdom = (
- 					<Popconfirm
+ 					<XQPopconfirm
 -						key={randomStr(8)} 
 +						key={index}
  						title={`确定删除 ${txt} 吗？`}
@@ -36,7 +36,7 @@ index f555442d..7a96ddd0 100644
 +						<Tag key='tag' closable={false}>
  							{txt}
  						</Tag>
- 					</Popconfirm>
+ 					</XQPopconfirm>
 @@ -78,7 +80,7 @@ class EditableTags extends Component{
  				);				
  			}else{

@@ -31,7 +31,7 @@ describe('合同', ()=>{
 		expect(undeclaredUserAssets(reg)).toEqual(['horosa.tarot.dailyLog']);
 		STORAGE_KEY_REGISTRY.forEach((e)=>{
 			if(!e.restoreMerge){ return; }
-			expect(['array', 'map', 'fields']).toContain(e.restoreMerge.shape);
+			expect(['array', 'map', 'fields', 'max']).toContain(e.restoreMerge.shape);
 			expect(e.format).toBe('json');
 			if(e.restoreMerge.order !== undefined){ expect(['newest-first', 'oldest-first']).toContain(e.restoreMerge.order); }
 		});

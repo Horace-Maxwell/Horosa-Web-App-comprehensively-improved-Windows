@@ -1,4 +1,5 @@
-// 横排页签条放不下时的溢出口径:不出「···」更多菜单,滚轮横滚 + 边缘渐隐(与竖排页签条同一套手感)。
+// 横排页签条放不下时的溢出口径:右端出页签库自带的「···」更多菜单(列出看不见的页签),滚轮横滚 + 边缘渐隐。
+// 只有渐隐时看不见的页签几乎没人发现,所以更多菜单不再藏。
 import fs from 'fs';
 import path from 'path';
 
@@ -10,10 +11,11 @@ const block = (sel)=>{
 };
 
 describe('横排页签条溢出', ()=>{
-	test('更多菜单按钮不显示(上 / 下两种横排都管)', ()=>{
+	test('放不下时更多菜单按钮要看得见(上 / 下两种横排都管;放得下时页签库自己藏)', ()=>{
 		const b = block('.xq-tabs.ant-tabs-top > .ant-tabs-nav .ant-tabs-nav-operations,');
 		expect(b).toMatch(/\.xq-tabs\.ant-tabs-bottom > \.ant-tabs-nav \.ant-tabs-nav-operations \{/);
-		expect(b).toMatch(/display: none;/);
+		expect(b).not.toMatch(/display: none;/);
+		expect(LESS).not.toMatch(/\.xq-tabs\.ant-tabs-(top|bottom) > \.ant-tabs-nav \.ant-tabs-nav-operations[^{]*\{[^}]*display: none/);
 	});
 
 	test('哪一端还有内容哪一端渐隐;两端都有时两端都渐隐', ()=>{

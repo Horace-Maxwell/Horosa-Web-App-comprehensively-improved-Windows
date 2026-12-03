@@ -492,3 +492,74 @@ describe('⑥ stdio 能力位如实 + 主动通知', ()=>{
 		await exited(a.child);
 	});
 });
+
+describe('⑩ 人工口:记忆确认 / 口径开关 / 联网检索档案 / 外部格式批量建命盘', ()=>{
+	it('🔴 记忆:候选要确认才算数,确认过的能停用;口径与记忆进对话各有开关(缺省关)', { timeout: 120000 }, async ()=>{
+		const got = await childSays(stubbedRuntimeChild(tmpHome(), NO_PORT_ENV, `
+			const cfg0 = rt.admin.getConfig();
+			await rt.dispatch('tools/call', { name: 'propose_memory', arguments: { text: '用户偏好真太阳时' } }, { clientName: 'test' });
+			const list0 = await rt.admin.listMemories();
+			const id = list0[0].id;
+			const bad = await rt.admin.memory('on', id);
+			const ok = await rt.admin.memory('confirm', id);
+			const again = await rt.admin.memory('confirm', id);
+			const off = await rt.admin.memory('off', id);
+			const list1 = await rt.admin.listMemories();
+			rt.admin.setConfig('persona', 'on'); rt.admin.setConfig('memory-inject', 'on');
+			const cfg1 = rt.admin.getConfig();
+			let err = '';
+			try{ await rt.admin.memory('purge', id); }catch(e){ err = e.message; }
+			say({ cfg0: [cfg0.persona, cfg0['memory-inject']], status0: list0[0].status, bad: [bad.ok, bad.code], ok: ok.ok, again: again.ok, off: off.ok, after: [list1[0].status, list1[0].enabled], cfg1: [cfg1.persona, cfg1['memory-inject']], err });
+		`));
+		const g = got[0];
+		assert.deepEqual(g.cfg0, ['off', 'off']);
+		assert.equal(g.status0, 'candidate');
+		assert.deepEqual(g.bad, [false, 'E_ARGS_INVALID']);   // 候选不能直接启用
+		assert.deepEqual([g.ok, g.again, g.off], [true, false, true]);
+		assert.deepEqual(g.after, ['confirmed', false]);
+		assert.deepEqual(g.cfg1, ['on', 'on']);
+		assert.match(g.err, /confirm \/ discard \/ on \/ off/);
+	});
+	it('🔴 联网检索档案:自建引擎要地址、要密钥的引擎没密钥不收;存一个在用、换引擎后旧的停用;状态里不出现密钥', { timeout: 120000 }, async ()=>{
+		const got = await childSays(stubbedRuntimeChild(tmpHome(), NO_PORT_ENV, `
+			const errs = [];
+			for(const b of [{ engine: 'nope' }, { engine: 'searxng' }, { engine: 'tavily' }]){ try{ await rt.admin.searchSet(b); errs.push(''); }catch(e){ errs.push(e.message); } }
+			const a = await rt.admin.searchSet({ engine: 'searxng', baseUrl: 'http://127.0.0.1:8888' });
+			const b2 = await rt.admin.searchSet({ engine: 'custom', baseUrl: 'https://search.example.test/api' });
+			const st = await rt.admin.searchStatus();
+			const rm = await rt.admin.searchRemove('websearch-searxng');
+			const st2 = await rt.admin.searchStatus();
+			say({ errs, a: [a.ok, a.key], st: st.profiles.map((p)=>[p.engine, p.active, p.key]), enabled: st.enabled, rm: rm.ok, left: st2.profiles.map((p)=>p.engine), cfg: rt.admin.getConfig()['web-search'] });
+		`));
+		const g = got[0];
+		assert.match(g.errs[0], /没有这个检索引擎/); assert.match(g.errs[1], /服务地址/); assert.match(g.errs[2], /密钥/);
+		assert.deepEqual(g.a, [true, 'none']);
+		assert.deepEqual(g.st.slice().sort(), [['custom', true, 'none'], ['searxng', false, 'none']]);
+		assert.deepEqual([g.enabled, g.cfg, g.rm, g.left], ['off', 'off', true, ['custom']]);
+	});
+	it('🔴 外部格式批量建命盘:先预演(几条 / 坏行 / 会新增几条);真导入只新增、同名同生辰跳过、留快照;预演后文件变了即拒', { timeout: 120000 }, async ()=>{
+		const home = tmpHome();
+		const file = path.join(home, 'charts.csv');
+		fs.writeFileSync(file, '姓名,性别,生辰,时区,纬度,经度,地点\n批量甲,男,1985-03-04 05:06,+08:00,39n54,116e24,北京\n批量乙,女,-0044-03-15 12:00,+01:00,41n54,12e30,罗马\n坏行,男,不是日期,,,,\n');
+		const got = await childSays(stubbedRuntimeChild(home, NO_PORT_ENV, `
+			const fs = require('fs');
+			const file = ${JSON.stringify(file)};
+			const pre = await rt.admin.addCharts({ path: file, dryRun: true });
+			const before = (await rt.dispatch('tools/call', { name: 'list_records', arguments: { kind: 'chart' } }, { clientName: 't' }));
+			const real = await rt.admin.addCharts({ path: file, dryRun: false, expectSha256: pre.sha256 });
+			const again = await rt.admin.addCharts({ path: file, dryRun: true });
+			fs.appendFileSync(file, '批量丙,男,1990-01-01 08:00,+08:00,,,北京\\n');
+			let err = '';
+			try{ await rt.admin.addCharts({ path: file, dryRun: false, expectSha256: pre.sha256 }); }catch(e){ err = e.message; }
+			let err2 = '';
+			try{ await rt.admin.addCharts({ path: file + '.nope', dryRun: true }); }catch(e){ err2 = e.message; }
+			say({ pre: pre.preview, errors: pre.errors.length, imported: real.result.imported, snap: fs.existsSync(real.snapshot), again: [again.preview.adds, again.preview.skipped], err, err2 });
+		`));
+		const g = got[0];
+		assert.deepEqual([g.pre.format, g.pre.parsed, g.pre.badLines, g.pre.adds, g.errors], ['csv', 2, 1, 2, 1]);
+		assert.deepEqual([g.imported, g.snap], [2, true]);
+		assert.deepEqual(g.again, [0, 2]);   // 再来一遍:同名同生辰的都跳过
+		assert.match(g.err, /预览之后变了/);
+		assert.match(g.err2, /找不到文件/);
+	});
+});

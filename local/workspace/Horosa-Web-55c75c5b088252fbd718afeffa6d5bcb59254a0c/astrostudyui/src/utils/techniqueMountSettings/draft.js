@@ -191,15 +191,39 @@ export function isMountFieldVisible(field, draft, schema, baseline){
 // 整张草稿的宿主(AI 挂载抽屉)改一项时经此:schema.onDraftChange 可按联动规则改写其余字段(六爻换派套预设)。
 // 只记亲手改动键的宿主不要用它(联动写回的键会被当成亲手改)。
 export function applyTechniqueDraftChange(key, draft, name, value){
-	const next = { ...(draft && typeof draft === 'object' ? draft : {}), [name]: value };
+	const prev = draft && typeof draft === 'object' ? draft : {};
+	const next = { ...prev, [name]: value };
 	const schema = getTechniqueSettingsSchema(key);
 	if(schema && typeof schema.onDraftChange === 'function'){
 		try{
-			const r = schema.onDraftChange(next, name, value);
+			const r = schema.onDraftChange(next, name, value, prev);   // 第四参:改动前的草稿(联动要看「从哪一档换走」时用)
 			if(r && typeof r === 'object'){ return r; }
 		}catch(_e){ /* 联动失败:只改这一项 */ }
 	}
 	return next;
+}
+
+// 外部给的一组设置值(AI 起盘工具的 options、设置工具写挂载默认)按「亲手改」套联动:与底稿不同的键逐个走 applyTechniqueDraftChange,
+// 联动改出来的其余键补进来,显式给的键一律以给的为准。回 { values: 显式 + 联动键, linked: [联动补进的键] }。
+// 例:奇门只给 qijuMethod=yinpan_time → 连带盘式 / 寄宫 / 八神 / 隐干,与页面左栏、挂载齿轮同一规则(此前外部工具起的盘没有隐干)。
+// 同值不联动(与 composeTechniqueDraft 同理:免得把底稿里用户自己的细项按预设改掉);值为 null(删键)不联动。
+// 只管 draftLinkHandOnly 的技法:其余技法(六爻 / 印占换派套预设等)的联动在 composeTechniqueDraft 合成草稿时本就会重放,这里再套一遍 = 写两遍
+export function linkExplicitTechniqueValues(key, baseDraft, values){
+	const vals = values && typeof values === 'object' ? values : {};
+	const schema = getTechniqueSettingsSchema(key);
+	if(!schema || typeof schema.onDraftChange !== 'function' || !schema.draftLinkHandOnly){ return { values: vals, linked: [] }; }
+	const base = baseDraft && typeof baseDraft === 'object' ? baseDraft : {};
+	let draft = { ...base };
+	Object.keys(vals).forEach((name)=>{
+		const v = vals[name];
+		if(v === null || v === undefined || `${v}` === `${draft[name]}`){ draft = { ...draft, [name]: v }; return; }
+		draft = applyTechniqueDraftChange(key, draft, name, v);
+	});
+	const linked = Object.keys(draft).filter((k)=>!Object.prototype.hasOwnProperty.call(vals, k) && `${draft[k]}` !== `${base[k]}`);
+	if(!linked.length){ return { values: vals, linked: [] }; }
+	const out = {};
+	linked.forEach((k)=>{ out[k] = draft[k]; });
+	return { values: { ...out, ...vals }, linked };
 }
 
 // 整张草稿的初值 = 底稿(缺省 + 盘现状)叠覆盖(会话覆盖 / 同类默认 / 换案例沿用的覆盖)。覆盖里带了联动键(六爻流派 / 卜卦流派)
@@ -211,7 +235,9 @@ export function composeTechniqueDraft(key, baseDraft, overrides){
 	const ov = overrides && typeof overrides === 'object' ? overrides : {};
 	const schema = getTechniqueSettingsSchema(key);
 	let draft = base;
-	if(schema && typeof schema.onDraftChange === 'function' && Array.isArray(schema.fields)){
+	// draftLinkHandOnly:联动只在亲手改时套(奇门起局连带),合成草稿不重放 —— 连带写回的键与盘现状相同时会被剪掉,
+	// 合成时再套一次就与实际生效值对不上(应用不幂等);AI 只写了起局一项时也照实际生效值显示
+	if(schema && typeof schema.onDraftChange === 'function' && !schema.draftLinkHandOnly && Array.isArray(schema.fields)){
 		schema.fields.forEach((f)=>{
 			const v = ov[f.name];
 			if(v === undefined || Array.isArray(v) || `${v}` === `${base[f.name]}`){ return; }

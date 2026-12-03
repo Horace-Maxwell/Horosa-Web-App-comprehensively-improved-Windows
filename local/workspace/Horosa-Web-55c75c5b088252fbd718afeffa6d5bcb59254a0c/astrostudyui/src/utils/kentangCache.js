@@ -186,11 +186,14 @@ async function fetchTextAndMaybeCache(url, fetchOpts, cfg, key, moduleKey, bodyS
 /**
  * 与 fetchChartWithRetry 同参的缓存壳。仅拦截「POST + 字符串 body + 已知模块」;
  * 其余形态(GET/无 body/未知路径)与开关关闭时,直通旧路径逐字节不变。
+ * cfg.noStore === true:本次不读不写缓存、不做在途去重,直通旧路径(返回原 Response)。给已登记模块里
+ * 「同 body 不恒同果」或「响应不是 JSON 文本」的请求用(状态查询 / 写入 / 图片等二进制响应):壳若接管,
+ * 会把状态冻住、写入只发一次、把图片按文本读掉。重试仍按 cfg.retries。
  */
 export async function cachedKentangFetch(url, fetchOpts, cfg){
 	const bodyStr = fetchOpts && typeof fetchOpts.body === 'string' ? fetchOpts.body : null;
 	const moduleKey = moduleOf(url);
-	if(!kentangCacheEnabled() || !bodyStr || !modulePolicy(moduleKey)){
+	if(!kentangCacheEnabled() || !bodyStr || !modulePolicy(moduleKey) || (cfg && cfg.noStore === true)){
 		return fetchChartWithRetry(url, fetchOpts, cfg);
 	}
 	const key = buildKentangCacheKey(url, bodyStr);

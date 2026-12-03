@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/direction/AstroDirectMain.js b/astrostudyui/src/components/direction/AstroDirectMain.js
-index 6dd31a2c..ff20ccda 100644
+index 11066aab..fe7c30ea 100644
 --- a/astrostudyui/src/components/direction/AstroDirectMain.js
 +++ b/astrostudyui/src/components/direction/AstroDirectMain.js
 @@ -1,6 +1,10 @@
@@ -13,7 +13,7 @@ index 6dd31a2c..ff20ccda 100644
  import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
  import { recordNewChartSeeds } from '../../utils/newChartSeeds';
  import { message, } from 'antd';
-@@ -61,6 +65,7 @@ const AstroPDSphere = makeLazyBoundary(
+@@ -62,6 +66,7 @@ const AstroPDSphere = makeLazyBoundary(
  );
  
  const TabPane = Tabs.TabPane;
@@ -21,14 +21,12 @@ index 6dd31a2c..ff20ccda 100644
  class AstroDirectMain extends Component{
  	// 渲染守卫:宿主无关 dispatch 不再全树重渲(nextState 引用变照常放行;
  	// 开关 horosa.perf.chartSCU,语义详 chartUpdateGuard.wrapperPropsEqual)。
-@@ -206,6 +211,41 @@ class AstroDirectMain extends Component{
+@@ -207,6 +212,38 @@ class AstroDirectMain extends Component{
  					hook[this.state.currentTab].fun(chartobj);
  				}
  			};
-+			// PERF-R9 Ship 7:星运页默认子页(主限 primarydirect)的 /predict/pd 与主 /chart
-+			// 互不依赖(pd 的构参只吃 fields + 盘上的 pd 配置)—— 在 /chart 返回【之前】并行发出,
-+			// latency 从「网络 + 技法」变「max(网络, 技法)」。silent、丢结果、绝不 setState。
-+			// 闸:horosa.perf.prewarmRequests(模型层判定,关=此函数不被调用,逐字节旧序)。
++			// PERF-R9 Ship 7:主限 /predict/pd 不依赖主 /chart,在其返回前并行发出(silent、丢结果、不 setState);
++			// 闸 horosa.perf.prewarmRequests(模型层判定,关=不调用,逐字节旧序)。
 +			this.props.hook.prewarmRequests = (flds)=>{
 +				if(this.unmounted){
 +					return;
@@ -48,8 +46,7 @@ index 6dd31a2c..ff20ccda 100644
 +					if(this.unmounted || !isPrimaryDirectionTabKey(this.state.currentTab)){
 +						return [];
 +					}
-+					// 只有 date/time 随步进走;pd 配置(方法/年数/顺逆)取当前盘面 —— 与用户
-+					// 真点下一步时发出的 body 逐字节同键。
++					// 只有 date/time 随步进走;pd 配置取当前盘面 —— 与真点下一步时的 body 逐字节同键。
 +					if(!buildPrimaryDirectionRequestPure(this.props.chartObj, steppedFields, {})){
 +						return [];
 +					}
@@ -63,16 +60,15 @@ index 6dd31a2c..ff20ccda 100644
  		}
  
  	}
-@@ -670,6 +710,8 @@ class AstroDirectMain extends Component{
+@@ -671,6 +708,7 @@ class AstroDirectMain extends Component{
  		this.syncCurrentSubTab();
  		this.ensurePrimaryDirectionReady();
  		this.saveDirectionSnapshot();
-+		// (原 horosa_pdsphere_lazy_v1 的空闲预热已退役:上游 v3.6.2 的 idleWarm 是超集 ——
-+		//  它在 componentWillUnmount 里 cancel,我方那版没有。见本文件顶部 idleWarm 调用。)
++		// (原 horosa_pdsphere_lazy_v1 空闲预热已退役:上游 idleWarm 是超集,卸载时会 cancel;见本文件顶部。)
  		// 底部空白根治:静态 props.height-20 比实际工作区矮(链上全满仅本模块 inline 高偏矮)→ Tabs/表格
  		// 皆按偏矮值设死高度,页底留空白(用户实告 主限法 页底空条)。改测根容器真高驱动各页签高度。
  		this.measureRootHeight();
-@@ -1446,7 +1488,9 @@ class AstroDirectMain extends Component{
+@@ -1453,7 +1491,9 @@ class AstroDirectMain extends Component{
  	}
  }
  

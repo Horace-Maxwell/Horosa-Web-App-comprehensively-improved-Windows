@@ -133,7 +133,7 @@ export default {
 		}
 		let loaded = false;
 		if(args.loadIntoWorkspace && dispatch){
-			try{ dispatch({ type: 'user/setCurrentChart', payload: { ...saved } }); loaded = true; }catch(e){ loaded = false; }
+			try{ dispatch({ type: 'user/setCurrentChart', payload: { ...saved }, opened: true }); loaded = true; }catch(e){ loaded = false; }   // 建好并载入 = 打开了这张盘:与建事盘(applyCase)同样记「最近打开」
 		}
 		return {
 			ok: true,

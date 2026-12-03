@@ -1,5 +1,5 @@
 // 原生对话框(window.confirm / alert / prompt)画在页面之外:界面简繁的显示层转不到(繁体界面里弹出简体)、
-// 样式与明暗主题不随应用、还阻塞主线程。一律走组件式确认(utils/confirmDialog.js 的 confirmDialog,或组件自带的 XQModal / Popconfirm)。
+// 样式与明暗主题不随应用、还阻塞主线程。一律走组件式确认(utils/confirmDialog.js 的 confirmDialog,或组件自带的 XQModal / XQPopconfirm)。
 // 新写出原生对话框 → 本测试红:改组件式,或在豁免表写理由。
 //
 // 判据按 AST + 作用域判(不按正则):凡引用到「全局」的 confirm / alert / prompt 即算 ——

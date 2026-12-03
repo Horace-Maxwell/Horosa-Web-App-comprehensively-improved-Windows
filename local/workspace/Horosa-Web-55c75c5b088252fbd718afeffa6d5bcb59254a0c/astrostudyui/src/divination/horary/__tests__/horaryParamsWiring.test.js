@@ -44,11 +44,15 @@ describe('卜卦判读参数零死开关接线锁', () => {
 		expect(t.includes("perfectionStrict === 'lenient'")).toBe(true);
 	});
 
-	it('considerationsMode 三档在总判有真差异', () => {
+	it('considerationsMode 四档在总判有真差异(页面与快照同一份阶梯 groundingVerdict)', () => {
 		const t = stripComments(fs.readFileSync(path.join(UI, 'components/horary/HoraryJudgment.js'), 'utf8'));
-		expect(t.includes("considerationsMode || 'warn'")).toBe(true);
-		expect(t.includes("mode === 'lenient'")).toBe(true);
-		expect(t.includes("mode === 'strict'")).toBe(true);
+		expect(t.includes("groundingVerdict(cons, opts.considerationsMode || 'warn')")).toBe(true);
+		const { groundingVerdict } = require('../../engine/radicality');
+		const hit = (n, extra)=>Array.from({ length: n }, (_, i)=>({ idx: i + 3, key: `k${i}`, hit: true, mitigated: false, severity: 'warn', ...(extra || {}) }));
+		const word = (items, m)=>groundingVerdict(items, m).word;
+		expect([word(hit(1), 'warn'), word(hit(1), 'strict'), word(hit(1), 'lenient')]).toEqual(['慎判', '慎判（严格档）', '可判（宽松档）']);
+		expect([word(hit(2), 'warn'), word(hit(2), 'strict'), word(hit(3), 'warn')]).toEqual(['慎判', '建议改述问题或另择时', '建议改述问题或另择时']);
+		expect(word(hit(1, { notCounted: true }), 'ignore')).toBe('可判');   // 几乎弃用档不数命度早晚
 	});
 
 	it('hourAgreementVariant 透传进 buildHourAgreement(征象口径不再半聋)', () => {

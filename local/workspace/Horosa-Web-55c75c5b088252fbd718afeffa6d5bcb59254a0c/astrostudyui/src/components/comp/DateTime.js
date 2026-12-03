@@ -342,6 +342,14 @@ class DateTime {
 		let min = this.minute < 10 ? '0'+this.minute : this.minute;
 		let sec = this.second < 10 ? '0'+this.second : this.second;
 
+		// 单个格式符(与 moment 同义,大小写敏感:MM 月 / mm 分 —— 转大写前判,否则二者不分)。
+		// 此前这几种一律落到末尾的整串,调用方 parseInt 取到的是年份:地占 / 灵棋「时间起卦」的种子只随年份变,
+		// 六爻「附加时辰动爻」查不到时辰、等于没加。
+		if(fmt === 'MM'){ return `${m}`; }
+		if(fmt === 'DD'){ return `${d}`; }
+		if(fmt === 'HH'){ return `${h}`; }
+		if(fmt === 'mm'){ return `${min}`; }
+		if(fmt === 'ss'){ return `${sec}`; }
 		let fmtstr = fmt.toUpperCase();
 		if(fmtstr === 'YYYY'){
 			return this.ad * this.year + '';
@@ -536,17 +544,18 @@ class DateTime {
 				this.year = y;
 			}	
 		}else{
+			// 公元前 y 年(正数计)往后挪 num 年;无 0 年:前 1 年 + 1 = 公元 1 年、+ 2 = 公元 2 年 → 公元年 = 1 − y。
+			// 旧写法 |y + 1| 在 y = −1 时得 0、y ≤ −2 时少一年(公元前 1 年 + 2 落到「公元 0 年」)。
 			y = this.year - num;
 			if(y <= 0){
-				y = y + 1;
 				this.ad = 1;
-				this.year = Math.abs(y);
+				this.year = 1 - y;
 			}else{
 				this.year = y;
 			}
 		}
 
-		if(y === 1582 && this.month === 10 && (this.date > 4 && this.date < 15)){
+		if(this.ad === 1 && this.year === 1582 && this.month === 10 && (this.date > 4 && this.date < 15)){   // 只有公元 1582 年改历(公元前 1582 年不跳日)
 			let delta = this.date - 5;
 			this.date = 15 + delta;
 			return;
@@ -561,7 +570,7 @@ class DateTime {
 	}
 
 	adapt15821004(sym){
-		let y = this.year;
+		let y = this.ad * this.year;   // 带符号:公元前 1582 年不是改历那年
 		if(y === 1582 && this.month === 10 && (this.date > 4 && this.date < 15)){
 			let delta = this.date - 5;
 			if(sym > 0){
@@ -605,6 +614,19 @@ class DateTime {
 		this.adaptYear(num);
 		let sym = num < 0 ? -1 : 1;
 		this.adapt15821004(sym);
+		this.calcJdn();
+	}
+
+	// 按日历步进(扫描 / 序列取点用):逐月 / 逐年落到目标月没有的那一天时取该月末日,不溢到下月。
+	//   1 月 31 日 +1 月 = 2 月末;2 月 29 日 +1 年 = 平年 2 月 28 日。addMonth / addYear 是溢到下月 1 日(界面翻月沿用那条,这里不动)。
+	//   序列取第 k 点要从起点算(起点.clone().addCalendar(k, 'm')):逐点累加会被月末带偏(31 → 28 → 28 …)。
+	addCalendar(num, t){
+		if(t !== 'm' && t !== 'y'){ this.add(num, t); return; }
+		const day = this.date;
+		this.date = 1;   // 先落到月初再跨月 / 跨年,不会溢出
+		this.add(num, t);
+		this.date = Math.min(day, this.getMonthDays(this.year * this.ad, this.month));
+		if(this.ad * this.year === 1582 && this.month === 10 && this.date > 4 && this.date < 15){ this.date = 15; }   // 儒略 → 格里改历跳过的十天
 		this.calcJdn();
 	}
 

@@ -1224,8 +1224,10 @@
 	height: auto;
 }
 
+// 数字框统一件把外框最小高度抬到标准控件高(34px);本页小号一档是 30px,这里一并压回,免得比同行的小号下拉高出 4px
 .pane.pane :global(.ant-input-number-sm) {
 	height: 30px;
+	min-height: 30px;
 }
 
 .pane.pane :global(.ant-input-number-sm) :global(.ant-input-number-input) {

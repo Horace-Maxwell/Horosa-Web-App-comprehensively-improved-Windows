@@ -136,14 +136,15 @@ function buildChartZiweiPeriodFromRecord(record){
 		return null;
 	}
 	const daxian = pickFiniteNumberArray(record.daxianSel);
+	const daxianOrd = pickFiniteNumberArray(record.daxianOrd).filter((n)=>n >= 1 && n <= 12);
 	const liunian = pickFiniteNumberArray(record.liunianSel);
 	const liuyue = pickFiniteNumberArray(record.liuyueSel);
 	const liuri = pickFiniteNumberArray(record.liuriSel);
 	const liushi = pickFiniteNumberArray(record.liushiSel);
-	if(!daxian.length && !liunian.length && !liuyue.length && !liuri.length && !liushi.length){
+	if(!daxian.length && !daxianOrd.length && !liunian.length && !liuyue.length && !liuri.length && !liushi.length){
 		return null;
 	}
-	return { daxian, liunian, liuyue, liuri, liushi };
+	return { daxian, daxianOrd, liunian, liuyue, liuri, liushi };
 }
 
 // 盘面截图挂载等按一张记录排紫微时用(与挂载快照同一参数构造,含随盘紫微设置与缺键口径)
@@ -194,6 +195,10 @@ export function buildChartZiweiParams(rawRecord){
 		if(record && record[k] !== undefined && record[k] !== null && `${record[k]}` !== ''){
 			params[k] = record[k];
 		}
+	});
+	// 进快照的宫格显示开关(日干四化徽 / 流年岁数条 / 小限岁数条)、活盘太极点、宫干飞化表:挂载侧显式给了才挂上(builder 临时覆盖,缺省 = 读本机偏好 / 不出)
+	['showDaySihua', 'showYearAges', 'showXiaoxianAges', 'taijiPalace', 'feihuaTable'].forEach((k)=>{
+		if(record && record[k] !== undefined && record[k] !== null && `${record[k]}` !== ''){ params[k] = record[k]; }
 	});
 	// 紫云关系人:record 存字符串(空格/逗号分隔)→ [{branch,role,sex}] 供 taiSuiRuGua 消费。
 	// 文法扩展:每项支持 `支[:角色[:性别]]`(如「午:母:female 子」);裸支向后兼容(role/sex 空)。

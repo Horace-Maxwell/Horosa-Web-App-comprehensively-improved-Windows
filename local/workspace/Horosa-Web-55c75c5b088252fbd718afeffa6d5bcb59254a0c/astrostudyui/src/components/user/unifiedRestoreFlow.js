@@ -18,6 +18,13 @@ export function restoreCheckNotes(check){
 	return out;
 }
 
+// 导出时选了「不带正文」的备份:藏书只有书目与划线批注(恢复不覆盖本机已有的同一本,本机有正文的照旧)
+export function bookBodiesOmittedNote(manifest){
+	return manifest && manifest.bookBodiesOmitted
+		? '这份备份里的藏书没带正文（导出时选的）：本机没有的书恢复后只有书目与划线批注，标「正文没随备份」，在典籍页重新添加同一文件即补回正文；本机已有的同一本不受影响。'
+		: '';
+}
+
 // 恢复确认框的内容:逐项预览 + 「同一 ID 一律用备份里的」勾选(缺省不勾;勾上后预览按这个口径重算)。
 // onChange(opts) 把当前选择交给确认按钮(onOk 读同一份)
 export function RestorePreview({ ub, manifest, check, onChange }){
@@ -31,6 +38,7 @@ export function RestorePreview({ ub, manifest, check, onChange }){
 			<ul style={{ paddingLeft: 18 }}>
 				{rows.map((r)=><li key={r.key} title={r.title || undefined}>{r.label}：{r.detail}</li>)}
 			</ul>
+			{bookBodiesOmittedNote(manifest) ? <p>{bookBodiesOmittedNote(manifest)}</p> : null}
 			<p>{restoreNoteText(manifest, opts)}</p>
 			<XQCheckbox
 				checked={useBackup}
@@ -40,7 +48,7 @@ export function RestorePreview({ ub, manifest, check, onChange }){
 	);
 }
 
-// 全量备份恢复的界面流程(单源):星盘列表「恢复全量备份」与存储横幅「从最近的自动备份恢复」共用。
+// 全量备份恢复的界面流程(单源):命盘列表「恢复全量备份」与存储横幅「从最近的自动备份恢复」共用。
 // 三闸:解析校验(格式防呆,AI 工作区备份指路)→ 逐项预览确认 → 风险前自动备份 + 执行 + 分项结果。
 // opts.onAfterRestore():恢复执行完、刷新页面前回调(列表刷新等)。opts.title:确认框标题。
 export async function runUnifiedRestoreFlow(blobOrFile, opts = {}){

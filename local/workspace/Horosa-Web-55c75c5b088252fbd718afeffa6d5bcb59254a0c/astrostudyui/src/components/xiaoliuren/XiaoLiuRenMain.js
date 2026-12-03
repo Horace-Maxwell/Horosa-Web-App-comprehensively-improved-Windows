@@ -14,7 +14,7 @@ import {
 } from './core/xiaoliurenConst';
 import { saveModuleAISnapshot, clearModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { openKentangCaseDrawer, getKentangSavedCasePayload } from '../../utils/kentangCaseSave';
-import { safeJsonStringifyToStorage, safeJsonParseFromStorage } from '../../utils/safeStorage';
+import { definePageSettings } from '../../utils/pageSettingsStore';
 import SpaceTimePanel, { buildDateTimeFromFields } from '../comp/SpaceTimePanel';
 import { sideSectionIcon } from '../../constants/sideSectionIcons';
 import { resolveDivinationNongli, subscribeRemoteNongli, timePatchFromDateTime, geoPatchFromRec, snapshotMetaFromFields, buildQiKeTimeLines } from '../../utils/divinationTimeDraft';
@@ -26,6 +26,11 @@ const TabPane = Tabs.TabPane;
 const STORE_KEY = 'horosa.xiaoliuren.settings.v1';
 const ZHI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 const DEFAULT_SETTINGS = { school: 'main', showOneThree: true };
+// 排盘设置跨会话保留(全站单源件;旧版自己写的平铺格式读一次即换成统一格式)。三数 / 问事是每一课的输入,不进。
+export const XIAOLIUREN_PAGE_SETTINGS = definePageSettings('horosa.xiaoliuren.settings.v1', {
+	school: { label: '流派', def: 'main', oneOf: ['main', 'dao'] },
+	showOneThree: { label: '一↔三跨传关系行(道门九宫)', def: true },
+}, { legacyFlat: true });
 
 // AI 段表(与 AI 导出段表逐字一致的段头真值):
 // ask/qike/sanchuan/shengke/jiushen/huajie。主流六宫无五行生克(shengke 段如实标注)。
@@ -113,9 +118,8 @@ class XiaoLiuRenMain extends Component {
 
 	constructor(p){
 		super(p);
-		const stored = safeJsonParseFromStorage(STORE_KEY);
 		this.state = {
-			settings: { ...DEFAULT_SETTINGS, ...(stored || {}) },
+			settings: { ...DEFAULT_SETTINGS, ...XIAOLIUREN_PAGE_SETTINGS.load() },
 			inputs: { useTime: true, m: null, d: null, h: null, askEvent: '' },
 			ke: null, error: '',
 			numsFrom: null,     // 三数来因:'time' 占时 / 'manual' 手录(载档从存档读回)
@@ -238,12 +242,12 @@ class XiaoLiuRenMain extends Component {
 	setSetting(key, val){
 		const settings = { ...this.state.settings, [key]: val };
 		this.setState({ settings }, ()=>{ if(this.state.ke){ this.saveSnap(); } });
-		safeJsonStringifyToStorage(STORE_KEY, settings);
+		XIAOLIUREN_PAGE_SETTINGS.save({ [key]: val });
 	}
 	setSchool(school){
 		const settings = { ...this.state.settings, school };
 		this.setState({ settings });
-		safeJsonStringifyToStorage(STORE_KEY, settings);
+		XIAOLIUREN_PAGE_SETTINGS.save({ school });
 		if(this.state.ke){
 			const nums = this.state.ke.nums;
 			const ke = qiKe({ m: nums[0], d: nums[1], h: nums[2], school });

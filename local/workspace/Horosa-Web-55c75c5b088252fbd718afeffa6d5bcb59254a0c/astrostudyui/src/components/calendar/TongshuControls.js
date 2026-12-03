@@ -5,7 +5,7 @@ import { XQSelect as Select, XQSideSection } from '../xq-ui';
 import { sideSectionIcon } from '../../constants/sideSectionIcons';
 import DateTimeSelector from '../comp/DateTimeSelector';
 import { TONGSHU_SCHOOLS, TONGSHU_SCHOOL_MAP, schoolNeeds, LIEXIU_USE_OPTIONS } from './tongshuSchools';
-import { TONGSHU_TERMS, TONGSHU_TERM_CATEGORIES } from './tongshuData';
+import { TONGSHU_TERMS, TONGSHU_TERM_CATEGORIES, yongshiSelectable } from './tongshuData';
 import { GANZHI_60 } from '../fengshui/fengshuiData';   // 坐山向死分支已删(无流派声明 needs.zuoShan)
 
 const SCHOOL_OPTIONS = TONGSHU_SCHOOLS.map((s)=> ({ value: s.key, label: s.label }));
@@ -41,7 +41,7 @@ export default class TongshuControls extends Component {
 						<Select value={s.event} dropdownMatchSelectWidth={false} onChange={(v)=> onChange({ event: v })}>
 							{TONGSHU_TERM_CATEGORIES.map((cat)=> (
 								<Select.OptGroup key={cat} label={cat}>
-									{(TONGSHU_TERMS[cat] || []).map((t)=> <Select.Option key={t.name} value={t.name}>{t.name}</Select.Option>)}
+									{(TONGSHU_TERMS[cat] || []).filter((t)=>yongshiSelectable(t.name)).map((t)=> <Select.Option key={t.name} value={t.name}>{t.name}</Select.Option>)}
 								</Select.OptGroup>
 							))}
 						</Select>

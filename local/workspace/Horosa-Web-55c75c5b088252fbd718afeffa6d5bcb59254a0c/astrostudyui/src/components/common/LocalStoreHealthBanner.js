@@ -93,10 +93,10 @@ export function memoryNoticeText(health){
 	if((h.corruptUnarchived || []).length){
 		return `${h.corruptUnarchived.join('、')}的存储内容损坏，原内容没能另存留档（可能是存储空间不足），所以先不动它；本次运行新存的命盘 / 事盘只在内存，重启后会丢失。请先导出全量备份、清理一些数据后重启软件。`;
 	}
-	return '本地储存暂不可用：最新保存的命盘 / 事盘仅暂存于内存，重启后将丢失。请立即在「星盘列表 / 起课列表」导出 JSON 备份。';
+	return '本地储存暂不可用：最新保存的命盘 / 事盘仅暂存于内存，重启后将丢失。请立即在「命盘列表 / 事盘列表」导出 JSON 备份。';
 }
 export function corruptResetNoticeText(names){
-	return `${(names || []).join('、')}的存储内容损坏：原内容已原样留档（可在星盘列表「数据管理 ▾」›「存储健康」里导出或删除）；没有可用的影子副本能找回，已从空库开始，之后新存的照常保存。可以从最近的自动备份或备份文件恢复。`;
+	return `${(names || []).join('、')}的存储内容损坏：原内容已原样留档（可在命盘列表「数据管理 ▾」›「存储健康」里导出或删除）；没有可用的影子副本能找回，已从空库开始，之后新存的照常保存。可以从最近的自动备份或备份文件恢复。`;
 }
 export function unkeptNoticeText(count){
 	return `本地存储空间不足：刚删除的 ${count} 条没能留进回收站或删除日志，删掉后在软件里找不回。请点「导出这些记录」留一份文件。`;
@@ -215,7 +215,7 @@ export default function LocalStoreHealthBanner(){
 	if(rawUnarchived.length && !dismissed.rawUnarchived){
 		notices.push({
 			id: 'rawUnarchived',
-			text: `有 ${rawUnarchived.length} 项数据读不出来，本机存储又满了、没能另存留档：原内容留着没删，这几项暂时不写入。可在星盘列表「数据管理 ▾」›「存储健康」里导出原内容，再清理一些数据。`,
+			text: `有 ${rawUnarchived.length} 项数据读不出来，本机存储又满了、没能另存留档：原内容留着没删，这几项暂时不写入。可在命盘列表「数据管理 ▾」›「存储健康」里导出原内容，再清理一些数据。`,
 		});
 	}
 	if(reconcile && reconcile.storageCleared && !dismissed.cleared){
@@ -231,7 +231,7 @@ export default function LocalStoreHealthBanner(){
 		const sample = ahead.flatMap((k)=>(all[k] || []).map((r)=>r && (r.name || r.event))).filter(Boolean).slice(0, 3);
 		notices.push({
 			id: 'ahead',
-			text: `上次退出前最后的保存可能没写进本机存储：影子副本里还有 ${names}比本机新或本机没有${sample.length ? `（如「${sample.join('」「')}」）` : ''}。${AHEAD_PAUSED_NOTE}关掉这条提示后，可在星盘列表「数据管理 ▾」›「存储健康」里再选。`,
+			text: `上次退出前最后的保存可能没写进本机存储：影子副本里还有 ${names}比本机新或本机没有${sample.length ? `（如「${sample.join('」「')}」）` : ''}。${AHEAD_PAUSED_NOTE}关掉这条提示后，可在命盘列表「数据管理 ▾」›「存储健康」里再选。`,
 			actions: [
 				{ label: '并回这些记录', run: ()=>{ const cids = shadowAheadCids(); const n = ahead.reduce((acc, k)=>{ const r = mergeShadowAhead(k); return r < 0 ? acc : acc + r; }, 0); if(ahead.some((k)=>getShadowAhead()[k])){ message.error('有一部分没能并回（可能是存储空间不足），影子副本里那份留着，可以清理后再试'); }else{ message.success(`已并回 ${n} 条`); setDismissed((d)=>({ ...d, ahead: true })); } emitRecordsChanged({ source: 'shadow-merge', cids }); } },
 				{ label: '以本机为准', run: ()=>{ ahead.forEach((k)=>discardShadowAhead(k)); setDismissed((d)=>({ ...d, ahead: true })); } },
@@ -278,12 +278,12 @@ export async function restoreFromLatestAutoBackup(before, opts){
 		const ab = await import('../../utils/autoBackup');
 		const latest = await ab.readLatestAutoBackup({ before, preferHealthy: !!(opts && opts.preferHealthy) });
 		if(!latest){
-			message.warning('没有找到出事之前的自动备份；可以在「星盘列表 › 恢复全量备份」里手动选一份备份文件');
+			message.warning('没有找到出事之前的自动备份；可以在「命盘列表 › 恢复全量备份」里手动选一份备份文件');
 			return;
 		}
 		const flow = await import('../user/unifiedRestoreFlow');
 		await flow.runUnifiedRestoreFlow(latest.bytes, { title: `从自动备份恢复（${new Date(parseDateTimeMs(latest.at)).toLocaleString()}）` });
 	}catch(e){
-		message.error('读取自动备份失败；可以在「星盘列表 › 恢复全量备份」里手动选一份备份文件');
+		message.error('读取自动备份失败；可以在「命盘列表 › 恢复全量备份」里手动选一份备份文件');
 	}
 }

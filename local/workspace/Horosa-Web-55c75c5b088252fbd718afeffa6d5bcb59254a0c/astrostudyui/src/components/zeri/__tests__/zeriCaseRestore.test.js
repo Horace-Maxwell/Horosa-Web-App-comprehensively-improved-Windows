@@ -16,7 +16,7 @@ describe('zeriPayloadToStatePatch', ()=>{
 		};
 		const next = zeriPayloadToStatePatch(zeri, state);
 		expect(next.cfg).toEqual({ startDate: '2026/09/01', startTime: '00:00', endDate: '2026/09/03' });
-		expect(next.geo).toEqual({ zone: '+09:00', gpsLon: 139.7 });
+		expect(next.geo).toEqual({ zone: '+09:00', gpsLon: 139.7, zoneAuto: false });   // 存案里的地点没写 zoneAuto = 定下的时区
 		expect(next.options).toEqual({ timeAlg: 0 });
 		expect(next.natal).toEqual({ yearGZ: '庚午' });
 		expect(next.pickText).toBe('2026-09-02 13:00:00');

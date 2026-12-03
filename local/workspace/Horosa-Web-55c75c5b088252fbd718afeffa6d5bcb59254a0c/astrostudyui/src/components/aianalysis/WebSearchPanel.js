@@ -101,13 +101,13 @@ export default function WebSearchPanel({ onStatus }){
 					{meta.needsKey || meta.optionalKey ? <Input.Password size="small" addonBefore={meta.optionalKey ? '密钥(可选)' : '密钥'} data-web-search-apikey="1" value={form.apiKey} onChange={(e)=>setForm({ ...form, apiKey: e.target.value })} placeholder={profile && profile.engine === form.engine ? '已存(留空=不改)' : (meta.optionalKey ? '可留空;有则以 Bearer 带上' : '粘贴 API Key')} /> : null}
 					<div className={styles.inline}>
 						<Button size="small" type="primary" loading={busy === 'save'} data-web-search-save="1" onClick={save}>保存</Button>
-						<Button size="small" loading={busy === 'test'} disabled={!profile || formDirty} title={!profile ? '先保存一份配置' : (formDirty ? '测试用的是已保存的配置:表单有未保存改动,请先保存' : '用已保存的配置发一次测试检索')} data-web-search-test="1" onClick={test}>测试检索</Button>
-						{profile && formDirty ? <span className={styles.soft} data-web-search-dirty="1">表单有未保存改动,测试前请先保存</span> : null}
+						<Button size="small" loading={busy === 'test'} disabled={!profile || formDirty} title={!profile ? '先保存一份配置' : (formDirty ? '测试用的是已保存的配置：表单有未保存改动，请先保存' : '用已保存的配置发一次测试检索')} data-web-search-test="1" onClick={test}>测试检索</Button>
+						{profile && formDirty ? <span className={styles.soft} data-web-search-dirty="1">表单有未保存改动，测试前请先保存</span> : null}
 						{profile ? <Button size="small" danger data-web-search-delete="1" onClick={async ()=>{ await removeSearchProfile(profile.id); setProfile(null); setHits(null); message.success('已删除'); }}>删除配置</Button> : null}
 					</div>
 					{hits ? (
 						<ul className={styles.probeList} data-web-search-hits="1">
-							{hits.map((h, i)=>(<li key={i}><span style={{ fontWeight: 600 }}>{h.title || '(无标题)'}</span> <span className={styles.soft} style={{ wordBreak: 'break-all' }}>{h.url}</span></li>))}
+							{hits.map((h, i)=>(<li key={i}><span style={{ fontWeight: 600 }}>{h.title || '（无标题）'}</span> <span className={styles.soft} style={{ wordBreak: 'break-all' }}>{h.url}</span></li>))}
 							{hits.length === 0 ? <li className={styles.soft}>没有结果</li> : null}
 						</ul>
 					) : null}

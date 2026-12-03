@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/astro/IndiaChartMain.js b/astrostudyui/src/components/astro/IndiaChartMain.js
-index d999059b..521f9d6b 100644
+index 48f8026b..ef65520a 100644
 --- a/astrostudyui/src/components/astro/IndiaChartMain.js
 +++ b/astrostudyui/src/components/astro/IndiaChartMain.js
 @@ -24,6 +24,10 @@ import { chartPanelMethods } from './indiaMain/chartPanels';
@@ -10,10 +10,10 @@ index d999059b..521f9d6b 100644
 +import { fieldsToParams, requestIndiaChartData } from './IndiaChart';
 +import { registerStepPrefetcher } from '../../utils/stepPrefetch';
 +import { stepPrefetchEnabled } from '../../utils/perfFlags';
+ import { shortOptionLabel } from '../../utils/shortOptionLabel';
  // 对外导出面不变:搬进子模块的导出原样重导出
  export { DASHA_SEED_OPTIONS, INDIA_OPTION_FIELD_STATE_MAP, seedIndiaOptionState } from './indiaMain/optionState';
- 
-@@ -307,6 +311,15 @@ class IndiaChartMain extends Component{
+@@ -308,6 +312,15 @@ class IndiaChartMain extends Component{
  			this.lastDashaRequestKey = '';
  			this.lastObservedFieldsKey = '';
  			this.mainIndiaChartRef = null;
@@ -29,7 +29,7 @@ index d999059b..521f9d6b 100644
  
  		this.tmHook = {
  			getValue: null,
-@@ -351,10 +364,56 @@ class IndiaChartMain extends Component{
+@@ -352,10 +365,56 @@ class IndiaChartMain extends Component{
  				delete rest.chartnum;
  				return rest;
  			};
@@ -86,7 +86,7 @@ index d999059b..521f9d6b 100644
  	// 原 toggleTripataki 无任何 JSX 调用(死方法)已删:三旗盘唯一入口=左栏「中栏盘面」选三旗(changeStageMode)。
  
  	componentDidMount(){
-@@ -402,39 +461,20 @@ class IndiaChartMain extends Component{
+@@ -403,39 +462,20 @@ class IndiaChartMain extends Component{
  			: AstroConst.INDIA_NODE_TYPE_DEFAULT;
  		let jyotishFields = this.state.activeJyotishFields || fields;
  		let chartHeight = '100%';

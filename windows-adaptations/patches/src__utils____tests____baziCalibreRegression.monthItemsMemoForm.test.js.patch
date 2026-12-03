@@ -1,0 +1,18 @@
+diff --git a/astrostudyui/src/utils/__tests__/baziCalibreRegression.test.js b/astrostudyui/src/utils/__tests__/baziCalibreRegression.test.js
+index a50bd2d5..a4f5fd9c 100644
+--- a/astrostudyui/src/utils/__tests__/baziCalibreRegression.test.js
++++ b/astrostudyui/src/utils/__tests__/baziCalibreRegression.test.js
+@@ -39,7 +39,12 @@ describe('本地历法域外不出错月柱', ()=>{
+ 		const panel = readSource(path.join(SRC, 'components/cntradition/BaZiLuckFlowPanel.js'));
+ 		expect(panel).toContain('if(isLunarJsYearReliable(year) && isLunarJsYearReliable(year + 1)){');
+ 		expect(panel).toContain('const years = [year, addDisplayYears(year, 1)]');
+-		expect(panel).toContain('const monthItems = buildMonthItems(year, dayStem, this.state.jieqiYears);');
++		// horosa_bazi_monthitems_memo_form_v1(Windows 侧,#119):渲染期月轴可经我方记忆层 monthItemsOf 取(memoDerive 按全部输入记忆,
++		// 同参转发 buildMonthItems)—— 两种写法同一口径;记忆层那一形还要钉住它把三个参数原样交给 buildMonthItems。
++		expect(panel).toMatch(/const monthItems = (?:buildMonthItems|this\.monthItemsOf)\(year, dayStem, this\.state\.jieqiYears\);/);
++		if(panel.includes('const monthItems = this.monthItemsOf(')){
++			expect(panel).toContain('()=>buildMonthItems(yearItem, dayStem, jieqiYears));');
++		}
+ 	});
+ });
+ 

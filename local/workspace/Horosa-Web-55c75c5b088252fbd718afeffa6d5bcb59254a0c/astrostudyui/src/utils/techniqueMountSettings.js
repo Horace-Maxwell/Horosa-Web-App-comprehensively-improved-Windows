@@ -22,9 +22,9 @@
 // 新技法:字段组写进对应的 *Fields,登记进 schema;读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 
 export { recordIsNorthern } from './techniqueMountSettings/fieldAtoms';
-export { HORARY_JUDGE_EMPTY, flattenLiuyaoStored, flattenTaiyiSchoolStored, flattenOptionsStored, mountContextLabel, flattenHoraryStored, flattenElectionStored } from './techniqueMountSettings/divinationFields';
+export { HORARY_JUDGE_EMPTY, flattenLiuyaoStored, flattenTaiyiSchoolStored, flattenOptionsStored, mountContextLabel, flattenHoraryStored, flattenElectionStored, flattenMundaneStored } from './techniqueMountSettings/divinationFields';
 export { indiaSchoolPresetDraft, PD_ASPECT_CHOICES, germanySchoolPresetDraft } from './techniqueMountSettings/astroFields';
 export { flattenTarotStored, TECHNIQUE_SETTINGS_SCHEMA, DIRECTION_PAGE_BOUND_FIELDS } from './techniqueMountSettings/schema';
 export { fillPageBoundDefaults, getTechniqueSettingsSchema, isSectionsOnlyTechnique, hasMountSettingsFields, getTechniqueSettingsDefaults, getTechniqueSettingsCurrentDefaults, fieldCurrentDefault, payloadSegmentOf, payloadBaselineSegment, localStorageMountBaseline, sharedFlatRecordKeys, isForeignFlatValue, scrubForeignFlatValues, effectiveMountBaseline, mountContextOf } from './techniqueMountSettings/baseline';
-export { MOUNT_OPTION_UNSET, MOUNT_OPTION_BLANK, mountFieldOptions, fieldBlankFollowsBaseline, isMountFieldVisible, applyTechniqueDraftChange, composeTechniqueDraft, recordHandEditedOption, adjustedMountBaseline, pruneOptionsToNonDefault, sanitizeOptionsToSchema } from './techniqueMountSettings/draft';
+export { MOUNT_OPTION_UNSET, MOUNT_OPTION_BLANK, mountFieldOptions, fieldBlankFollowsBaseline, isMountFieldVisible, applyTechniqueDraftChange, linkExplicitTechniqueValues, composeTechniqueDraft, recordHandEditedOption, adjustedMountBaseline, pruneOptionsToNonDefault, sanitizeOptionsToSchema } from './techniqueMountSettings/draft';
 export { MOUNT_TECHNIQUE_DEFAULTS_KEY, MOUNT_TECHNIQUE_DEFAULTS_VERSION, loadMountTechniqueDefaults, getMountTechniqueDefault, saveMountTechniqueDefaults, mergeOptionsIntoRecord, mergeOptionsIntoPayload, localStorageOverrideMap, applyLocalStorageSettings, snapshotLocalStorageSettings, restoreLocalStorageSettings, getMountableTechniqueAuditEntry, resolveEffectiveTechniqueOptions } from './techniqueMountSettings/persist';

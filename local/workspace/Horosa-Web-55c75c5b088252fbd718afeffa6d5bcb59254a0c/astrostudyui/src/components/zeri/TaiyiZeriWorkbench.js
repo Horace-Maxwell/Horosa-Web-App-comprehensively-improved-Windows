@@ -21,6 +21,7 @@ const TAIYI_SCHOOL = {
 	categorySeed: ['局式', '落宫', '格局', '算数', '大将', '十六宫', '门户'],
 	defaultDraftType: 'geju_kind',
 	store: taiyiZeriSchemeStore,
+	reloadFromBoard: '用当前命盘的地点覆盖本面板的地点(时区按时间范围起始日求)',	// 「从主盘重载」只换地点(本家参数与命盘无关)
 	disclaimerSubject: '太乙盘面',
 	params: { layout: 'inline', fields: taiyiWorkbenchParamFields },
 	natal: null,	// 太乙候选时刻盘无本命关系语义

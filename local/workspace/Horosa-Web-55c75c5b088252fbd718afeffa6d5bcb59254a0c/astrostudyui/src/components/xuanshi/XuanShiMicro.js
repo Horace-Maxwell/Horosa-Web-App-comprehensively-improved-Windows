@@ -100,14 +100,17 @@ export default class XuanShiMicro extends React.Component {
 				{/* 十年期事件密度 */}
 				<div className="xuanshi-card" style={{ margin: '18px 0', padding: '16px 18px' }}>
 					<div className="xuanshi-stat-label" style={{ textAlign: 'left', marginBottom: 12 }}>十年期事件密度{decade != null ? `(选中 ${decade}s)` : ''}</div>
-					<div style={{ display: 'flex', alignItems: 'flex-end', gap: 1, height: 180, overflowX: 'auto' }}>
-						{byDecade.map((d) => {
+					{/* 整段年代按卡片宽度铺开(不横滚):此前每格定宽 22px、一百多格排出三四千像素宽,打开停在最左的公元前,
+					    事件最多的几十年在看不见的右边;刻度每隔若干格标一个,不再挤成一团 */}
+					<div style={{ display: 'flex', alignItems: 'flex-end', gap: 1, height: 180, overflow: 'hidden' }}>
+						{byDecade.map((d, i) => {
 							const sel = decade === d[0];
+							const labelEvery = Math.max(1, Math.ceil(byDecade.length / 20));
 							return (
 								<div key={d[0]} title={`${d[0]}s · ${d[1]} 条`} {...pressable(() => this.setFilter({ decade: sel ? null : d[0] }))}
-									style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', flex: '0 0 22px', cursor: 'pointer' }}>
-									<div style={{ width: '100%', height: `${Math.round((d[1] / maxDec) * 160)}px`, borderRadius: '2px 2px 0 0', background: sel ? 'var(--vermilion)' : 'linear-gradient(180deg, var(--vermilion-soft), var(--vermilion))', opacity: sel ? 1 : 0.85 }} />
-									<div style={{ fontSize: 9, color: 'var(--ink-muted)', marginTop: 3, transform: 'rotate(45deg)', transformOrigin: 'left', whiteSpace: 'nowrap' }}>{d[0]}</div>
+									style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-end', flex: '1 1 0', minWidth: 2, height: '100%', cursor: 'pointer' }}>
+									<div style={{ width: '100%', height: `${Math.round((d[1] / maxDec) * 150)}px`, borderRadius: '2px 2px 0 0', background: sel ? 'var(--vermilion)' : 'linear-gradient(180deg, var(--vermilion-soft), var(--vermilion))', opacity: sel ? 1 : 0.85 }} />
+									<div style={{ height: 18, fontSize: 10, lineHeight: '18px', color: 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'visible' }}>{i % labelEvery === 0 ? d[0] : ''}</div>
 								</div>
 							);
 						})}

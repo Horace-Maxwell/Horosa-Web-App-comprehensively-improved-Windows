@@ -7,7 +7,7 @@
 
     .horosa-workspace-shell .horosa-kinastro-redesign .horosa-huangji-redesign-layout {
         display: grid;
-        grid-template-rows: minmax(0, 1fr) 60px;
+        grid-template-rows: minmax(0, 1fr) var(--horosa-bottom-dock-height);   /* 底栏与全站同高 */
         gap: 4px;
         height: 100%;
         max-height: 100%;
@@ -28,7 +28,7 @@
     .horosa-workspace-shell .horosa-kinastro-redesign .horosa-kinastro-quick-dock {
         align-self: stretch;
         min-height: 0;
-        height: 60px;
+        height: var(--horosa-bottom-dock-height);
         margin: 0;
         padding: 4px 8px;
         overflow: hidden;
@@ -180,7 +180,7 @@
         border: 0;
         border-left: 1px solid rgba(215, 173, 105, 0.18);
         border-radius: 0;
-        background: #090b0e;
+        background: #161410;
         overflow-y: auto;
     }
 
@@ -225,7 +225,6 @@
         border-color: rgba(231, 189, 117, 0.42);
         background: rgba(231, 189, 117, 0.10);
         color: var(--horosa-tab-active-text);
-        box-shadow: inset -3px 0 0 #e7bd75;
     }
 
     .horosa-workspace-shell .horosa-kinastro-muted-note {

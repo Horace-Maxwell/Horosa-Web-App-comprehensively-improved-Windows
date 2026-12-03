@@ -136,7 +136,7 @@ class AstroOrbSetting extends Component {
 								<XQSettingRow
 									key={r.id}
 									className="xq-pick-row"
-									label={<span className="xq-pick-item"><span className="xq-pick-glyph" style={{ fontFamily: 'AstroFont' }}>{astroSymbol(r.id)}</span><span className="xq-pick-name">{r.name}</span></span>}
+									label={<span className="xq-pick-item"><span className="xq-pick-glyph" aria-hidden="true" style={{ fontFamily: 'AstroFont' }}>{astroSymbol(r.id)}</span><span className="xq-pick-name">{r.name}</span></span>}
 									badge={diff ? `默认 ${def}°` : null}
 									control={(
 										<XQInputNumber

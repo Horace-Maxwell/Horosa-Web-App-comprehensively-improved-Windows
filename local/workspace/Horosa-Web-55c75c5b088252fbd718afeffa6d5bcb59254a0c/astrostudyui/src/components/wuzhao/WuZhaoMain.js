@@ -437,6 +437,8 @@ class WuZhaoMain extends Component{
 	}
 
 	componentDidUpdate(prevProps, prevState){
+		// 起出新盘 / 换了盘:告诉「其他」容器重读底栏(存为事盘等按「有没有盘」启停;容器只在这一声时重画底栏)
+		if(prevState && prevState.pan !== this.state.pan && typeof this.props.onResultChange === 'function'){ this.props.onResultChange(); }
 		clearPendingTimeOnFieldsChange(this, prevProps);
 		if(prevProps.fields !== this.props.fields && this.props.fields){
 			if(!this.restoreFromCurrentCase()){

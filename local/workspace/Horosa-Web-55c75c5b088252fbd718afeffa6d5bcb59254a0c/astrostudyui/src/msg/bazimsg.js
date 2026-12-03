@@ -27,7 +27,7 @@ const WX_VAR = {
 	Wood: 'var(--horosa-bazi-wood, #237a45)',
 	Fire: 'var(--horosa-bazi-fire, #c72d22)',
 	Earth: 'var(--horosa-bazi-earth, #7a4f2a)',
-	Metal: 'var(--horosa-bazi-metal, #ab5500)',
+	Metal: 'var(--horosa-bazi-metal, #5e6266)',
 	Water: 'var(--horosa-bazi-water, #275fc7)',
 };
 export const BaZiColor = {

@@ -34,6 +34,7 @@ const SINCE_MCP3 = '2026-10-10';   // 档案提案:冲突 / 待决上限 / 已�
 const SINCE_CELEB = '2026-10-11';   // 名人库开放给 AI:查无此人 / 库加载不了
 const SINCE_UNDO_ALREADY = '2026-10-12';   // 账本:已撤销的动作再撤 = 明说已撤销(此前回「账本里找不到」)
 const SINCE_IDEMPOTENT = '2026-10-24';   // 写入类幂等键
+const SINCE_ZERI_CASE = '2026-11-26';   // 择日结果存成事盘:这段时间没有命中
 
 function def(layer, retryable, emit, act, userText, since){
 	return Object.freeze({ layer, retryable, act, emit, userText, since: since || SINCE });
@@ -63,6 +64,7 @@ export const TOOL_ERROR_CODES = Object.freeze({
 	E_LIMIT: def('protocol', false, '运行时限额', '本轮改为直接作答,或让用户拆成多轮', '已达本轮工具调用限额'),
 	E_LUNAR_UNSUPPORTED_RANGE: def('user', false, '出生文本归一(农历分支)', '改用公历,或换到可换算年段内的日期', '该农历日期不在可换算年段内'),
 	E_NEEDS_MANUAL_CAST: def('user', false, 'create_case_record(随机起卦法)', '请用户在对应页面亲手起卦后再分析', '该技法须由用户亲手起卦'),
+	E_NO_MATCH: def('user', false, 'save_zeri_case(这段时间里没有满足条件树的时刻)', '放宽条件或换时间段,先用 search_zeri / search_election 看过有结果再存', '没有命中,未建事盘', SINCE_ZERI_CASE),
 	E_PLACE_NOT_FOUND: def('user', false, '地名离线解析', '换更完整的地名,或直接给经纬度', '地名未找到或有歧义'),
 	E_CELEBRITY_NOT_FOUND: def('user', false, 'get_celebrity / create_celebrity_chart(编号或姓名在名人库里查不到)', '先用 search_celebrities 查到编号再用', '名人库里没有这个人', SINCE_CELEB),
 	E_CELEBRITY_DB_UNAVAILABLE: def('tool', false, '名人库四件工具(离线库文件读不到 / 加载失败)', '稍后重试;仍不行告诉用户名人库暂时不可用(在「工具 · 数据库」页能打开即说明库文件在)', '名人库暂时不可用', SINCE_CELEB),
@@ -122,6 +124,27 @@ const UNKNOWN_META = Object.freeze({ layer: 'unknown', retryable: false, act: ''
 export function getErrorMeta(code){
 	const key = typeof code === 'string' ? code : '';
 	return TOOL_ERROR_CODES[key] || UNKNOWN_META;
+}
+
+// 无头模式(没有桌面界面)下的下一步:表里的 act 有几条指向「任务中心 / 页面 / 进阶页」,无头里没有这些地方,
+// 外部 AI 照着说给用户等于指了一条走不通的路。这里只列需要换说法的码,其余照 act。
+export const HEADLESS_ACT = Object.freeze({
+	E_BRIDGE_UNAVAILABLE: '无头模式没有页面;这件工具要在桌面 App 里用,或改用不依赖页面的工具(如 cast_technique)',
+	E_NEEDS_MANUAL_CAST: '请用户亲手摇 / 抽 / 掷,把结果报给你,再用 cast_divination_case 录入(list_divination_casts 查各技法怎么报)',
+	E_PROPOSAL_LIMIT: '请用户本人在终端跑 ./horosa proposals 先处理一些提案',
+	E_SNAPSHOT_MISSING: '换一个技法,或用 list_techniques 确认这个技法适用于这种来源',
+	E_TASK_NOT_FOUND: '任务可能已被清理;用 list_tasks(或 ./horosa tasks)确认',
+	E_UNDO_TASK_STARTED: '改为取消:./horosa tasks cancel <任务id>(或 control_task)',
+	E_HEADLESS_UNAVAILABLE: '请用户本人在终端跑 ./horosa ai add <接口类型> 配好模型接口(./horosa ai 看现状),或用环境变量 HOROSA_AI_PROVIDER / HOROSA_AI_MODEL / HOROSA_AI_API_KEY',
+	E_EXTERNAL_UNAVAILABLE: '无头模式不连外部服务器;改用本机工具',
+	E_WEB_SEARCH_NOT_CONFIGURED: '请用户本人在终端配检索引擎:./horosa websearch set <引擎> --key-env 变量名(./horosa websearch 看现状),或不依赖联网作答',
+});
+const inHeadless = ()=>typeof globalThis !== 'undefined' && !!globalThis.__HOROSA_HEADLESS_STORE__;
+// 给外部客户端的「下一步」:无头模式下有专门说法的用专门的,否则用表里的 act
+export function nextStepHint(code){
+	const key = typeof code === 'string' ? code : '';
+	if(inHeadless() && HEADLESS_ACT[key]){ return HEADLESS_ACT[key]; }
+	return getErrorMeta(key).act || '';
 }
 
 export function isRetryable(code){

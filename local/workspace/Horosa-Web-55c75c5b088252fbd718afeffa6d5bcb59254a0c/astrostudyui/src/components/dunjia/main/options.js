@@ -2,7 +2,7 @@
 // 从 DunJiaMain.js 按职责拆出(门面保留原导入路径与对外导出;读源码的检查读「子模块 + 门面」全集,见 scripts/source-sets.json)。
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../../utils/dayBoundary';
 import { definePageSettings } from '../../../utils/pageSettingsStore';
-import { PAIPAN_OPTIONS, ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS, QIJU_METHOD_OPTIONS, SCHOOL_OPTIONS, KONG_MODE_OPTIONS, MA_MODE_OPTIONS, TIME_ALG_OPTIONS, ZHIRUN_LEAP_OPTIONS, GODS_PRESET_OPTIONS, JIGONG_MODE_OPTIONS, ANGAN_MODE_OPTIONS, TUIYAN_VIEW_OPTIONS, TUIYAN_GONG_OPTIONS, SHIFT_ZHIFU_OPTIONS, YEARJIA_JU_OPTIONS, DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS, migrateLegacyQimenSchool } from '../DunJiaCalc';
+import { PAIPAN_OPTIONS, ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS, QIJU_METHOD_SHIJIA_OPTIONS, SCHOOL_OPTIONS, KONG_MODE_OPTIONS, MA_MODE_OPTIONS, TIME_ALG_OPTIONS, ZHIRUN_LEAP_OPTIONS, GODS_PRESET_OPTIONS, JIGONG_MODE_OPTIONS, ANGAN_MODE_OPTIONS, TUIYAN_VIEW_OPTIONS, TUIYAN_GONG_OPTIONS, SHIFT_ZHIFU_OPTIONS, YEARJIA_JU_OPTIONS, DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS, migrateLegacyQimenSchool } from '../DunJiaCalc';
 
 export const FENGJU_OPTIONS = [
 	{ value: 0, label: '未封局' },
@@ -78,7 +78,7 @@ export const DUNJIA_PAGE_SETTINGS = definePageSettings('horosa.dunjia.settings.v
 	yueJiaQiJuType: { def: DEFAULT_OPTIONS.yueJiaQiJuType, oneOf: vals(YUEJIA_QIJU_OPTIONS) },
 	// 候选随排盘体例增减(时家 / 刻家 5 档,其余 2 档),全集固定。阴盘(报数定局)离不开每一课的报数,不进候选:
 	// 选了照常用,只是不记(库里留上一次的节气起局法)—— 否则重开后标签写阴盘、报数是空的,实际按拆补起局
-	qijuMethod: { def: DEFAULT_OPTIONS.qijuMethod, oneOf: QIJU_METHOD_OPTIONS.map((o)=>o.value).filter((v)=>v !== 'shuzi') },
+	qijuMethod: { def: DEFAULT_OPTIONS.qijuMethod, oneOf: QIJU_METHOD_SHIJIA_OPTIONS.map((o)=>o.value).filter((v)=>v !== 'shuzi') },
 	school: { def: DEFAULT_OPTIONS.school, oneOf: vals(SCHOOL_OPTIONS) },
 	kongMode: { def: DEFAULT_OPTIONS.kongMode, oneOf: vals(KONG_MODE_OPTIONS) },
 	yimaMode: { def: DEFAULT_OPTIONS.yimaMode, oneOf: vals(MA_MODE_OPTIONS) },

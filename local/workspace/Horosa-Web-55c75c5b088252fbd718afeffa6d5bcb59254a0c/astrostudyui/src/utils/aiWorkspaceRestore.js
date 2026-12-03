@@ -1,6 +1,8 @@
 // AI 工作区备份恢复(单源;零 UI):只替换包内存在的数据集、缺席的一律不动;恢复前内存快照 + 中途出错回滚;
 // 未来版本包拒绝;体积上限先于解压。此前恢复循环对每个已知 store 一律 clear + bulkPut(缺则 []),
 // 一个只含单店的包能把其余二十多个店清空,且无事务无回滚(D54)。
+import { bodyDonorMatches, withBookBodyFrom } from './dianjiBookTag';
+
 export const AI_BACKUP_MAX_ZIP_BYTES = 200 * 1024 * 1024;
 // 备份 manifest 的 snapshotVersion 上限:大于它的包来自更新的版本(字段语义可能变了),拒绝而不是猜。
 // 必须 = 本版能写出的最高值(aiAnalysisStore.AI_ANALYSIS_SCHEMA_VERSION);此前钉死 1 而导出写 5 →
@@ -19,6 +21,32 @@ export function keepLocalDeviceMirrors(storeName, incoming, local){
 	if(`${storeName || ''}` !== WORKSPACE_META_STORE || !Array.isArray(incoming)){ return incoming; }
 	const isMirror = (r)=>!!(r && typeof r === 'object' && ZIWEI_CUSTOM_TABLE_MIRROR_IDS.indexOf(`${r.id}`) >= 0);
 	return [...incoming.filter((r)=>!isMirror(r)), ...(Array.isArray(local) ? local.filter(isMirror) : [])];
+}
+
+// 资料库里的藏书:全量备份选「不带正文」时包里那本只剩书目(bodyOmitted)。本机快照里同一本(同 id、或同一个文件指纹)带着正文 →
+// 恢复后保留本机的正文(字段清单单源 dianjiBookTag.BOOK_BODY_FIELDS,与备份剥正文同一份)、去掉 bodyOmitted;本机也没有的,照包里的
+// 恢复、仍标「正文没随备份」(典籍页重新添加同一文件即补回)。此前资料库「清空再整批写入」,本机已有的正文被一并清掉。
+// 回 { list, kept, missing }:kept = 留用本机正文的几本,missing = 恢复后仍没有正文的几本
+const MATERIALS_STORE = 'materials';
+export function keepLocalBookBodies(storeName, incoming, local){
+	if(`${storeName || ''}` !== MATERIALS_STORE || !Array.isArray(incoming)){ return { list: incoming, kept: 0, missing: 0 }; }
+	const donors = (Array.isArray(local) ? local : []).filter((r)=>r && typeof r === 'object');
+	let kept = 0;
+	let missing = 0;
+	const list = incoming.map((rec)=>{
+		if(!rec || typeof rec !== 'object' || rec.bodyOmitted !== true){ return rec; }
+		const sameId = donors.find((d)=>`${d.id}` === `${rec.id}` && bodyDonorMatches(rec, d));
+		const donor = sameId || (rec.fileHash ? donors.find((d)=>bodyDonorMatches(rec, d)) : null);
+		if(!donor){ missing += 1; return rec; }
+		kept += 1;
+		return withBookBodyFrom(rec, donor);
+	});
+	return { list, kept, missing };
+}
+// 包里有几本书没带正文(确认框据此写明)
+export function countOmittedBookBodies(stores){
+	const list = stores && Array.isArray(stores[MATERIALS_STORE]) ? stores[MATERIALS_STORE] : [];
+	return list.filter((r)=>r && typeof r === 'object' && r.bodyOmitted === true).length;
 }
 
 export function mergeLocalSecrets(storeName, incoming, local){
@@ -83,7 +111,7 @@ export function planWorkspaceRestore(payload, storeKeys){
 		return { ok: false, error: 'backup.stores.empty', present: [], absent, total: 0 };
 	}
 	const total = present.reduce((n, name)=>n + stores[name].length, 0);
-	return { ok: true, present, absent, total, stores, unified };
+	return { ok: true, present, absent, total, stores, unified, bookBodiesOmitted: present.indexOf(MATERIALS_STORE) >= 0 ? countOmittedBookBodies(stores) : 0 };
 }
 
 // 执行:只动 plan.present 的店。deps = { clearStore, bulkPutStoreRecords, listStoreRecords, putStoreRecord?, metaStore?, assertDurable? }
@@ -110,14 +138,19 @@ export async function restoreWorkspaceStores(plan, deps){
 	};
 	await writeHandle('in-progress');
 	const touched = [];
+	let bookBodiesKept = 0;
+	let bookBodiesMissing = 0;
 	try{
 		for(let i = 0; i < plan.present.length; i++){
 			const name = plan.present[i];
 			touched.push(name);
+			const books = keepLocalBookBodies(name, plan.stores[name], snapshots[name]);
+			bookBodiesKept += books.kept;
+			bookBodiesMissing += books.missing;
 			// eslint-disable-next-line no-await-in-loop
 			await d.clearStore(name);
 			// eslint-disable-next-line no-await-in-loop
-			await d.bulkPutStoreRecords(name, keepLocalDeviceMirrors(name, mergeLocalSecrets(name, plan.stores[name], snapshots[name]), snapshots[name]), name);
+			await d.bulkPutStoreRecords(name, keepLocalDeviceMirrors(name, mergeLocalSecrets(name, books.list, snapshots[name]), snapshots[name]), name);
 		}
 	}catch(e){
 		for(let i = 0; i < touched.length; i++){
@@ -133,5 +166,5 @@ export async function restoreWorkspaceStores(plan, deps){
 		throw e;
 	}
 	await writeHandle('ok', { total: plan.total });
-	return { present: plan.present.slice(), absent: plan.absent.slice(), total: plan.total };
+	return { present: plan.present.slice(), absent: plan.absent.slice(), total: plan.total, bookBodiesKept, bookBodiesMissing };
 }

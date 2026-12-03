@@ -26,6 +26,11 @@
         padding: 0 10px;
         font-size: var(--horosa-fs-body);
     }
+    /* 只有图标的小按钮(搜索框尾巴的放大镜等):不吃上面的左右 10px 内边距 —— antd 的只图标按钮本就零内边距,
+       吃了之后 24px 宽的按钮里图标被挤成 2px 宽、看不见 */
+    .horosa-workspace-shell .ant-btn-sm.ant-btn-icon-only {
+        padding: 0;
+    }
 
     .horosa-workspace-shell .ant-btn:hover,
     .horosa-workspace-shell .ant-btn:focus {
@@ -76,8 +81,10 @@
     .horosa-workspace-shell .ant-select:not(.ant-select-disabled):hover .ant-select-selector {
         border-color: var(--horosa-accent) !important;
     }
+    /* 聚焦环与全站其它控件同一套(实线金环):此前只有一圈 12% 透明的浅金阴影,对比度约 1.1:1,键盘走到下拉上几乎看不出(WCAG 2.4.7 / 1.4.11) */
     .horosa-workspace-shell .ant-select-focused:not(.ant-select-disabled).ant-select:not(.ant-select-customize-input) .ant-select-selector {
-        box-shadow: 0 0 0 2px var(--horosa-accent-soft) !important;
+        outline: var(--horosa-focus-outline);
+        outline-offset: var(--horosa-focus-offset);
     }
 
     .horosa-workspace-shell .ant-select:not(.ant-select-customize-input) .ant-select-selector,
@@ -92,6 +99,15 @@
         background: var(--horosa-surface-solid);
         color: var(--horosa-text);
         box-shadow: none;
+    }
+
+    // 输入框里的清除「×」:antd 缺省是固定的 rgba(0,0,0,.25),暗色底上几乎看不见(非文本对比度要 ≥ 3:1);跟主题取淡字色
+    .horosa-workspace-shell .ant-input-clear-icon,
+    .ant-modal-root .ant-input-clear-icon,
+    .ant-drawer .ant-input-clear-icon,
+    .ant-popover .ant-input-clear-icon {
+        color: var(--horosa-muted);
+        &:hover { color: var(--horosa-text-soft); }
     }
 
     .horosa-workspace-shell .ant-input-number-input,
@@ -133,8 +149,8 @@
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-input-number,
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-picker,
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-select:not(.ant-select-customize-input) .ant-select-selector {
-        background: #090b0e !important;
-        background-color: #090b0e !important;
+        background: #161410 !important;
+        background-color: #161410 !important;
         color: var(--horosa-text) !important;
     }
 
@@ -191,7 +207,7 @@
     /* ── 主限天球工具条 + 时间轴:恒暗底亮字框架,永不随 App 亮/暗主题变 ──
        3D 天球画布(WebGL)永远暗底星空,故其上(工具条)与其下(时间轴)的控件条须同底同亮字。
        否则亮色模式下:①<label>(黄道/赤道/…/相位点/宫位 勾选项)取上方通用条 `label{color:var(--horosa-text)}`
-       → 亮色主题里 var 变黑 → 暗底上不可见(用户实测「变黑」);②antd Select 取 var(--horosa-text)/panel-soft
+       → 亮色主题里 var 变黑 → 暗底上不可见(曾「变黑」);②antd Select 取 var(--horosa-text)/panel-soft
        → 变浅底深字白盒,与暗条不协。按钮已由内联 BTN_DARK 全态钉死(内联胜类选择器),无需在此重申。
        落点紧随上方通用 label/select 色之后 = 同层更高特指度(多一个 .horosa-pdsphere-chrome)+ 源码更后,双保险压过;
        无 !important → 暗色模式下仍让位给 `[data-horosa-appearance='dark'] … !important` 那批(结果一致:暗底亮字)。 */
@@ -200,22 +216,25 @@
     .horosa-workspace-shell .horosa-pdsphere-chrome .ant-select-selection-item {
         color: #c8d4e8;
     }
-    // 🔴 !important:亮色下有 `:root[appearance=light] .horosa-astro-redesign …selector`(特异度 0,7,0)把选择框染成实心白,
-    //    压过本域 0,5,0 规则(用户实测年龄轴框「变白」)。故以 !important 钉死实心暗底,恒暗不随主题。
+    // 年龄轴下拉的选择框:恒暗实底(年龄轴框曾「变白」)。
+    // 🔴 不靠比特异度压:全站「各页输入框 / 下拉」那批实底规则(星运页也在其列,如
+    //    `:root[light] .shell :is(…各页…) .ant-select:not(…):not(.ant-select-disabled) .ant-select-selector { background: var(--horosa-surface-solid) !important }`)
+    //    的权重随人改 —— 本域原先双写类名顶到 0,8,0 压住它的 0,7,0;那批规则后来为了让停用态另走一条加了一个 :not(),同为 0,8,0、源码又在后,
+    //    打平后它赢,亮色下年龄轴框又成了宣纸底、框里浅字 1.45:1。
+    //    改为在下拉本体上重定义那批规则取的三个令牌(底 / 字 / 边):不论哪条规则赢,解析出来都是天球的暗底亮字。
+    //    令牌只设在 .ant-select 上、不往整个工具条上铺:portal 进工具条的未自带皮肤浮层(见下方「预防同类」)照常取主题色。
+    .horosa-workspace-shell .horosa-pdsphere-chrome .ant-select {
+        --horosa-surface-solid: #101725;
+        --horosa-text: #c8d4e8;
+        --horosa-border: rgba(150, 170, 205, 0.4);
+    }
     .horosa-workspace-shell .horosa-pdsphere-chrome .ant-select:not(.ant-select-customize-input) .ant-select-selector {
-        background: #101725 !important;
-        border-color: rgba(150, 170, 205, 0.4) !important;
-        color: #c8d4e8 !important;
+        background: var(--horosa-surface-solid) !important;
+        border-color: var(--horosa-border) !important;
+        color: var(--horosa-text) !important;
     }
     .horosa-workspace-shell .horosa-pdsphere-chrome .ant-select-arrow {
         color: #8fa3c2 !important;
-    }
-    // 亮色下有 `:root[light] …:is(命卜各 page) …selector { background:var(--horosa-surface-solid) !important }`(0,7,0)把年龄轴框染白。
-    // pdsphere-chrome 不在那批 page 类下,但也不在 astro-redesign 内(实测),故用 .horosa-pdsphere-chrome 双写把特异度顶到 0,8,0 反压,不依赖外层页类。
-    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-pdsphere-chrome.horosa-pdsphere-chrome .ant-select:not(.ant-select-customize-input) .ant-select-selector {
-        background: #101725 !important;
-        border-color: rgba(150, 170, 205, 0.4) !important;
-        color: #c8d4e8 !important;
     }
     .horosa-workspace-shell .horosa-pdsphere-chrome input[type='checkbox'] {
         accent-color: #d8ab52;
@@ -252,7 +271,7 @@
     }
 
     /* ── 主限天球「扩展」(应星/迫星)弹层:恒暗底亮字,与工具条/时间轴/年龄轴下拉同域同皮肤 ──
-       🔴 病理(用户实测「字体太淡看不清」):该 Popover 用 getPopupContainer 挂进 .horosa-pdsphere-chrome,
+       🔴 病理(「字体太淡看不清」):该 Popover 用 getPopupContainer 挂进 .horosa-pdsphere-chrome,
        于是面板里的 antd Checkbox —— 它的 .ant-checkbox-wrapper **本身就是个 <label>** —— 被上面那条
        「工具条恒暗底亮字」的 `.horosa-pdsphere-chrome label{color:#c8d4e8}` 命中拿到浅蓝灰字;
        而弹层自身的皮肤走通用 popover 规则 = var(--horosa-surface-raised)(亮色主题下近白)
@@ -274,6 +293,11 @@
     }
     .horosa-pdsphere-ext-pop .ant-popover-inner-content {
         color: #c8d4e8;
+    }
+    /* 共用面板里「全选 | 清空」的分隔竖线写的是 var(--horosa-text-secondary)(表格那档跟随主题,本该如此);
+       本弹层恒暗,次级字色在这里改指工具条的冷灰 —— 否则亮色主题下取到宣纸档的深灰,压在 #0b1120 上只有 3.5:1。 */
+    .horosa-pdsphere-ext-pop {
+        --horosa-text-secondary: #8fa3c2;
     }
     .horosa-workspace-shell .horosa-pdsphere-ext-pop .ant-checkbox-wrapper,
     .horosa-workspace-shell .horosa-pdsphere-ext-pop label {
@@ -801,8 +825,8 @@
     .ant-popover,
     .ant-tooltip,
     .ant-dropdown {
-        --horosa-astro-black: #050607;
-        --horosa-astro-panel: #090b0e;
+        --horosa-astro-black: #0f0e0c;
+        --horosa-astro-panel: #161410;
         --horosa-astro-panel-2: #0d1014;
         --horosa-astro-line: rgba(215, 173, 105, 0.18);
         --horosa-astro-line-strong: rgba(231, 190, 119, 0.42);
@@ -907,9 +931,22 @@
         background-color: var(--horosa-border);
     }
 
-    .ant-dropdown-menu-item:hover,
-    .ant-dropdown-menu-submenu-title:hover {
+    // 键盘走到的那一项(antd 记成 -active)与指针停的那一项同一种底:否则用方向键在菜单里走时是 antd 原样的浅灰白底(暗色下字看不见)
+    //   权重要压过 antd 自己的「.ant-dropdown-menu-item.ant-dropdown-menu-item-active」(两个类;此前只写一个类,亮色下仍是 antd 的浅灰 1.06:1)。
+    //   键盘走到的那一项再加一圈金色内描边:与菜单底色的对比 ≥ 3:1,看得出走到哪了(WCAG 2.4.7 / 1.4.11)
+    .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item:hover,
+    .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-active,
+    .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-submenu-title:hover,
+    .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-submenu-active > .ant-dropdown-menu-submenu-title,
+    .ant-dropdown-menu-submenu-popup .ant-dropdown-menu .ant-dropdown-menu-item:hover,
+    .ant-dropdown-menu-submenu-popup .ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-active {
         background: var(--horosa-accent-soft);
+        color: var(--horosa-accent-strong);
+    }
+    .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-active,
+    .ant-dropdown-menu-submenu-popup .ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-active,
+    .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-submenu-active > .ant-dropdown-menu-submenu-title {
+        box-shadow: inset 0 0 0 1px var(--horosa-accent);
     }
 
     .ant-modal-root .ant-btn,
@@ -946,6 +983,9 @@
     .ant-drawer .ant-input,
     .ant-drawer .ant-input-affix-wrapper,
     .ant-drawer .ant-select:not(.ant-select-customize-input) .ant-select-selector,
+    .ant-popover .ant-input,
+    .ant-popover .ant-input-affix-wrapper,
+    .ant-popover .ant-select:not(.ant-select-customize-input) .ant-select-selector,
     .ant-picker {
         border-color: var(--horosa-border);
         border-radius: 7px;
@@ -988,14 +1028,14 @@
     .horosa-commtools-drawer.xq-drawer .ant-drawer-content {
         background:
             linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 46%),
-            #050607 !important;
+            #0f0e0c !important;
         color: var(--horosa-text);
         box-shadow: 18px 0 56px rgba(0, 0, 0, 0.42);
     }
 
     .horosa-commtools-drawer.xq-drawer .ant-drawer-header {
         border-bottom-color: rgba(216, 173, 99, 0.22);
-        background: rgba(5, 6, 7, 0.98) !important;
+        background: rgba(15, 14, 12, 0.98) !important;
     }
 
     .horosa-commtools-drawer.xq-drawer .ant-drawer-title,
@@ -1004,7 +1044,7 @@
     }
 
     .horosa-commtools-drawer.xq-drawer .ant-drawer-body {
-        background: #050607;
+        background: #0f0e0c;
         color: var(--horosa-text);
     }
 
@@ -1018,7 +1058,7 @@
 
     .horosa-commtools-tabs.ant-tabs-left > .ant-tabs-nav {
         border-right: 1px solid rgba(216, 173, 99, 0.22);
-        background: #050607;
+        background: #0f0e0c;
     }
 
     .horosa-commtools-tabs.ant-tabs-left > .ant-tabs-nav .ant-tabs-tab {
@@ -1138,7 +1178,8 @@
     }
 
     .horosa-commtools-root .horosa-lunar-date-card.is-other {
-        opacity: 0.8;   /* 与工作区日历同口径(见 04-calendar 非本月格注释) */
+        background: transparent;   /* 与工作区日历同口径(见 04-calendar 非本月格注释:不叠透明,虚线框 + 透明底) */
+        border-style: dashed;
     }
 
     :root[data-horosa-appearance='light'] .horosa-commtools-drawer.xq-drawer .ant-drawer-content,
@@ -1234,13 +1275,16 @@
         background: var(--horosa-accent);
     }
 
+    // antd 4.20+ 的箭头本体画在 ::before 上、取 --antd-arrow-background-color(缺省 #fff):只改 background 盖不到,暗色下箭头是一块白菱形
     .ant-tooltip-arrow-content,
     .ant-popover-arrow-content {
+        --antd-arrow-background-color: var(--horosa-surface-raised);
         background: var(--horosa-surface-raised);
     }
 
     :root[data-horosa-appearance='dark'] .ant-select-dropdown,
     :root[data-horosa-appearance='dark'] .ant-dropdown-menu,
+    :root[data-horosa-appearance='dark'] .ant-tabs-dropdown-menu,
     :root[data-horosa-appearance='dark'] .ant-cascader-menus,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-panel-container,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-panel,
@@ -1263,6 +1307,7 @@
     :root[data-horosa-appearance='dark'] .ant-select-item-option-content,
     :root[data-horosa-appearance='dark'] .ant-cascader-menu-item,
     :root[data-horosa-appearance='dark'] .ant-dropdown-menu-item,
+    :root[data-horosa-appearance='dark'] .ant-tabs-dropdown-menu-item,
     :root[data-horosa-appearance='dark'] .ant-dropdown-menu-submenu-title,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-header,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-header button,
@@ -1294,6 +1339,26 @@
     :root[data-horosa-appearance='dark'] .ant-drawer .ant-empty-description {
         color: var(--horosa-text);
     }
+    /* 通知卡关闭钮:antd 缺省 rgba(0,0,0,.45),暗色底上只有 1.1:1、几乎看不见(图形对象需 3:1,WCAG 2.2 SC 1.4.11)—— 亮暗都取次级正文色;
+       键盘聚焦给站内同一道焦点环 */
+    .ant-notification-notice-close {
+        color: var(--horosa-text-soft);
+    }
+    .ant-notification-notice-close:hover {
+        color: var(--horosa-text);
+    }
+    .ant-notification-notice-close:focus-visible {
+        outline: var(--horosa-focus-outline);
+        outline-offset: 2px;
+        border-radius: 2px;
+    }
+    /* 右上角通知卡排在系统提示条下面:提示条居中最宽 880px,窗口不够宽时卡片(层级高于提示条)会盖住提示条右端的按钮。
+       提示条宿主把自己的高度写进 --horosa-notice-host-h(没有提示时为 0),卡片随之下移 —— antd 把 top 写在容器行内样式上,
+       这里不去争 top(那得 !important),改给固定定位的容器加上外边距:落点 = 行内 top + 这段外边距 */
+    .ant-notification.ant-notification-topRight {
+        margin-top: var(--horosa-notice-host-h);
+    }
+
 
     :root[data-horosa-appearance='dark'] .ant-select-item-option-disabled,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-cell-disabled,
@@ -1313,12 +1378,22 @@
     :root[data-horosa-appearance='dark'] .ant-cascader-menu-item-active,
     :root[data-horosa-appearance='dark'] .ant-cascader-menu-item:hover,
     :root[data-horosa-appearance='dark'] .ant-dropdown-menu-item:hover,
+    :root[data-horosa-appearance='dark'] .ant-dropdown-menu-item-active,
+    :root[data-horosa-appearance='dark'] .ant-tabs-dropdown-menu-item:hover,
+    :root[data-horosa-appearance='dark'] .ant-tabs-dropdown-menu-item-active,
     :root[data-horosa-appearance='dark'] .ant-dropdown-menu-submenu-title:hover,
+    :root[data-horosa-appearance='dark'] .ant-dropdown-menu-submenu-active > .ant-dropdown-menu-submenu-title,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-cell-in-view.ant-picker-cell-today .ant-picker-cell-inner,
     :root[data-horosa-appearance='dark'] .ant-picker-dropdown .ant-picker-time-panel-cell-selected .ant-picker-time-panel-cell-inner {
         border-color: var(--horosa-border-strong);
         background: var(--horosa-accent-soft);
         color: var(--horosa-accent-strong);
+    }
+
+    // 危险项(删除…)被指针停留或键盘走到时仍是危险色,不被上面的金字盖掉
+    :root[data-horosa-appearance='dark'] .ant-dropdown-menu-item-danger:hover,
+    :root[data-horosa-appearance='dark'] .ant-dropdown-menu-item-danger.ant-dropdown-menu-item-active {
+        color: var(--horosa-danger);
     }
 
     /* RangePicker 选区:默认浅蓝区带 + 浅字在暗模式不可读 → 区带改强调软色、端点金底深字、字色高对比。 */
@@ -1354,7 +1429,11 @@
     :root[data-horosa-appearance='dark'] .ant-drawer .ant-picker,
     :root[data-horosa-appearance='dark'] .ant-drawer .ant-picker-input > input,
     :root[data-horosa-appearance='dark'] .ant-drawer textarea.ant-input,
-    :root[data-horosa-appearance='dark'] .ant-drawer .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    :root[data-horosa-appearance='dark'] .ant-drawer .ant-select:not(.ant-select-customize-input) .ant-select-selector,
+    :root[data-horosa-appearance='dark'] .ant-popover .ant-input,
+    :root[data-horosa-appearance='dark'] .ant-popover .ant-input-affix-wrapper,
+    :root[data-horosa-appearance='dark'] .ant-popover textarea.ant-input,
+    :root[data-horosa-appearance='dark'] .ant-popover .ant-select:not(.ant-select-customize-input) .ant-select-selector {
         border-color: var(--horosa-border);
         background: var(--horosa-surface-solid);
         color: var(--horosa-text);
@@ -1395,5 +1474,15 @@
         border-color: var(--horosa-border);
         background: var(--horosa-accent-soft);
         color: var(--horosa-text);
+    }
+    /* 同上:弹窗 / 抽屉里的警示条(亮暗都算)边框与图标取警示色,不与信息条一个样;亮色下 antd 缺省黄图标 1.8:1、边框 1.2:1 不够 3:1。
+       权重要压过上面暗色那条通用边框(:root + 属性 + 两个类 = 0,4,0):这里同样 0,4,0、写在它后面 —— 只写两个类时暗色下警示边框被盖回普通边框 */
+    :root .ant-modal-root .ant-alert.ant-alert-warning,
+    :root .ant-drawer .ant-alert.ant-alert-warning {
+        border-color: var(--horosa-warn);
+    }
+    :root .ant-modal-root .ant-alert-warning .ant-alert-icon,
+    :root .ant-drawer .ant-alert-warning .ant-alert-icon {
+        color: var(--horosa-warn);
     }
 

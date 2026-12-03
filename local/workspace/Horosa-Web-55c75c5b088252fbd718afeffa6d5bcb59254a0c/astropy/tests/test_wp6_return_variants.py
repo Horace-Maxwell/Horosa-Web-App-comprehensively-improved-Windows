@@ -52,3 +52,21 @@ def test_ra_house_only_with_marker():
     from flatlib import const as _c
     sun = c.chart.getObject(_c.SUN)
     assert c._houseByRa(sun.ra) is not None
+
+
+def test_relocated_solar_return_same_moment_houses_at_new_place():
+    # 换置返照(请求带 dirLat/dirLon 走 getSolarReturnByDatePos):返照时刻与出生地返照同一刻,
+    # 返照盘参数换成新地点,按这组参数起的盘(接口里的 dirChart)上升点与换置返照盘逐值相同、与出生地返照盘不同。
+    from flatlib.geopos import GeoPos
+    pc = PerChart(dict(BASE))
+    predict = pc.getPredict()
+    params = {'date': BASE['date'], 'time': BASE['time'], 'zone': BASE['zone'], 'lat': BASE['lat'], 'lon': BASE['lon'], 'hsys': 3}
+    natal = predict.getSolarReturnByDate(dict(params), '2020-08-01 12:00', 1)
+    reloc = predict.getSolarReturnByDatePos(dict(params, lat='40n43', lon='74w00'), '2020-08-01 12:00', GeoPos('40n43', '74w00'), 1)
+    assert reloc['date'] == natal['date']
+    assert (reloc['dirParams']['lat'], reloc['dirParams']['lon']) == ('40n43', '74w00')
+    assert (natal['dirParams']['lat'], natal['dirParams']['lon']) == (BASE['lat'], BASE['lon'])
+    asc = lambda res: next(o.lon for o in res['chart']['objects'] if getattr(o, 'id', None) == const.ASC)
+    dir_asc = PerChart(dict(reloc['dirParams'])).chart.getAngle(const.ASC).lon
+    assert abs(asc(reloc) - dir_asc) < 0.01   # dirParams 时刻取到秒:上升点差在 1 秒的转动量内
+    assert abs(asc(reloc) - asc(natal)) > 1.0

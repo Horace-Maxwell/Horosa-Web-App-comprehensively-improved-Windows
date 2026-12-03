@@ -1,6 +1,6 @@
 // 取 schema、字段现状默认与生效基线(记录 / 事盘 payload / 全局存储三处读回)
 // 从 techniqueMountSettings.js 按职责拆出(门面保留原导入路径与对外导出;读源码的检查读「子模块 + 门面」全集,见 scripts/source-sets.json)。
-import { ZIWEI_RECORD_SETTINGS, recordHasZiweiSettingsGen } from '../ziweiRecordSettings';
+import { ZIWEI_RECORD_SETTINGS, recordHasZiweiSettingsGen, ziweiRecordWithDefaults } from '../ziweiRecordSettings';
 import { recordHasCaptureMark, RECORD_FIELDS_RESTORE_MANIFEST, RECORD_MISSING_IDENTITY_KEYS, recordMissingValue } from '../recordFieldsRestore';
 import { GUOLAO_RECORD_FACTORY_DEFAULTS } from '../../components/guolao/GuoLaoChartStyle';
 import { DIRECTION_PAGE_BOUND_FIELDS, TECHNIQUE_SETTINGS_SCHEMA } from './schema';
@@ -266,14 +266,16 @@ export function effectiveMountBaseline(key, record){
 	}
 	// record 类事盘:平铺键缺席时构造器改读存档 payload.options 的同名键(宿占 suzhanFieldsForRecord),基线同口径
 	src = fillRecordPayloadKeys(schema, src);
-	// 紫微:带紫微代次标记的盘,缺的随盘设置 = 存盘时是出厂默认 → 基线取字段默认(不取当前全局现值),
-	// 与 AI 挂载构造器、载入该盘后的盘面同一口径。
+	// 紫微:带紫微代次标记的盘,缺的随盘设置 = 存盘时是**那一代**的出厂默认 → 基线按记录自己的代次取
+	// (代次 1 的盘缺天马 / 命主取法 = 当时的月马 / 生年支,不是今天的出厂值),与 AI 挂载构造器、载入该盘后的盘面同一口径。
 	const ziweiMarked = key === 'ziwei' && recordHasZiweiSettingsGen(record);
+	const ziweiRecordDefaults = ziweiMarked ? ziweiRecordWithDefaults(record) : null;
 	schema.fields.forEach((field)=>{
 		if(src[field.name] !== undefined && src[field.name] !== null && !isForeignFlatValue(key, field.recordKey || field.name, src[field.name])){
 			out[field.name] = src[field.name];
 		}else if(ziweiMarked && ZIWEI_RECORD_SETTING_KEYS.has(field.name)){
-			out[field.name] = field.default;
+			const v = ziweiRecordDefaults ? ziweiRecordDefaults[field.name] : undefined;
+			out[field.name] = v !== undefined && v !== null ? v : field.default;
 		}else if(schema.kind === 'record' && !field.baselineRecordKey && RECORD_MISSING_MANIFEST_KEYS.has(field.name)){
 			// 随盘清单键缺席:与页面载入、AI 构造器同一个缺键单源(recordMissingValue)——带标记 = 存盘时为默认(古典口径取
 			// spec 默认、种子键取「记录缺键时的取值」、其余取 schema 初值);旧盘非种子键随全局(既有口径)。

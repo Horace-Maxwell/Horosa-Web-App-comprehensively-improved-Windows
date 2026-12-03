@@ -172,7 +172,7 @@ function buildJieQiSuSection(rawChartObj, fields, planetDisplay){
 			const ia = Su28Helper.Su28.indexOf(a);
 			const ib = Su28Helper.Su28.indexOf(b);
 			if(ia < 0 && ib < 0){
-				return `${a}`.localeCompare(`${b}`);
+				return `${a}`.localeCompare(`${b}`, 'zh-Hans-CN');
 			}
 			if(ia < 0){
 				return 1;

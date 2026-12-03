@@ -2,7 +2,9 @@
 // 从 IndiaChart.js 按职责拆出(门面保留原导入路径与对外导出;读源码的检查读「子模块 + 门面」全集,见 scripts/source-sets.json)。
 import { civilInstantMsOfStr, formatSignedDate } from '../../../utils/dateStrSafe';
 import { civilYmdOfLocalDate } from '../../../utils/civilCalendar';
-import { charaAntarYears } from '../indiaMain/dasha';
+import { charaAntarYears, buildDashaSubPeriods, deriveDashaSequence, dashaContainsNow, DASHA_LEVEL_LABELS } from '../indiaMain/dasha';
+import { formatJyotishDateTime, formatDurationFine } from '../indiaMain/jyotishData';
+import { JYOTISH_PLANET_CN } from '../indiaMain/optionState';
 import * as AstroConst from '../../../constants/AstroConst';
 import { parseDateTimeMs } from '../../../utils/dateTimeParse';
 
@@ -58,7 +60,7 @@ const DASHA_SYSTEM_SNAPSHOT_LABEL = {
 	dwisaptatiSama: 'Dwisaptati-sama（72 年 · 条件）',
 	shashtihayani: 'Shashtihayani（60 年 · 条件）',
 	shattrimshaSama: 'Shattrimsha-sama（36 年 · 条件）',
-	chara: 'Chara 耆那星座大运（Jaimini · 按座推）',
+	chara: 'Chara 星座大运（Jaimini · 按座推）',
 	taraDasha: 'Tāra 大运（kendra 强度序 · Vimshottari 年表）',
 	akkg: 'AKKG（Karaka Kendradi Graha · AK 播种）',
 };
@@ -116,13 +118,16 @@ function buildExtendedDashaSnapshotLines(chartObj, sys, fields){
 			// 中运:座序取引擎(中运首座开关),各段年数与页面大运树同一份切分(中运分割开关)。
 			const durs = charaAntarYears(m, fields);
 			let ac = mStart;
-			antarMahas.push({ lord: { label: m.rasiLabel || m.rasi }, active, antardashas: (m.antardashas || []).map((a, ai)=>{
+			antarMahas.push({ lord: { label: `${m.rasiLabel || m.rasi}${m.lord ? `（主 ${JYOTISH_PLANET_CN[m.lord] || m.lord}）` : ''}` }, active, antardashas: (m.antardashas || []).map((a, ai)=>{
 				const dy = durs[ai] || 0;
 				let s0 = null, e0 = null;
 				if(ac !== null){ s0 = fmt(ac); ac += dy * yearDays * dayMs; e0 = fmt(ac); }
-				return { lord: { label: a.rasiLabel || a.rasi }, start: s0, end: e0, years: dy };
+				const aLord = a.lord ? (JYOTISH_PLANET_CN[a.lord] || `${a.lord}`) : '';
+				return { lord: { label: `${a.rasiLabel || a.rasi}${aLord ? `（主 ${aLord}）` : ''}` }, start: s0, end: e0, years: dy };
 			}) });
-			return { name: m.rasiLabel || m.rasi, years: `${years}`, start: startS, end: endS, active };
+			// 座主写进「主」列:座名(主 X)—— 年数是从该座数到 X 所在之座(天蝎 / 水瓶双主按所选口径取)
+			const seatLord = m.lord ? (JYOTISH_PLANET_CN[m.lord] || `${m.lord}`) : '';
+			return { name: `${m.rasiLabel || m.rasi}${seatLord ? `（主 ${seatLord}）` : ''}`, years: `${years}`, start: startS, end: endS, active };
 		}));
 		out.push(...buildAntardashaTableLines(antarMahas, {
 			nameOf: (l)=>(l && l.label) || '—',
@@ -262,6 +267,38 @@ export function buildDashaSnapshotLines(chartObj, system, fields){
 		out.push(`| ${mark} | ${nameOf(m.lord)} | ${fmtDate(m.start)} | ${fmtDate(m.end)} | ${n1(m.years).toFixed(1)} 年 | ${n1(m.startAge).toFixed(0)}–${n1(m.endAge).toFixed(0)} 岁 |`);
 	});
 	out.push(...buildAntardashaTableLines(v.mahadashas, { nameOf, fmtDate, n1 }));
+	out.push(...buildDashaFineLines(v.mahadashas, dashaRoot[sys] ? sys : 'vimshottari'));
+	return out;
+}
+
+// 当下所在的子运 / 微运 / 息运(第 3–5 级):与印占页「大运钻取」同一个细分函数、同一套时刻格式;
+// 只展开「当下」那一支(当前小运里的全部子运 + 当前子运里的全部微运 + 当前微运里正在走的息运),篇幅有界(≤ 9 + 9 + 1 行)。
+// 第 3 级起时长常以天计,时刻写到分;细分不出(体系环残缺等)就不出这一块(宁缺勿错,与页面同)。
+export function buildDashaFineLines(mahadashas, system){
+	const list = Array.isArray(mahadashas) ? mahadashas : [];
+	const seqCtx = deriveDashaSequence(list);
+	const maha = list.find((m)=>m && m.active);
+	if(!maha){ return []; }
+	const pickNow = (items)=>(items || []).find((x)=>x && (x.active || dashaContainsNow(x))) || null;
+	const antars = buildDashaSubPeriods(maha, system, seqCtx);
+	const antar = pickNow(antars);
+	if(!antar){ return []; }
+	const prats = buildDashaSubPeriods(antar, system, seqCtx);
+	const prat = pickNow(prats);
+	if(!prats.length){ return []; }
+	const name = (l)=>(l && (l.label || l.key)) || '—';
+	const L = DASHA_LEVEL_LABELS;
+	const row = (x)=>`| ${pickNow([x]) ? '▶' : ''} | ${name(x.lord)} | ${formatJyotishDateTime(x.start)} | ${formatJyotishDateTime(x.end)} | ${formatDurationFine(x.years)} |`;
+	const out = [`${L[2].cn}序列(${L[2].en};当前小运 ${name(antar.lord)} 之内,▶ = 当下;与印占页大运钻取同一细分):`,
+		'| 标记 | 主星 | 起 | 讫 | 时长 |', '| --- | --- | --- | --- | --- |', ...prats.map(row)];
+	if(!prat){ return out; }
+	const suks = buildDashaSubPeriods(prat, system, seqCtx);
+	if(suks.length){
+		out.push(`${L[3].cn}序列(${L[3].en};当前子运 ${name(prat.lord)} 之内):`, '| 标记 | 主星 | 起 | 讫 | 时长 |', '| --- | --- | --- | --- | --- |', ...suks.map(row));
+		const suk = pickNow(suks);
+		const prana = suk ? pickNow(buildDashaSubPeriods(suk, system, seqCtx)) : null;
+		if(prana){ out.push(`当下${L[4].cn}(${L[4].en}):${name(prana.lord)}(${formatJyotishDateTime(prana.start)} → ${formatJyotishDateTime(prana.end)},${formatDurationFine(prana.years)})`); }
+	}
 	return out;
 }
 

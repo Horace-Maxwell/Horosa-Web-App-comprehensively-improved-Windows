@@ -91,6 +91,8 @@ export function generateCaseTechniqueSnapshot(record, moduleName, payload){
 		);
 		const jinkouData = buildJinKouData(payload.liureng, {
 			diFen,
+			// 起课时区:存时已记在农历上的优先;更早存的事盘农历不带时区 → 用档案的时区(节气时刻表按它生成,与当地钟表比)
+			zone: record && record.zone ? record.zone : '',
 			// 金口诀贵神兜底 0（六壬法）=== 组件/schema 默认（原写死 2 对不上）。
 			guirengType: payload.guireng !== undefined && payload.guireng !== null ? payload.guireng : 0,
 			isDiurnal: null,

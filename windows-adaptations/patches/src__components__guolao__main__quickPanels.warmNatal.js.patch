@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/guolao/main/quickPanels.js b/astrostudyui/src/components/guolao/main/quickPanels.js
-index 6fd89901..d88ac858 100644
+index 633c29b0..9fe4992b 100644
 --- a/astrostudyui/src/components/guolao/main/quickPanels.js
 +++ b/astrostudyui/src/components/guolao/main/quickPanels.js
 @@ -13,6 +13,18 @@ import { buildGuolaoAspectRows } from './aspectsNodeMode';
@@ -7,16 +7,16 @@ index 6fd89901..d88ac858 100644
  import { stemBranchForYear, yearFromParams, baziStemBranch, baziText, lunarText, buildQuickPlanetRows, buildGodRowsFromChart, normalizeGodRows } from './snapshot';
  
 +// 骨架是模块级组件:中栏盘面的 memo 边界(门面里的 GuoLaoChartStage)与下面的同名方法共用这一份。
-+export function GuoLaoChartSkeleton(){
-+	return (
-+		<div className="horosa-guolao-chart-skeleton" aria-busy="true">
-+			<div className="horosa-guolao-chart-skeleton-ring" />
-+			<div className="horosa-guolao-chart-skeleton-ring is-mid" />
-+			<div className="horosa-guolao-chart-skeleton-ring is-core" />
-+			<div className="horosa-guolao-chart-skeleton-hint">排盘中…</div>
-+		</div>
-+	);
-+}
++// 写成箭头常量而非 function 声明:全仓「函数组件体内无 this.props」扫描按「顶层 function 大写名 → 下一个顶层声明」切块,
++// function 声明会把下面整个 quickPanelMethods(mixin,this = 页面实例)算进它的函数体(#119)。
++export const GuoLaoChartSkeleton = ()=>(
++	<div className="horosa-guolao-chart-skeleton" aria-busy="true">
++		<div className="horosa-guolao-chart-skeleton-ring" />
++		<div className="horosa-guolao-chart-skeleton-ring is-mid" />
++		<div className="horosa-guolao-chart-skeleton-ring is-core" />
++		<div className="horosa-guolao-chart-skeleton-hint">排盘中…</div>
++	</div>
++);
 +
  export const quickPanelMethods = {
  	renderMoiraSection(title, children, extraClass = ''){

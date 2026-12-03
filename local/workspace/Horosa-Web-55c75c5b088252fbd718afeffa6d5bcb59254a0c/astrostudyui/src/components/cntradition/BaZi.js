@@ -1,4 +1,4 @@
-import { Component, memo } from 'react';
+import React, { Component } from 'react';
 import { responseCacheable } from '../../utils/resultEnvelope';
 import { leapPrefix } from '../../utils/lunarText';
 import { splitBaziCalibrePatch, applyBaziCalibreOverride } from '../../utils/baziCalibreScope';
@@ -7,8 +7,9 @@ import { sendScopedFields } from '../../utils/scopedFieldsSink';
 import { buildTimeBasisLine } from '../../utils/timeBasisLine';
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 import { markPanelReady } from '../../utils/perfMark';
+import { MemoCnTraditionInput, MemoBaZiLuckFlowPanel, EMPTY_BAZI, EMPTY_PARAMS, memoBaziParams, memoChartBazi } from './baziPerfMemo';
 import { safeLocalStorageSet } from '../../utils/safeStorage';
-import { XQTabs as Tabs } from '../xq-ui';
+import { XQTabs as Tabs, XQState } from '../xq-ui';
 import CnTraditionInput from './CnTraditionInput';
 import * as Constants from '../../utils/constants';
 import request from '../../utils/request';
@@ -20,14 +21,16 @@ import BaZiZhangSheng from './BaZiZhangSheng';
 import FourZhuGuaDesc from './FourZhuGuaDesc';
 import { Gua64 } from '../gua/GuaConst';
 import BaZiLuckFlowPanel from './BaZiLuckFlowPanel';
+import QuickDockBar from '../common/QuickDockBar';
 import BaZiAppInfoPanel from './BaZiAppInfoPanel';
 import { BaZiLegacyMain, BaZiLegacyInfoPanel } from './BaZiLegacyView';
 import { baziAgeText, baziAgeValue } from './baziAgeText';
 import { saveModuleAISnapshotLazy, saveModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { Solar } from 'lunar-javascript';
 import { buildLocalBaziResult, buildFlowDays, buildFlowHours, buildFlowMonthsByYear, getSelfZuo, isSouthLatitude, BAZI_ADJUST_JIEQI_SENT } from '../../utils/baziLunarLocal';
-import { filterShenShaByGroups } from '../../utils/baziShenShaLocal';
+import { filterShenShaByGroups, sanqiArrangement } from '../../utils/baziShenShaLocal';
 import { parseDateParts, parseYearFromDateStr, addDisplayYears, displayYearDiff } from '../../utils/dateStrSafe';
+import { isLunarJsYearReliable } from '../../utils/lunarDomainGuard';
 // 最小尺寸是屏幕可读意图(物理 px),壳缩放 z 下按 1/z 折算成布局 px;z=1 恒等。
 import { visualFloorPx } from '../../utils/zoomDomain';
 import { chartDayBoundary } from '../../utils/dayBoundaryResolve';
@@ -35,17 +38,6 @@ import { BAZI_OPT_STORAGE_KEY } from '../../utils/baziStoredOpt';
 import { registerProcessCache } from '../../utils/processCacheRegistry';
 
 const TabPane = Tabs.TabPane;
-
-// horosa_bazi_child_memo_v1（PERF-R9 Ship 6·八字族）：左栏输入面板与行运面板【不消费】flowSelection，
-// 但它们是本页最重的两块 DOM(行运面板 = 大运×流年×流月×流日 四轴网格)。点一次大运格 → 顶层
-// setState({flowSelection}) → 整树重渲 → 这两块白跑。memo 默认浅比:props 引用全同才跳过,
-// 任一 props 变(fields/baziOpt/directResult/loading/error/jieqiParams…)照常重渲 → 零陈旧、零降级。
-// 前提(已满足):传给它们的回调都是构造函数里 bind 的稳定引用;jieqiParams 由 memoBaziParams 稳定化。
-const MemoCnTraditionInput = memo(CnTraditionInput);
-const MemoBaZiLuckFlowPanel = memo(BaZiLuckFlowPanel);
-// render 期的稳定空对象：原先每次 render 写字面量 {} 会让下游 memo/sCU 的引用比恒不等。
-const EMPTY_BAZI = {};
-const EMPTY_PARAMS = {};
 
 const BaZiOptKey = BAZI_OPT_STORAGE_KEY;   // 键名单源(挂载重算回落页面保存值读同一把键)
 // 本页「年龄」档(虚岁 nominal / 周岁 real),供其他模块换算岁数时同口径;读不到按虚岁(缺省)。
@@ -59,6 +51,16 @@ export function loadBaziAgeStyle(){
 	}
 }
 const BAZI_CORE_ENDPOINT = '/bazi/birth';
+// 公元前与万年以后:本地历法引擎不适用、改由计算服务排盘时,哪些设置不生效(快照首段与左栏同一句话的两种写法)
+export const BAZI_JAVA_DOMAIN_NOTE = '本域说明：公元前与万年以后的年份由计算服务排盘——五行力量、格局·用神、月令司令三段不出；天医口径、藏干版本、月律分野、主用流派、起运精度五项未应用';
+// 出生年份是否在本地历法引擎可靠域外(公元前 / 万年以后):快照「本域说明」与左栏置灰同一依据
+export function baziYearOutOfLocalDomain(params){
+	const p = params || {};
+	const y = parseYearFromDateStr(`${p.date || ''}`);
+	if(!Number.isFinite(y)){ return false; }
+	const year = Number(p.ad) < 0 && y > 0 ? -y : y;
+	return !isLunarJsYearReliable(year);
+}
 const BAZI_DIRECT_ENDPOINT = '/bazi/direct';
 
 function gzText(zhu){
@@ -260,25 +262,43 @@ function buildBaziPeriodLines(bazi, period, params){
 		? (findFlowMonthByOrd(anchorMonths, liuyueSel[0]) || anchorMonths[0])
 		: anchorMonths[0];
 
-	// 3) 流日：buildFlowDays(锚定流月的公历 year, month)；对每个所选日各一段。
-	if(liuriSel.length && anchorFm && Number.isFinite(anchorFm.year) && Number.isFinite(anchorFm.month)){
-		const days = buildFlowDays(anchorFm.year, anchorFm.month, dayGan);
+	// 3) 流日：在锚定流月那个**节气月**里(本节交节日起、到下一节交节日前,与页面流日轴同一窗口)取所选公历日；
+	// 此前按公历整月取,所选「第 2 日」会落到上一个节气月里(如卯月锚定取到 3 月 2 日,仍属寅月)。
+	let windowDays = [];
+	if((liuriSel.length || liushiSel.length) && anchorFm && Number.isFinite(anchorFm.year) && Number.isFinite(anchorFm.month)){
+		const idx = anchorMonths.indexOf(anchorFm);
+		const nextFm = anchorMonths[idx + 1] || (buildFlowMonthsByYear(anchorFm.year, null, dayGan) || [])[0] || null;
+		const ord = (y, m, d)=>y * 10000 + m * 100 + d;
+		const startOrd = ord(anchorFm.year, anchorFm.month, anchorFm.day || 1);
+		const endOrd = nextFm ? ord(nextFm.year, nextFm.month, nextFm.day || 1) : Infinity;
+		const span = [[anchorFm.year, anchorFm.month]];
+		if(nextFm && (nextFm.year !== anchorFm.year || nextFm.month !== anchorFm.month)){ span.push([nextFm.year, nextFm.month]); }
+		windowDays = span.flatMap(([y, m])=>buildFlowDays(y, m, dayGan))
+			.filter((x)=>{ const o = ord(x.year, x.month, x.day); return o >= startOrd && o < endOrd; });
+	}
+	if(liuriSel.length && !windowDays.length){
+		pushLine('流日：取不到所选流月的逐日干支（公元前与万年以后的年份不提供逐日）');
+	}
+	if(liuriSel.length && windowDays.length){
 		liuriSel.forEach((d)=>{
-			const fd = days.find((x)=>x.day === d);
-			if(fd){
-				pushLine(`流日：${fd.date || `${anchorFm.year}-${anchorFm.month}-${d}`} ${flowText(fd)}`);
+			// 节气月跨两个公历月:同一个日号可能出现两次(如寅月 2-03 至 3-04 里的 3 号、4 号),两天都列
+			const hits = windowDays.filter((x)=>x.day === d);
+			if(hits.length){
+				hits.forEach((fd)=>pushLine(`流日：${fd.date || `${fd.year}-${fd.month}-${d}`} ${flowText(fd)}`));
+			}else{
+				pushLine(`流日：${d}日（不在${anchorFm.term || '该'}月内，未列）`);
 			}
 		});
 	}
 
-	// 4) 流时：buildFlowHours(锚定流月公历 year, month, 首个所选流日)；对每个所选时辰各一段。
-	if(liushiSel.length && anchorFm && Number.isFinite(anchorFm.year) && Number.isFinite(anchorFm.month)){
-		const anchorDay = liuriSel.length ? liuriSel[0] : 1;
-		const hours = buildFlowHours(anchorFm.year, anchorFm.month, anchorDay, dayGan);
+	// 4) 流时：锚定首个所选流日(同一节气月窗口里的那一天;未选流日 = 本节气月首日);对每个所选时辰各一段。
+	if(liushiSel.length && windowDays.length){
+		const anchorDayItem = (liuriSel.length ? windowDays.find((x)=>x.day === liuriSel[0]) : null) || windowDays[0];
+		const hours = buildFlowHours(anchorDayItem.year, anchorDayItem.month, anchorDayItem.day, dayGan);
 		liushiSel.forEach((h)=>{
 			const fh = hours.find((x)=>x.hourIdx === h);
 			if(fh){
-				pushLine(`流时：${anchorFm.year}-${anchorFm.month}-${anchorDay} ${SHICHEN_LABEL[h] || h}时 ${flowText(fh)}`);
+				pushLine(`流时：${anchorDayItem.year}-${anchorDayItem.month}-${anchorDayItem.day} ${SHICHEN_LABEL[h] || h}时 ${flowText(fh)}`);
 			}
 		});
 	}
@@ -396,6 +416,15 @@ function buildBaziSnapshotText(params, result){
 	appendIf('节气修正', (adjustJieqiRaw === undefined || adjustJieqiRaw === null || adjustJieqiRaw === '')
 		? adjustJieqiRaw : formatLabel('adjustJieqi', jieqiShifted ? 1 : 0));
 	appendIf('命造', baziGender);
+	// 公元前与万年以后的年份由计算服务排盘:本地才有的派生层与几项口径在这一域没有应用 —— 如实写出,不让 AI 以为已按所选口径算
+	// 按出生年份判(与左栏置灰同一依据);年代域内本地没算出、退到计算服务的,另写一句,不冒称「公元前 / 万年以后」
+	const javaDomain = !!result && !result.local && baziYearOutOfLocalDomain(params);
+	const javaFallback = !!result && !result.local && !javaDomain;
+	if(javaDomain){
+		lines.push(BAZI_JAVA_DOMAIN_NOTE);
+	}else if(javaFallback){
+		lines.push('本盘说明：本地排盘没算出，这一盘由计算服务排出——五行力量、格局·用神、月令司令三段不出；天医口径、藏干版本、月律分野、主用流派、起运精度未应用');
+	}
 	const nongli = bazi && bazi.nongli ? bazi.nongli : {};
 	const nltxt = getNongliLine(nongli);
 	const clockTm = nongli.clockTime || `${params.date} ${params.time}`;
@@ -408,7 +437,7 @@ function buildBaziSnapshotText(params, result){
 	if(shengXiao){
 		lines.push(`生肖：${shengXiao}（岁首=${zodiacByLunar ? '正月初一' : '立春'}）`);
 	}
-	lines.push(`直接时间：${clockTm || '未知'}　真太阳时：${solarTm || '未知'}`);
+	lines.push(`钟表时间：${clockTm || '未知'}　真太阳时：${solarTm || '未知'}`);
 	const jiedelta = nongli.jiedelta || '';
 	const chef = nongli.chef || '';
 	const tiaohou = Array.isArray(bazi.tiaohou) ? bazi.tiaohou.join('，') : '';
@@ -432,8 +461,8 @@ function buildBaziSnapshotText(params, result){
 	if(isSouthLatitude(params)){
 		lines.push(`南半球月令：${params && params.southMonth === 'chong' ? '对冲(月支取对冲之支)' : '不对冲(月柱同北半球)'}`);
 	}
-	// 公元前等本地引擎不可用而回退 Java 的域:Java 只识 xingming,tongxing/shufa 都走子平数法表 → 按实际口径如实标注。
-	const _mgLabel = (params && params.minggongMethod === 'shufa') ? '子平数法' : ((result && result.local) ? '通行版' : '子平数法(本域回退)');
+	// 公元前等回退 Java 的域:请求体把「通行版」映射为 Java 的 xingming(同式),两个年代域同一口径
+	const _mgLabel = (params && params.minggongMethod === 'shufa') ? '子平数法' : '通行版';
 	lines.push(`命宫：${gzText(four.ming)}（起法：${_mgLabel}）`);
 	lines.push(`身宫：${gzText(four.shen)}`);
 	// 十二串宫(中栏四柱板「串宫」芯片,快照曾恒缺——同段胎元/命宫/身宫都有独漏此项):
@@ -447,7 +476,7 @@ function buildBaziSnapshotText(params, result){
 
 	lines.push('');
 	lines.push('[神煞（四柱与三元）]');
-	lines.push(`天医口径：${params && params.tianyiSchool === 'ziping' ? '子平（月支退一位，无地医）' : '协纪辨方书（正月起戌顺行，地医为其对冲）'}`);
+	lines.push(`天医口径：${(javaDomain || javaFallback) ? '未应用所选口径（按计算服务排出的神煞）' : (params && params.tianyiSchool === 'ziping' ? '子平（月支退一位，无地医）' : '协纪辨方书（正月起戌顺行，地医为其对冲）')}`);
 	lines.push(`年柱：${gzGodText(four.year)}`);
 	lines.push(`月柱：${gzGodText(four.month)}`);
 	lines.push(`日柱：${gzGodText(four.day)}`);
@@ -455,6 +484,11 @@ function buildBaziSnapshotText(params, result){
 	lines.push(`胎元：${gzGodText(four.tai)}`);
 	lines.push(`命宫：${gzGodText(four.ming)}`);
 	lines.push(`身宫：${gzGodText(four.shen)}`);
+	// 三奇的排布顺逆(神煞名只记「三奇」):《三命通会》〈论三奇〉以年月日时顺布为吉
+	const sanqi = sanqiArrangement(four);
+	if(sanqi.length){
+		lines.push(`三奇排布：${sanqi.map((x)=>`${x.pillars}${x.stems}（${x.set}）${x.order}${x.note ? `——${x.note}` : ''}`).join('；')}（《三命通会》〈论三奇〉）`);
+	}
 
 	if(bazi.wuxingStat && Array.isArray(bazi.wuxingStat.scores) && bazi.wuxingStat.scores.length){
 		const st = bazi.wuxingStat;
@@ -602,10 +636,17 @@ function buildBaziSnapshotText(params, result){
 			// （第N步/item.year/getGz 逐字复用），仅排版骨架换表头+分隔行+数据行；归一器/docx/PDF 表块直通。
 			lines.push('| 步序 | 起运年 | 干支 |');
 			lines.push('| --- | --- | --- |');
-			bazi.mainDirection.forEach((item, idx)=>{
+			// 起运前那一格(本地引擎的第 0 项,干支为空)单列,真正的大运从第 1 步编起 —— 与「流年行运概略」板块序一致
+			let step = 0;
+			bazi.mainDirection.forEach((item)=>{
 				const y = item.year !== undefined ? `${item.year}` : '';
 				const gz = getGz(item);
-				lines.push(`| 第${idx + 1}步 | ${y} | ${gz} |`);
+				if(!gz){
+					lines.push(`| 起运前 | ${y} | 未起运（行小运） |`);
+					return;
+				}
+				step += 1;
+				lines.push(`| 第${step}步 | ${y} | ${gz} |`);
 			});
 		}
 		if(smallDirs.length){
@@ -809,6 +850,13 @@ function buildBaziKey(params){
 	}
 }
 
+// 回退 Java 时的请求体:Java 的命宫起法只认 xingming(星命式,与本地「通行版」同式:十四减月序时序、月序时序都从寅起)
+// 与缺省的子平数法表 —— 不传 xingming,「通行版」到 Java 就被悄悄换成数法
+function javaBaziBody(params){
+	const p = params || {};
+	return JSON.stringify(p.minggongMethod === 'shufa' ? p : { ...p, minggongMethod: 'xingming' });
+}
+
 async function fetchBaziCached(params, options){
 	const opt = options || {};
 	const disableCache = opt.cache === false;
@@ -830,7 +878,7 @@ async function fetchBaziCached(params, options){
 		// Fall through to the legacy service when the local Lunar calculator cannot parse old edge cases.
 	}
 	const req = request(`${Constants.ServerRoot}${BAZI_CORE_ENDPOINT}`, {
-		body: JSON.stringify(params),
+		body: javaBaziBody(params),
 		silent: opt.silent !== false,
 	}).then((data)=>{
 		const result = data && data[Constants.ResultKey] ? alignJavaBaziAges(data[Constants.ResultKey]) : null;
@@ -872,7 +920,7 @@ export async function fetchBaziDirectCached(params, options){
 		// Fall through to the legacy service when the local Lunar calculator cannot parse old edge cases.
 	}
 	const req = request(`${Constants.ServerRoot}${BAZI_DIRECT_ENDPOINT}`, {
-		body: JSON.stringify(params),
+		body: javaBaziBody(params),
 		silent: opt.silent !== false,
 	}).then((data)=>{
 		const result = data && data[Constants.ResultKey] ? alignJavaBaziAges(data[Constants.ResultKey]) : null;
@@ -932,14 +980,19 @@ class BaZi extends Component{
 		this.onInfoTabChange = this.onInfoTabChange.bind(this);
 		this.changeBaziChartStyle = this.changeBaziChartStyle.bind(this);
 		this.onFlowSelectionChange = this.onFlowSelectionChange.bind(this);
+		this.flowRef = React.createRef();
 		this.handleSnapshotRefreshRequest = this.handleSnapshotRefreshRequest.bind(this);
+		this.retryBaziDirect = ()=>{ this.setState({ directError: null, directKey: '' }, ()=>this.requestBaziDirect()); };
+		this.retryBazi = ()=>{ const f = this.state.baziErrorFields; this.setState({ baziError: null }, ()=>this.requestBazi(f || this.effFields())); };
 
 		if(this.props.hook){
 			this.props.hook.fun = (fields)=>{
 				if(this.unmounted){
 					return;
 				}
-				this.requestBazi(fields);
+				// 宿主(切页回来 / 三式等)给的是共享 fields;本页改过的口径(时间算法 / 晚子时)在覆盖层里 ——
+				// 按「本页所见」重排,不然左栏与「计算基准」仍写本页口径、四柱却按共享口径排
+				this.requestBazi(applyBaziCalibreOverride(fields, this.props.baziCalibreOverride));
 			};
 			// 所见那张盘实际所用的 fields(请求过了代次校验、确定上屏的那一次):择日宿主存案取它 —— 内嵌页自己重排、宿主改了工作台没重排、覆盖层里没确定的草稿,都不会让存案的时间地点与所见不一致
 			this.props.hook.getPlottedFields = ()=>this._plottedFields || null;
@@ -1079,19 +1132,11 @@ class BaZi extends Component{
 		});
 	}
 
-	// horosa_panel_ready_v1(复核补接):行运条点格 = 中栏细盘高亮 + 右栏神煞两块同帧改写。
-	// 起点由 BaZiLuckFlowPanel.renderAxis 的点击处打(markInteractionStart('bazi')),终点即本次
-	// setState 落定 —— 这一次 setState 之后,PaiBaZi/BaZiFineChart 与 BaZiFlowGodsSection 都已拿到
-	// 新 flowSelection。userInitiated 为假(= resetSelection 在数据到位后自发的那次 emit)时不打点,
-	// 否则会抢走 requestBazi 那条真样本、把「改时间→出盘」量成一个偏小的假数。
+	// horosa_panel_ready_v1:行运条点格的终点(起点在 BaZiLuckFlowPanel.renderAxis 的 pick);数据到位后自发的那次 emit(userInitiated 假)不打点。
 	onFlowSelectionChange(flowSelection, userInitiated){
 		this.setState({
 			flowSelection,
-		}, ()=>{
-			if(userInitiated){
-				markPanelReady('bazi');
-			}
-		});
+		}, ()=>{ if(userInitiated){ markPanelReady('bazi'); } });
 	}
 
 	genParams(fields){
@@ -1127,36 +1172,6 @@ class BaZi extends Component{
 		return params;
 	}
 
-	// horosa_bazi_param_memo_v1：render 期的 genParams 结果稳定化。
-	// genParams 的全部输入 = fields（引用）+ this.state.baziOpt（引用）；两者同引用 ⇒ 输出逐字段相同，
-	// 直接复用旧对象。旧码每次 render 新建对象 → 作为 jieqiParams 传下去会让行运面板的 memo 恒失效。
-	// genParams 的日界 / 晚子时经 chartDayBoundary 取(本盘缺键时读全局现值)→ 两键解析值一并进键,
-	// 全局改了而 fields 引用未变时不复用旧对象。
-	memoBaziParams(fields){
-		const opt = this.state.baziOpt;
-		const db = chartDayBoundary(fields);
-		const cache = this._paramsCache;
-		if(cache && cache.fields === fields && cache.opt === opt
-			&& cache.a23 === db.after23NewDay && cache.lz === db.lateZiHourUseNextDay){
-			return cache.out;
-		}
-		const out = this.genParams(fields);
-		this._paramsCache = { fields, opt, a23: db.after23NewDay, lz: db.lateZiHourUseNextDay, out };
-		return out;
-	}
-
-	// horosa_bazi_chartbazi_memo_v1：resolveChartBazi 在「core 无 direction」分支返回新对象字面量，
-	// 每次 render 都换引用 → 下游任何以 value 引用比的 sCU/memo 恒失效。输入两引用不变即复用旧输出。
-	memoChartBazi(coreBazi, directBazi){
-		const cache = this._chartBaziCache;
-		if(cache && cache.core === coreBazi && cache.direct === directBazi){
-			return cache.out;
-		}
-		const out = resolveChartBazi(coreBazi, directBazi);
-		this._chartBaziCache = { core: coreBazi, direct: directBazi, out };
-		return out;
-	}
-
 	async prefetchBazi(fields){
 		if(fields === undefined || fields === null){
 			return;
@@ -1179,13 +1194,20 @@ class BaZi extends Component{
 			silent: opt.silent !== false,
 		});
 		const result = normalizeBaziResult(rawResult, params);
-		if(!result || this.unmounted || seq !== this.baziReqSeq){
+		if(this.unmounted || seq !== this.baziReqSeq){
+			return;
+		}
+		if(!result){
+			// 本地计算与后端都没给出结果(取数走静默请求,不会自己报错):说清楚,别让左栏已是新日期、盘还是上一张而不提示
+			this.setState({ baziError: '这次没算出来（本地计算与计算服务都没有给出结果）', baziErrorFields: fields });
 			return;
 		}
 		this._plottedFields = fields;
 
 		const st = {
 			result: result,
+			baziError: null,
+			baziErrorFields: null,
 			currentBaziKey,
 			directResult: result && result.local ? result : (this.state.currentBaziKey === currentBaziKey ? this.state.directResult : null),
 			directKey: result && result.local ? currentBaziKey : (this.state.currentBaziKey === currentBaziKey ? this.state.directKey : ''),
@@ -1194,14 +1216,8 @@ class BaZi extends Component{
 			flowSelection: this.state.currentBaziKey === currentBaziKey ? this.state.flowSelection : null,
 		};
 
-		// horosa_panel_ready_v1：这一次 setState 就是「中栏(细盘+行运)+右栏(信息面板)」的数据落定点
-		// ——result 一到位，PaiBaZi / BaZiLuckFlowPanel / BaZiAppInfoPanel 三者同一帧全部拿到新数据。
-		// markPanelReady 内部按 generation 去重 + 双 rAF 逼近「本帧已绘」。
-		// 「改时间/改选项 → 出盘」这条路径的终点唯此一处；另一条独立路径(行运条点格)的终点在
-		// onFlowSelectionChange，两者各自配自己的 markInteractionStart，互不抢样本。
-		this.setState(st, ()=>{
-			markPanelReady('bazi');
-		});
+		// horosa_panel_ready_v1:「改时间 / 改选项 → 出盘」的终点(中栏 + 右栏同一帧拿到新数据;行运条点格的终点在 onFlowSelectionChange)。
+		this.setState(st, ()=>{ markPanelReady('bazi'); });
 		this.saveBaziSnapshot(params, result);
 	}
 
@@ -1252,6 +1268,11 @@ class BaZi extends Component{
 			if(this.unmounted || buildBaziKey(this.genParams(this.effFields())) !== key){
 				return;
 			}
+			if(!result){
+				// 取数失败不抛错(静默请求回空):当成出错,停在出错态等用户点重试 —— 不然面板看到「载入结束、仍无数据」会再要一次,无限重取
+				this.setState({ directLoading: false, directError: '本地计算与计算服务都没有给出行运结果' });
+				return;
+			}
 			this.setState({
 				directResult: result,
 				directKey: key,
@@ -1264,7 +1285,7 @@ class BaZi extends Component{
 			}
 			this.setState({
 				directLoading: false,
-				directError: '行运数据加载失败',
+				directError: '行运数据加载失败,请确认本机计算服务在运行',
 			});
 		}
 	}
@@ -1368,8 +1389,8 @@ class BaZi extends Component{
 		let bazi = this.state.result ? this.state.result.bazi : EMPTY_BAZI;
 		const directBazi = this.state.directResult && this.state.directResult.bazi ? this.state.directResult.bazi : null;
 		// 细盘大运/流年列补源(BC/域外年 core 无 direction 时合入 /bazi/direct 结果);可靠年零回归。详见 resolveChartBazi。
-		const chartBazi = this.memoChartBazi(bazi, directBazi);
-		const baziParams = this.props.fields ? this.memoBaziParams(this.effFields()) : EMPTY_PARAMS;
+		const chartBazi = memoChartBazi(this, bazi, directBazi, resolveChartBazi);
+		const baziParams = this.props.fields ? memoBaziParams(this, this.effFields()) : EMPTY_PARAMS;
 		const isFineChart = this.state.chartStyle === 'fine' || this.state.chartStyle === 'ancient';
 		const isLegacyUi = this.state.baziOpt && this.state.baziOpt.uiMode === 'legacy';
 		// 盘槽高度只由主栈的网格行决定(样式单源),盘的滚动盒一律 100% 贴槽 —— 此前 JS 另按「工作区高 × 0.62」给滚动盒 px 高,
@@ -1378,7 +1399,7 @@ class BaZi extends Component{
 		const flowHeight = typeof height === 'number' ? Math.max(visualFloorPx(220), Math.round(height * 0.38) - 18) : 240;
 
 		return (
-			<div className={`horosa-bazi-page horosa-astro-redesign horosa-bazi-redesign ${isLegacyUi ? 'horosa-bazi-legacy-ui' : ''}`}>
+			<div className={`horosa-bazi-page horosa-astro-redesign horosa-bazi-redesign ${isLegacyUi ? 'horosa-bazi-legacy-ui' : ''}${this.props.quickDock ? ' horosa-bazi-with-dock' : ''}`}>
 				<div className="horosa-astro-layout horosa-astro-redesign-layout horosa-bazi-redesign-layout">
 					<div className="horosa-astro-redesign-grid horosa-bazi-redesign-grid">
 						<div className="horosa-astro-context-panel horosa-astro-input-panel horosa-bazi-input-panel">
@@ -1398,6 +1419,10 @@ class BaZi extends Component{
 							) : (
 								<div className={`horosa-bazi-main-stack ${isFineChart ? 'horosa-bazi-main-stack-fine' : ''}`}>
 									<div className="horosa-bazi-main-chart-slot" data-capture-chart-only>
+										{this.state.baziError ? (
+											<XQState status="error" layout="inline" title={this.state.result ? '没算出新盘' : '没算出来'}
+												error={this.state.result ? `${this.state.baziError}，下面仍是上一次的盘` : this.state.baziError} onRetry={this.retryBazi} />
+										) : null}
 										<PaiBaZi
 											value={chartBazi}
 											height={isFineChart ? 'auto' : '100%'}
@@ -1411,6 +1436,7 @@ class BaZi extends Component{
 									</div>
 									<div className="horosa-bazi-main-flow-slot">
 										<MemoBaZiLuckFlowPanel
+											ref={this.flowRef}
 											coreValue={bazi}
 											fullValue={directBazi}
 											height={flowHeight}
@@ -1418,6 +1444,7 @@ class BaZi extends Component{
 											error={this.state.directError}
 											jieqiParams={baziParams}
 											onLoad={this.requestBaziDirect}
+											onRetry={this.retryBaziDirect}
 											onSelectionChange={this.onFlowSelectionChange}
 											showXiaoyun={!(this.state.baziOpt && this.state.baziOpt.showXiaoyun === false)}
 											ageStyle={(this.state.baziOpt && this.state.baziOpt.ageStyle) || 'nominal'}
@@ -1435,8 +1462,32 @@ class BaZi extends Component{
 							)}
 						</div>
 					</div>
+					{this.props.quickDock ? this.renderBottomQuickDock(directBazi) : null}
 				</div>
 			</div>
+		);
+	}
+
+	// 本盘动作栏(只在主八字页挂:择日宿主 / 离屏截图复用本组件,不带 quickDock 就不出)。
+	//   本法:大运流年对齐今天(与右下流运条挂载时的定位同一个函数);笔记。
+	renderBottomQuickDock(directBazi){
+		const hasChart = !!(this.state.result && this.state.result.bazi);
+		return (
+			<QuickDockBar
+				page="bazi"
+				kind="ming"
+				className="horosa-bazi-quick-dock"
+				hasResult={hasChart}
+				extras={[
+					// 旧版界面没有流运条(flowRef 为空):禁用,不放一个点了没反应的按钮
+					{ key: 'flowToday', label: '流运对齐今天', icon: 'quickTransit', disabled: !hasChart || !directBazi || !!(this.state.baziOpt && this.state.baziOpt.uiMode === 'legacy'), onClick: ()=>{
+						const panel = this.flowRef.current;
+						if(panel && panel.props.fullValue){ panel.resetSelection(panel.props.fullValue); }
+					} },
+				]}
+				note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }}
+				dispatch={this.props.dispatch}
+			/>
 		);
 	}
 

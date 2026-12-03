@@ -1,6 +1,8 @@
 """/astroextra/analysis 一族:格局 / 元素模式分布 / 宫主星表 / 希腊点 / 恒星 / 古典格局 / 偶然尊贵 / 吉凶化 / 相位动态 / 逐题主星 / 汇总分析(由 astroextra.py 整段搬出,astrostudy.astroextra 照旧可取这些名字)。"""
 import traceback
 from flatlib import const
+from flatlib import aspects as _faspects
+from flatlib.aspects import _effOrb
 from flatlib.dignities import essential
 from flatlib.protocols.temperament import Temperament
 from astrostudy.perchart import PerChart, push_classical_request, pop_classical_request
@@ -406,12 +408,34 @@ def compute_classical_patterns(perchart):
 
 
 def _wheel_orb(perchart, id_a, id_b, fallback=8.0):
-    """与星图所绘/相位tab 一致的相位容许度:取两星 orb 较大者(双向并集——任一方容许度够到即成相;
-    日15/月12/水7/金火8/木土9…)。修复 feral 同坑:固定 8° 会漏掉日月宽相(如月对日冲 10.5°)。"""
+    """星体轨档(perObject,缺省)下的相位容许度:取两星有效轨较大者(双向并集——任一方容许度够到即成相;
+    日15/月12/水7/金火8/木土9…;「发光体轨加成」开着时日、月放大,与盘面同一个 flatlib aspects._effOrb)。
+    修复 feral 同坑:固定 8° 会漏掉日月宽相(如月对日冲 10.5°)。判成不成相请用 _wheel_in_orb(随容许度判据体系)。"""
     try:
-        return max(perchart.chart.getObject(id_a).orb(), perchart.chart.getObject(id_b).orb())
+        return max(_effOrb(perchart.chart.getObject(id_a)), _effOrb(perchart.chart.getObject(id_b)))
     except Exception:
         return fallback
+
+
+def _wheel_in_orb(perchart, id_a, id_b, asp, sep, fallback=8.0):
+    """两星以相位 asp(0/60/90/120/180)、实际偏离 sep 度算不算成相 —— 与盘上相位表同一套判据(flatlib aspects 主相位分支,
+    随请求的「容许度判据体系」):星体轨 = 偏离 ≤ 两星有效轨较大者;按相位名 = 偏离 ≤ 该相位的轨(合冲刑拱 8° · 六合 4°);
+    整星座 = 两星星座序距恰成该相位(不看度数);整星座半距和 = 序距成相且偏离 ≤ 两星有效轨均值。
+    格局 / 偶然尊贵 / 吉凶化 / 相位动态都走这一个,盘上画了的相位这里才算(此前只有星体轨一档对得上)。"""
+    pol = _faspects._orbPolicy if isinstance(_faspects._orbPolicy, dict) else {}
+    mode = pol.get('mode', 'perObject')
+    try:
+        oa = perchart.chart.getObject(id_a)
+        ob = perchart.chart.getObject(id_b)
+    except Exception:
+        return sep <= fallback
+    if mode == 'byAspect':
+        return sep <= _faspects._BY_ASPECT_ORBS.get(asp, _faspects.MAX_MINOR_ASP_ORB)
+    if mode in ('wholeSign', 'wholeSignMoiety'):
+        if not _faspects._signDistanceMatches(oa, ob, asp):
+            return False
+        return True if mode == 'wholeSign' else sep <= (_effOrb(oa) + _effOrb(ob)) / 2.0
+    return sep <= max(_effOrb(oa), _effOrb(ob))
 
 
 def compute_accidental_dignity(perchart):
@@ -473,7 +497,7 @@ def compute_accidental_dignity(perchart):
             else:
                 score -= 2; parts.append('减光-2')
         for bid, w, lbl in ((const.JUPITER, 5, '会木+5'), (const.VENUS, 4, '会金+4'), (const.SATURN, -5, '会土-5'), (const.MARS, -4, '会火-4')):
-            if bid != pid and bid in objs and abs(signed(o.lon, objs[bid].lon)) <= _wheel_orb(perchart, pid, bid):
+            if bid != pid and bid in objs and _wheel_in_orb(perchart, pid, bid, 0, abs(signed(o.lon, objs[bid].lon))):
                 score += w; parts.append(lbl)
         if getattr(o, 'joy', False):
             score += 5; parts.append('喜乐+5')
@@ -516,7 +540,7 @@ def compute_bonification(perchart):
             if src == tid or src not in pts:
                 continue
             rel = None
-            if abs(signed(t['lon'], pts[src]['lon'])) <= _wheel_orb(perchart, tid, src):
+            if _wheel_in_orb(perchart, tid, src, 0, abs(signed(t['lon'], pts[src]['lon']))):
                 rel = '会合'
             else:
                 try:
@@ -560,7 +584,7 @@ def compute_aspect_dynamics(perchart, void_classical=False):
         for b in ids[i + 1:]:
             for asp in _PTOL:
                 d = diff(objs[a].lon, objs[b].lon)
-                if abs(d - asp) <= _wheel_orb(perchart, a, b):
+                if _wheel_in_orb(perchart, a, b, asp, abs(d - asp)):
                     # 左右相位:发出星(慢者发向快者)在黄道序「之前」为右旋(dexter),「之后」为左旋(sinister)。
                     off = (SIGNS.index(objs[a].sign) - SIGNS.index(objs[b].sign)) % 12
                     hand = 'dexter' if off in (9, 10, 11, 8) else 'sinister'

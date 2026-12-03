@@ -5,12 +5,11 @@
 // 各自判定单源全数继承,sanshiZeriEngine 金标+各家 parity 看守);跨家复合条件一棵树混排。
 import { Component } from 'react';
 import SanShiUnitedMain, { QIMEN_OPTIONS as SANSHI_QIMEN_OPTIONS, SANSHI_PAGE_SETTINGS } from '../sanshi/SanShiUnitedMain';
+import { applyQijuMethodPatch } from '../dunjia/DunJiaCalc';
 import { buildFullDefaults } from './zeriOptionDefaults';
 import SanshiZeriWorkbench, { sanshiWorkbenchParamFields } from './SanshiZeriWorkbench';
 import ZeriHostEntry from './ZeriHostEntry';
-import { beginScanRun, scanRunIsCurrent, canonicalJson } from './zeriCaseRestore';
-import DateTime from '../comp/DateTime';
-import { convertLatToStr, convertLonToStr } from '../astro/AstroHelper';
+import { beginScanRun, scanRunIsCurrent, canonicalJson, restoreZeriWorkbenchFromCase, buildZeriCasePayload } from './zeriCaseRestore';
 import { newSanshiLeaf, newSanshiGroup, compileSanshiTree } from '../../divination/zeri/sanshiZeriConditionTypes';
 import { scanSanshi, explainSanshiAt, computeSanshiScanPan } from '../../divination/zeri/sanshiZeriScanEngine';
 import { buildQimenScanSeeds } from '../../divination/zeri/qimenScanEngine';
@@ -21,12 +20,13 @@ import { fetchChart } from '../../services/astro';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../utils/dayBoundary';
 import { QM_SEED_KEYS } from '../../divination/zeri/sanshiOptionSplit';
 import { SANSHI_LR_PAGE_SCAN_KEYS, SANSHI_TY_PAGE_SCAN_KEYS, SANSHI_ZERI_LOCKED, liurengWorkbenchToPage, lockedValuesOf, pickKeys, splitPageKeys } from '../../divination/zeri/zeriPageCalibre';
-// 宿主从内嵌三式页取的全部页面键(奇门家播种 + 六壬家 + 太乙家)
-const SANSHI_HOST_PAGE_KEYS = [...QM_SEED_KEYS, ...SANSHI_LR_PAGE_SCAN_KEYS, ...SANSHI_TY_PAGE_SCAN_KEYS];
 import { mergeEmbedPatch, withEmbedPatch, chartParamWithEmbedPatch } from '../../utils/scopedFieldsSink';
-import { pad2, todayStr, mkField, mkDT } from './zeriHostUtils';
+import { mkField, mkDT, zeriGeoFromPick, zeriInitialGeo, zeriGeoFromFields, zeriPlotZone } from './zeriHostUtils';
 import { zeriNatalInputDefault, normalizeSavedNatal } from './zeriNatal';
 import { leadingYearOf } from '../../utils/dateStrSafe';
+
+// 宿主从内嵌三式页取的全部页面键(奇门家播种 + 六壬家 + 太乙家)
+const SANSHI_HOST_PAGE_KEYS = [...QM_SEED_KEYS, ...SANSHI_LR_PAGE_SCAN_KEYS, ...SANSHI_TY_PAGE_SCAN_KEYS];
 
 function initialTree(){
 	return { ...newSanshiGroup('all'), children: [newSanshiLeaf('lr_ke_name')] };
@@ -80,16 +80,14 @@ export function sanshiZeriDefaultOptions(){
 export default class SanshiZeriMain extends Component{
 	constructor(props){
 		super(props);
-		const today = todayStr();
-		const now = new Date();
-		const nowText = `${today} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
+		const { geo: geo0, today, nowText } = zeriInitialGeo(props.fields);   // 起始地点跟主盘(没有 = 北京),此刻按该地时区(不是本机钟面)
 		this.state = {
 			searchOpen: false,
 			embedPatch: {},	// 内嵌页左栏亲手改的字段:只进本宿主,不写主盘(见 utils/scopedFieldsSink)
 			embedRev: 0,
 			pickText: nowText,	// 当前起盘时刻(左栏入口板块显示;pick 改它)
 			cfg: { startDate: today, startTime: '00:00', endDate: today, endTime: '23:59' },
-			geo: { zone: '+08:00', lon: '116e28', lat: '39n54', gpsLon: 116.46, gpsLat: 39.9, ad: 1, pos: '北京' },
+			geo: geo0,
 			// 扫描参数六键(逐键判别力由 liurengZeriEngine 金标证:贵人流派/阴阳系/月将两档/
 			// 换日/晚子时/时基;昼夜=日出方程自动判,非档位)。
 			// merged 平铺 options(splitSanshiOptions 单源拆三家;键名与三式主页 schema 同律):
@@ -104,6 +102,7 @@ export default class SanshiZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: 0,
 		};
 		this.unmounted = false;
@@ -116,6 +115,7 @@ export default class SanshiZeriMain extends Component{
 		this._scanOptions = null;
 		this._scanTree = null;
 		this._scanNatal = null;
+		this._scanNatalInput = null;   // 本命输入框也随扫描冻结(存案存「冻结本命 + 当时的输入框」一对,载回才看得出改没改)
 		this._scanUiJson = '';
 		this.openSearch = this.openSearch.bind(this);
 		this.renderLeftExtra = this.renderLeftExtra.bind(this);
@@ -124,7 +124,9 @@ export default class SanshiZeriMain extends Component{
 		this.onPickInterval = this.onPickInterval.bind(this);
 		this.explainRow = this.explainRow.bind(this);
 		this.onGeoChange = this.onGeoChange.bind(this);
+		this.reloadFromBoard = this.reloadFromBoard.bind(this);
 		this.composeAiSnapshot = this.composeAiSnapshot.bind(this);
+		this.casePayloadExtra = this.casePayloadExtra.bind(this);
 		this.onEmbedFieldsChange = this.onEmbedFieldsChange.bind(this);
 		this.onWorkbenchOptionsChange = this.onWorkbenchOptionsChange.bind(this);
 		this.onPageCalibreChange = this.onPageCalibreChange.bind(this);
@@ -133,6 +135,30 @@ export default class SanshiZeriMain extends Component{
 	componentDidMount(){
 		// 初排当前时刻(主六壬页由全局命盘链供 value;宿主自管同形链)
 		this.requestChartAndPlot();
+		this.restoreWorkbench();
+	}
+
+	componentDidUpdate(){
+		this.restoreWorkbench();
+	}
+
+	// 载入本宿主的事盘:还原工作台(条件 / 时间范围 / 地点 / 参数 / 本命 / 结果 / 扫描冻结)。盘(课 / 局)由内嵌页按存档复原,
+	// 宿主不改点选时刻、不重排(workbenchOnly)—— 此前这一家存档不带工作台、载入也不还原,载入后条件与结果还是本会话的
+	restoreWorkbench(){
+		restoreZeriWorkbenchFromCase(this, 'sanshizeri', { workbenchOnly: true });
+	}
+
+	// 存为事盘时随内嵌页的存档一起写工作台(条件 / 结果 / 扫描冻结的口径);点选时刻与覆盖层随内嵌页自己的存档
+	casePayloadExtra(){
+		const zeri = buildZeriCasePayload(this, null);
+		delete zeri.embedPatch;
+		delete zeri.pickText;
+		return { zeri };
+	}
+
+	// 载入存案时还原扫描冻结口径用(zeriCaseRestore):与 runSearch 同一编译器
+	compileScanTree(tree){
+		return compileSanshiTree(tree);
 	}
 
 	componentWillUnmount(){
@@ -154,7 +180,7 @@ export default class SanshiZeriMain extends Component{
 			date: dt.format ? dt.format('YYYY/MM/DD') : '',
 			time: dt.format ? dt.format('HH:mm:ss') : '',
 			ad: 1,
-			zone: geo.zone !== undefined ? geo.zone : '+08:00',
+			zone: fields.zone && fields.zone.value !== undefined ? fields.zone.value : (geo.zone !== undefined ? geo.zone : '+08:00'),   // 与内嵌页 fields 同一时区(底盘才交得下去)
 			lon: geo.lon,
 			lat: geo.lat,
 			gpsLon: geo.gpsLon,
@@ -207,26 +233,15 @@ export default class SanshiZeriMain extends Component{
 	}
 
 	onGeoChange(rec){
-		if(!rec){
-			return;
-		}
-		if(rec.gpsLng !== undefined || rec.lng !== undefined){
-			const gpsLat = rec.gpsLat !== undefined ? rec.gpsLat : rec.lat;
-			const gpsLon = rec.gpsLng !== undefined ? rec.gpsLng : rec.lng;
-			this.setState({
-				geo: {
-					...(this.state.geo || {}),
-					gpsLat,
-					gpsLon,
-					lat: convertLatToStr(gpsLat),
-					lon: convertLonToStr(gpsLon),
-					pos: rec.name || (this.state.geo && this.state.geo.pos) || '',
-					zone: rec.zone !== undefined && rec.zone !== null ? rec.zone : (this.state.geo && this.state.geo.zone),
-				},
-			});
-			return;
-		}
-		this.setState({ geo: { ...(this.state.geo || {}), ...rec } });
+		// 选地点 → 时区按新地点在时间范围起始日求(zeriHostUtils.zeriGeoFromPick,九家同一口径)
+		const geo = zeriGeoFromPick(this.state.geo, rec, this.state.cfg && this.state.cfg.startDate);
+		if(geo){ this.setState({ geo }); }
+	}
+
+	// 「从主盘重载」:地点换成当前命盘的(时区按地点在起始日求,之后随起始日重求)
+	reloadFromBoard(){
+		const geo = zeriGeoFromFields(this.props.fields, this.state.cfg && this.state.cfg.startDate);   // 时区按起始日求(主盘的是出生那天的)
+		if(geo){ this.setState({ geo }); }
 	}
 
 	// 过期判据的指纹(纯函数):给定一份扫描口径算指纹(规范化序列化,键序不同不误报);扫描时与现在都经 currentUiJson 取
@@ -276,6 +291,7 @@ export default class SanshiZeriMain extends Component{
 		this._scanOptions = options;
 		this._scanTree = compiled;
 		this._scanNatal = natal;
+		this._scanNatalInput = this.state.natalInput ? { ...this.state.natalInput } : null;
 		this._scanUiJson = this.currentUiJson();
 		// 冻结 UI 树:详情面「设定」列用它配冻结判读树(活树被增删后按序配对会错位,审查实抓)
 		this._scanUiTree = JSON.parse(JSON.stringify(this.state.tree));
@@ -286,6 +302,7 @@ export default class SanshiZeriMain extends Component{
 		}
 		// 运行代次:只认最后一次开始的扫描(取消后立刻重扫时,上一轮晚到的进度 / 结果 / 收尾不再写)
 		const run = beginScanRun(this);
+		this._scanAt = '';
 		this._abort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort(){ this.signal.aborted = true; } };
 		this.setState({
 			scanning: true,
@@ -293,6 +310,7 @@ export default class SanshiZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: this.state.scanEpoch + 1,
 		});
 		try{
@@ -306,6 +324,7 @@ export default class SanshiZeriMain extends Component{
 					if(this.unmounted || !scanRunIsCurrent(this, run)){
 						return;
 					}
+					this._scanAt = (p && p.at) || this._scanAt;   // 已扫到的那一刻(取消时写明只扫到哪)
 					this.setState({ progress: p, results: p.partial && p.partial.length ? p.partial : this.state.results });
 				},
 			});
@@ -318,7 +337,8 @@ export default class SanshiZeriMain extends Component{
 				return;
 			}
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false, progress: null });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 存案 / 快照都写「只扫到 某刻」,不冒充完整结果)
+				this.setState({ scanning: false, progress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } });
 			}else{
 				this.setState({ scanning: false, progress: null, scanErr: (e && e.message) || '择时失败' });
 			}
@@ -352,7 +372,15 @@ export default class SanshiZeriMain extends Component{
 	// 工作台参数改动(含载入方案 / 历史):其中的页面口径键回写内嵌页(方案里的页面口径 = 存方案时内嵌页的值),
 	// 其余进工作台参数 —— 页面键不住在工作台参数里(住了会压住内嵌页左栏当前值)。
 	// 载入的方案一个页面键都没带(页面口径进方案之前存的):那时扫描恒按出厂页面口径 → 页面键回出厂值,不沿用内嵌页现值
-	onWorkbenchOptionsChange(options, meta){
+	onWorkbenchOptionsChange(optionsIn, meta){
+		// 起局换成 / 换走「阴盘·时间起局」时连带盘式 / 寄宫 / 八神 / 暗干(与三式合一左栏同一规则)。
+		// 暗干 / 寄宫 / 八神是内嵌三式页的页面键(不在工作台 options 里):连带前后都先叠上页面当前值才判得准,
+		// 只把连带真改了的键并进来(页面键随后经 applyOptions 回写内嵌页)
+		const seed = this.seedQimenOptions();
+		const nextIn = { ...seed, ...(optionsIn || {}) };
+		const linked = applyQijuMethodPatch({ ...seed, ...(this.state.options || {}) }, nextIn, meta);
+		const options = { ...(optionsIn || {}) };
+		Object.keys(linked || {}).forEach((k)=>{ if(linked[k] !== nextIn[k]){ options[k] = linked[k]; } });
 		const split = splitPageKeys(options || {}, SANSHI_HOST_PAGE_KEYS);
 		const rest = split.rest;
 		const page = (meta && meta.source === 'scheme' && !Object.keys(split.page).length)
@@ -440,6 +468,7 @@ export default class SanshiZeriMain extends Component{
 				tree: this._scanUiTree || this.state.tree,	// 冻结树:与命中行同源(活树曾致条件描述≠结果,复审 F5)
 				results: this.state.results,
 				truncated: this.state.truncated,
+				cancelled: this.state.cancelled,
 				explainAt: (row)=>this.explainRowSync(row),   // 前 N 行判读树(全局可配)
 			});
 			return extra ? `${baseText ? `${baseText}\n\n` : ''}${extra}` : baseText;
@@ -460,7 +489,7 @@ export default class SanshiZeriMain extends Component{
 			date: mkField(t),
 			time: mkField(t.clone ? t.clone() : t),
 			ad: mkField(1),
-			zone: mkField(geo.zone !== undefined ? geo.zone : '+08:00'),
+			zone: mkField(zeriPlotZone(geo, this.state.pickText, frozen && this._scanGeo)),   // 点选起盘按扫描口径;否则按起盘那天求(随起始日变的时区不配旧钟面)
 			lon: mkField(geo.lon),
 			lat: mkField(geo.lat),
 			gpsLat: mkField(geo.gpsLat),
@@ -497,6 +526,7 @@ export default class SanshiZeriMain extends Component{
 						zeriLocked={SANSHI_ZERI_LOCKED}   /* 太乙家扫描恒时计 / 钟表时 / 不用博弈:内嵌页这三项置灰 */
 						height={this.props.height ? this.props.height - 40 : undefined}
 						techniqueScope="sanshizeri"
+						casePayloadExtra={this.casePayloadExtra}   /* 存为事盘带上工作台 */
 						dispatch={this.props.dispatch}   /* 存档钮此前在宿主内是死钮 */
 						onScopedFieldsChange={this.onEmbedFieldsChange}
 						composeAiSnapshot={this.composeAiSnapshot}
@@ -510,6 +540,7 @@ export default class SanshiZeriMain extends Component{
 					onCfgChange={(cfg)=>this.setState({ cfg })}
 					geo={this.state.geo}
 					onGeoChange={this.onGeoChange}
+					onReloadFromBoard={zeriGeoFromFields(this.props.fields) ? this.reloadFromBoard : undefined}
 					options={this.state.options}
 					onOptionsChange={this.onWorkbenchOptionsChange}
 					optionDefaults={sanshiZeriFullDefaultOptions}
@@ -549,6 +580,7 @@ export default class SanshiZeriMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

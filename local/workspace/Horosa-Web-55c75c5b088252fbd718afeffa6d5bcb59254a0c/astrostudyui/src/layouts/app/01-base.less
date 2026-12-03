@@ -18,7 +18,7 @@
         --horosa-bg: #f6f2e9;
         --horosa-surface: rgba(253, 251, 246, 0.92);
         --horosa-surface-solid: #fdfbf6;
-        --horosa-surface-raised: rgba(254, 252, 248, 0.97);
+        --horosa-surface-raised: #fefcf8;   /* 浮层(菜单 / 气泡 / 弹窗 / 抽屉)一律实底:背后的字不许透上来 */
         --horosa-header-bg: rgba(250, 246, 238, 0.92);
         --horosa-nav-bg: rgba(243, 238, 228, 0.92);
         --horosa-panel-bg: rgba(253, 251, 246, 0.88);
@@ -31,6 +31,7 @@
         /* 钉边浮条(竖排页签条钉住时)的单侧边影:只投向内容那一侧 */
         --horosa-edge-shadow-left: -12px 0 18px -14px rgba(39, 59, 91, 0.32);
         --horosa-edge-shadow-right: 12px 0 18px -14px rgba(39, 59, 91, 0.32);
+        --horosa-edge-shadow-top: 0 -12px 18px -14px rgba(39, 59, 91, 0.32);   /* 钉在可见下沿的底栏:边影投向上方内容 */
         --horosa-border: rgba(107, 92, 66, 0.20);
         --horosa-border-strong: rgba(154, 106, 37, 0.34);
         --horosa-accent: #9a6a25;
@@ -70,12 +71,19 @@
         --horosa-ziwei-star-others-good: #327f8d;
         --horosa-ziwei-star-others-bad: #a9473f;
         --horosa-ziwei-star-sixevil: #2b2b2b;
-        --horosa-ziwei-period-xiaoxian: #906bfa;   /* 盘面字:旧 #9775fa 在宣纸底 2.97:1 */
+        --horosa-ziwei-period-xiaoxian: #6c45d6;   /* 盘面字:宣纸底 5.39 / 三合底 5.15 / 对宫底 4.90 / 选中底 4.81(旧 #9775fa 2.97、#906bfa 3.29) */
         /* 运限层色(流年 / 流月 / 流日 / 流时;ZWConst.ZWPeriodColor):注释早写了「明暗双值走变量」却从未定义,恒取兜底。亮色 = 原兜底 */
-        --horosa-ziwei-period-year: #7048e8;
-        --horosa-ziwei-period-month: #2f9e44;
-        --horosa-ziwei-period-day: #e64980;
-        --horosa-ziwei-period-hour: #e8590c;
+        --horosa-ziwei-period-year: #5f3dc4;   /* 宣纸底 6.32 / 选中底 #cdeaf3 5.64(旧 #7048e8 在选中底 4.41) */
+        /* 流月 / 流日 / 流时盘面字:在盘上会出现的四种宫底 —— 宣纸 #f6f1e7、三合 #fcebc4、对宫 #dbe8fb、选中 #cdeaf3 —— 上都 ≥ 4.5:1
+           (最紧的是选中底:月 5.03 / 日 5.26 / 时 4.93;旧 #2f9e44 / #e64980 / #e8590c 在宣纸底才 3 出头),同色相压深 */
+        --horosa-ziwei-period-month: #256d33;
+        --horosa-ziwei-period-day: #b0204f;
+        --horosa-ziwei-period-hour: #a83f09;
+        /* 运限选中芯片(亮):深金渐变配白字,两端 5.2 / 6.5:1(旧 #b5863a 3.3 / #9a6a25 4.7) */
+        --horosa-ziwei-chip-sel-top: #8f6420;
+        --horosa-ziwei-chip-sel-bottom: #7d561a;
+        --horosa-ziwei-chip-sel-fg: #ffffff;
+        --horosa-ziwei-chip-sel-shadow: rgba(125, 86, 26, 0.35);
         --horosa-ziwei-duigong-line: rgba(90, 120, 190, 0.55);
         --horosa-ziwei-house-name: #9b6a2d;
         --horosa-ziwei-house-branch: #9a6a25;
@@ -94,10 +102,13 @@
         --horosa-bazi-year-bg: #c8f7f5;
         --horosa-bazi-wood: #237a45;
         --horosa-bazi-fire: #c72d22;
-        /* 五行色全站单一色源:木绿 / 火红 / 土棕 / 金橙 / 水蓝,三套主题同一色相(暗色取值是基准)。
-           金 = 深橙(色相 30°,宣纸底 4.66:1、软面板 4.59:1、经典白 4.84:1);土 = 棕(6.3:1),两者不再同是褐黄 */
+        /* 五行色全站单一色源:木绿 / 火红 / 土棕 / 金银灰 / 水蓝,三套主题同一色相(暗色取值是基准)。
+           金取五方正色「金白」之意作银灰(中性灰、几乎无彩度):此前金是深橙,与土棕同在色相 30° 附近、只差深浅(亮度比 1.35),
+           单个字只靠颜色分五行时分不开;银灰与土棕、水蓝靠彩度分开。宣纸底 5.4:1、经典白 5.7:1 */
         --horosa-bazi-earth: #7a4f2a;
-        --horosa-bazi-metal: #ab5500;
+        --horosa-bazi-metal: #5e6266;
+        --horosa-wx-metal-ink: #4b4f54;   /* 米色底上的金行字(黄历月历):比 bazi-metal 深一档,≥ 4.5:1 */
+        --horosa-wx-water-ink: #1f4fae;   /* 同上,水行 */
         --horosa-bazi-water: #275fc7;
         --horosa-bazi-interaction: #b3b8bf;
         // 星运树层级色(L1–L4):第一层用主题金(此前蓝,与全站金色体系不一),第四层改石板灰以免与第一层撞色
@@ -243,12 +254,13 @@
         --horosa-tab-hover-bg: var(--horosa-accent-soft);
         --horosa-tab-rail-active-bg: var(--horosa-accent-soft);
         --horosa-tab-seg-track: rgba(63, 53, 36, 0.08);
-        --horosa-tab-seg-thumb: var(--horosa-accent);
-        --horosa-tab-on-thumb: var(--horosa-on-accent);
-        /* 亮档:实底金块无描边、保留白色高光(=历史观感零变);暗档在下方换软底金字金边 */
-        --horosa-tab-seg-ring: transparent;
-        --horosa-tab-seg-gloss: rgba(255, 255, 255, 0.24);
-        --horosa-tab-glow: rgba(154, 106, 37, 0.28);
+        /* 分段钮选中 = 中性凸起滑块 + 金色字(macOS 原生分段控件的做法:选中项是浮起的中性块,不是强调色实底);
+           金色只留给字,整屏唯一的实心金是主按钮。亮 / 经典白 / 暗三档同一种观感 */
+        --horosa-tab-seg-thumb: var(--horosa-surface-solid);
+        --horosa-tab-on-thumb: var(--horosa-accent-strong);
+        --horosa-tab-seg-ring: rgba(60, 45, 20, 0.12);
+        --horosa-tab-seg-gloss: rgba(255, 255, 255, 0);
+        --horosa-tab-glow: rgba(60, 45, 20, 0.16);
         --horosa-tab-focus-ring: var(--horosa-focus-ring);
         --horosa-tab-motion: 200ms;
         --horosa-tab-ease: cubic-bezier(0.2, 0, 0, 1);
@@ -267,6 +279,7 @@
         --horosa-z-hovercard: 1300;        /* 悬停详情卡 / 底部抽屉 */
         --horosa-z-status-dot: 1500;       /* 右下角后端状态灯 */
         --horosa-z-notice: 990;            /* 系统提示条宿主:压过页面与常驻浮钮,低于 antd 弹窗 / 抽屉遮罩(1000)—— 弹窗打开时让到遮罩下面 */
+        --horosa-notice-host-h: 0px;       /* 系统提示条宿主当前占的高度(含与下方的间距):宿主挂载后按实量写到根上,右上角通知卡据此让到提示条下面 */
         --horosa-z-float-window: 2100;     /* 可拖动浮窗(择日等) */
         --horosa-z-chart-tooltip: 2600;    /* 盘面跟随提示(挂 body,压过应用外壳) */
         --horosa-z-update: 2600;           /* 更新提醒卡 */
@@ -308,7 +321,7 @@
         --horosa-bg: #f3f7fc;
         --horosa-surface: rgba(255, 255, 255, 0.90);
         --horosa-surface-solid: #ffffff;
-        --horosa-surface-raised: rgba(255, 255, 255, 0.97);
+        --horosa-surface-raised: #ffffff;
         --horosa-header-bg: rgba(248, 251, 255, 0.90);
         --horosa-nav-bg: rgba(238, 244, 252, 0.92);
         --horosa-panel-bg: rgba(255, 255, 255, 0.88);
@@ -324,20 +337,23 @@
     }
 
     :root[data-horosa-appearance='dark'] {
-        --horosa-bg: #050607;
-        --horosa-surface: rgba(9, 11, 14, 0.88);
-        --horosa-surface-solid: #090b0e;
-        --horosa-surface-raised: rgba(9, 11, 14, 0.97);
-        --horosa-header-bg: rgba(5, 6, 7, 0.96);
-        --horosa-nav-bg: rgba(7, 8, 10, 0.96);
-        --horosa-panel-bg: rgba(9, 11, 14, 0.90);
+        /* 暗色中性色一族用暖灰(底 #0f0e0c、表面 #161410、字 #ede6d8 / #cfc6b6 / #9b917f):原冷青灰配金色发「脏」,
+           近纯黑底上浅字易起光晕。对比度:次要字 11.4:1、最淡字 6.2:1(在表面色上),都高于 WCAG 4.5:1 */
+        --horosa-bg: #0f0e0c;
+        --horosa-surface: rgba(22, 20, 16, 0.88);
+        --horosa-surface-solid: #161410;
+        --horosa-surface-raised: #1c1a16;   /* 比页面表面高一档,浮起的层分得出来 */
+        --horosa-header-bg: rgba(15, 14, 12, 0.96);
+        --horosa-nav-bg: rgba(18, 17, 14, 0.96);
+        --horosa-panel-bg: rgba(22, 20, 16, 0.90);
         --horosa-panel-soft: rgba(255, 255, 255, 0.025);
-        --horosa-text: #edf5f2;
-        --horosa-text-soft: #b9c7c9;
-        --horosa-muted: #80939b;
+        --horosa-text: #ede6d8;
+        --horosa-text-soft: #cfc6b6;
+        --horosa-muted: #9b917f;
         --horosa-qimen-minor: var(--horosa-text-soft);
         --horosa-edge-shadow-left: -12px 0 18px -14px rgba(0, 0, 0, 0.62);
         --horosa-edge-shadow-right: 12px 0 18px -14px rgba(0, 0, 0, 0.62);
+        --horosa-edge-shadow-top: 0 -12px 18px -14px rgba(0, 0, 0, 0.62);
         --horosa-border: rgba(202, 163, 93, 0.20);
         --horosa-border-strong: rgba(231, 189, 117, 0.42);
         --horosa-accent: #e7bd75;
@@ -373,10 +389,15 @@
         --horosa-ziwei-star-others-bad: #d26a5f;
         --horosa-ziwei-star-sixevil: #dfe3e6;
         --horosa-ziwei-period-xiaoxian: #b197fc;
-        --horosa-ziwei-period-year: #9775fa;
+        --horosa-ziwei-period-year: #a88bff;   /* 暗色盘面字:盘底 6.87 / 三合底 5.59 / 对宫底 6.09 / 选中底 #123a44 4.55(旧 #9775fa 在选中底 3.64) */
         --horosa-ziwei-period-month: #51cf66;
-        --horosa-ziwei-period-day: #f06595;
+        --horosa-ziwei-period-day: #f783ac;   /* 暗色选中底 5.13(旧 #f06595 4.08) */
         --horosa-ziwei-period-hour: #ff922b;
+        /* 运限选中芯片(暗):浅金渐变配深字 —— 芯片对暗面板 #161410 5.6 / 7.1(深金只有 2.8~3.5,看不出选中边界),字对芯片 5.6 / 7.1 */
+        --horosa-ziwei-chip-sel-top: #c79a4a;
+        --horosa-ziwei-chip-sel-bottom: #b5863a;
+        --horosa-ziwei-chip-sel-fg: #161410;
+        --horosa-ziwei-chip-sel-shadow: rgba(0, 0, 0, 0.45);
         --horosa-ziwei-duigong-line: rgba(140, 165, 220, 0.6);
         --horosa-ziwei-house-name: #f3d18b;
         --horosa-ziwei-house-branch: #c19658;
@@ -396,8 +417,10 @@
         --horosa-bazi-wood: #66c486;
         --horosa-bazi-fire: #ff5f50;
         --horosa-bazi-earth: #c08a4c;
-        --horosa-bazi-metal: #eda34a;
+        --horosa-bazi-metal: #aab9c9;   /* 暗色:带一点冷调的钢银(暖白正文旁看得出是着了色;远不及水色饱和)。暗底 9.6:1 */
         --horosa-bazi-water: #5f8fff;
+        --horosa-wx-metal-ink: #aab9c9;   /* 暗色下与五行色同值(暗底上本来就够亮) */
+        --horosa-wx-water-ink: #5f8fff;
         --horosa-bazi-interaction: #545b64;
         --horosa-direction-level-1: #e7bd75;
         --horosa-direction-level-2: #ff6b5f;
@@ -505,11 +528,11 @@
         /* [选中态可读性大修] 暗黑 segmented 选中态:金实底(thumb)+金字(占星特调覆盖)曾叠成
            「金底金字」几乎不可读 —— 统一为「金软底 + 金字 + 金描边」(与 antd primary 暗黑观感同族):
            thumb 换软底、文字用 accent 金、描边走 seg-ring、白色高光渐变(gloss)在暗档关闭。亮档四值不动。 */
-        --horosa-tab-seg-thumb: rgba(231, 189, 117, 0.16);
+        --horosa-tab-seg-thumb: rgba(255, 255, 255, 0.09);
         --horosa-tab-on-thumb: var(--horosa-accent);
-        --horosa-tab-seg-ring: rgba(231, 189, 117, 0.60);
+        --horosa-tab-seg-ring: rgba(231, 189, 117, 0.35);
         --horosa-tab-seg-gloss: rgba(255, 255, 255, 0);
-        --horosa-tab-glow: rgba(231, 189, 117, 0.12);
+        --horosa-tab-glow: rgba(0, 0, 0, 0.35);
         --horosa-tab-focus-ring: var(--horosa-focus-ring);
         --horosa-tab-motion: 200ms;
         --horosa-tab-ease: cubic-bezier(0.2, 0, 0, 1);
@@ -756,7 +779,7 @@
     }
 
     /* ── 全站悬浮层不透明基座(制度铁律:任何 tooltip/popover/悬浮卡一律不透明底)──
-       背景变量只取 :root 级 --horosa-surface-solid(纯色不透明,亮 #ffffff/暗 #090b0e),
+       背景变量只取 :root 级 --horosa-surface-solid(纯色不透明,亮 #ffffff/暗 #161410),
        fallback 也是不透明十六进制 → 无论浮层挂在容器内还是 portal 到 body,
        变量都解析得到、解析不到也有不透明兜底,结构上不可能透明。
        新建浮层一律挂本类(或复制本组声明);禁止用容器作用域变量当浮层背景
@@ -769,7 +792,7 @@
     }
 
     :root[data-horosa-appearance='dark'] .horosa-floating-surface {
-        background: var(--horosa-surface-solid, #090b0e);
+        background: var(--horosa-surface-solid, #161410);
         color: var(--horosa-text, #edf5f2);
         border-color: var(--horosa-border-strong, rgba(231, 189, 117, 0.42));
     }
@@ -782,7 +805,7 @@
 
     .ant-layout {
         /* 🔴 勿用 100vh:壳级 CSS zoom 补偿域里 vh 不缩放,会把布局链钉回物理视口
-           (缩放≠1 时底部空带/内层溢出)。100% 沿 body 补偿链传导,1:1 时与 100vh 等值。 */
+           (缩放≠1 时底部空带/内层溢出)。100% 沿 body 补偿链传导,1:1 时两者等值。 */
         min-height: 100%;
     }
 

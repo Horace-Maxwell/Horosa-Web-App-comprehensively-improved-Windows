@@ -1,183 +1,65 @@
-import { Component } from 'react';
-import { Row, Col } from 'antd';
-import { XQButton as Button, XQInputNumber as InputNumber, XQSelect as Select, XQTabs as Tabs } from '../xq-ui';
+import React from 'react';
+import { XQSegmented, XQInputNumber, XQTabs } from '../xq-ui';
 import * as AstroText from '../../constants/AstroText';
-import { isNumber} from '../../utils/helper';
-import styles from '../../css/styles.less';
 import { formatZoneLabel } from '../../utils/zoneText';   // 时区一律 UTC±HH:MM
+import { FATE_EVENT_GROUPS } from '../../utils/localdeeplearn';
 
+// 命主实况问卷:某张命盘本人的真实情况(六亲 / 富贵程度 / 职业 / 死亡方式)。
+//   每题三态:是非题「是 / 否 / 不详」、数值题空着 = 不详;缺省一律「不详」——「已知为否」与「没有资料」分开,
+//   不详的题不发给 AI、也不进验证统计(验证页用「我的命盘」做样本时就读这里)。
+//   底部的「返回列表 / 保存」在抽屉自己的页脚里(recordDrawers),内容多长都钉在底边。
+//   答案先写进 astro.deeplearn(不可变更新),点「保存」才落盘。
+const YN = [{ value: 1, label: '是' }, { value: 0, label: '否' }, { value: 'unknown', label: '不详' }];
+const filled = (vals)=>Object.keys(vals || {}).filter((k)=>vals[k] !== null && vals[k] !== undefined && vals[k] !== '').length;
 
-const { Option } = Select;
-const TabPane = Tabs.TabPane;
-
-class DLFeature extends Component{
-
-	constructor(props) {
-		super(props);
-		this.state = {
-			type: 0,
-		};
-
-		this.returnToList = this.returnToList.bind(this);
-		this.submit = this.submit.bind(this);
-		this.genEventDom = this.genEventDom.bind(this);
-		this.changeEvt = this.changeEvt.bind(this);
-	}
-
-	returnToList(){
-		if(this.props.dispatch){
-			this.props.dispatch({
-                type: 'astro/openDrawer',
-                payload: {
-					key: 'chartlist'
-				},
-			});
-		}
-	}
-
-	submit(){
-		if(this.props.dispatch){
-			this.props.dispatch({
-                type: 'astro/deeplearn',
-                payload: {},
-			});
-		}
-	}
-
-	changeEvt(valsmap, key, val){
-		if(val === undefined || val === null || val === ''){
-			return;
-		}
-		if(typeof val === 'string' && !isNumber(val)){
-			return;
-		}
-
-		if(this.props.dispatch && this.props.deeplearn){
-			valsmap[key] = val;
-			let dl = {
-				...this.props.deeplearn,
-			};
-
-			this.props.dispatch({
-                type: 'astro/save',
-                payload: {
-					deeplearn: dl,
-				},
-			});
-		}
-	}
-
-	genEventDom(evts, vals){
-		let cols = [];
-		let lblspan = 8;
-		let ctxspan = 4;
-		// key 用事件字段名(evts 内唯一):randomStr 每次渲染都变,Select/InputNumber 反复重挂会丢焦点/输入态
-		for(let key in evts){
-			let rec = evts[key];
-			let lbldom = (
-				<Col span={lblspan} key={`${key}-lbl`}>{rec.label}</Col>
-			);
-			cols.push(lbldom);
-			if(rec.type === 0){
-				let ctxdom = (
-					<Col span={ctxspan} key={`${key}-ctx`}>
-						<Select value={vals[key]} size='small' style={{width: '80%'}} onChange={(val)=>{ this.changeEvt(vals, key, val); }}>
-							<Option value={0}>否</Option>
-							<Option value={1}>是</Option>
-						</Select>
-					</Col>
-				);
-				cols.push(ctxdom);
-			}else if(rec.type === 1){
-				let ctxdom = (
-					<Col span={ctxspan} key={`${key}-ctx`}>
-						<InputNumber min={0} step={1} value={vals[key]} size='small' style={{width: '80%'}} onChange={(val)=>{ this.changeEvt(vals, key, val); }}/>
-					</Col>
-				);
-				cols.push(ctxdom);
-			}
-		}
-
-		let dom = (
-			<Row gutter={6}>
-				{cols}
-			</Row>
-		);
-
-		return dom;
-	}
-
-	render(){
-		let dtstr = this.props.birth.value.format('yyyy-MM-dd HH:mm:ss');
-		let txt = `${AstroText.Gender[this.props.gender.value+'']}，经度：${this.props.lon.value}，纬度：${this.props.lat.value}，时区：${formatZoneLabel(this.props.zone.value) || this.props.zone.value}，出生时间：${dtstr}`
-		
-		let height = this.props.height ? this.props.height : 760;
-		height = height - 80;
-		let divstyle = {
-			height: (height-70)+'px',
-			overflowY: 'auto', 
-			overflowX: 'hidden',
-		};
-
-		let familyDom = null;
-		let richesDom = null;
-		let careerDom = null;
-		let deathDom = null;
-		if(this.props.deeplearn){
-			let dl = this.props.deeplearn;
-			familyDom = this.genEventDom(dl.Evt10000, dl.Val10000);
-			richesDom = this.genEventDom(dl.Evt20000, dl.Val20000);
-			careerDom = this.genEventDom(dl.Evt30000, dl.Val30000);
-			deathDom = this.genEventDom(dl.Evt40000, dl.Val40000);
-		}
-
-		return (
-			<div>
-				<div>
-					<span style={{fontWeight: 'bolder'}}>{txt}</span>
+export default function DLFeature({ deeplearn, dispatch, birth, gender, lon, lat, zone, name }){
+	const [tab, setTab] = React.useState('10000');
+	if(!deeplearn){ return null; }
+	const set = (gid, key, val)=>{
+		const vk = `Val${gid}`;
+		const next = { ...deeplearn, [vk]: { ...(deeplearn[vk] || {}), [key]: val } };
+		if(dispatch){ dispatch({ type: 'astro/save', payload: { deeplearn: next } }); }
+	};
+	const v = (f)=>(f && f.value !== undefined ? f.value : f);
+	const b = v(birth);
+	const dtstr = b && typeof b.format === 'function' ? b.format('yyyy-MM-dd HH:mm:ss') : `${b || ''}`;
+	const who = [v(name), AstroText.Gender[`${v(gender)}`], dtstr, formatZoneLabel(v(zone)) || v(zone), v(lon) && v(lat) ? `${v(lon)} ${v(lat)}` : ''].filter(Boolean).join(' · ');
+	const items = FATE_EVENT_GROUPS.map((g)=>{
+		const evts = deeplearn[`Evt${g.id}`] || g.events;
+		const vals = deeplearn[`Val${g.id}`] || {};
+		const total = Object.keys(evts).length;
+		const n = filled(vals);
+		return {
+			key: g.id,
+			label: <span>{g.title}<em className="dl-tab-n" aria-label={`已填 ${n} 题,共 ${total} 题`}>{n} / {total}</em></span>,
+			children: (
+				<div className="dl-grid" role="list" aria-label={g.title}>
+					{Object.keys(evts).map((key)=>{
+						const rec = evts[key];
+						const val = vals[key];
+						const unknown = val === null || val === undefined || val === '';
+						return (
+							<div key={key} role="listitem" className={`dl-row${unknown ? ' is-unknown' : ''}`}>
+								<span className="dl-label" id={`dl-${key}`}>{rec.label}</span>
+								{rec.type === 0 ? (
+									<XQSegmented size="small" className="dl-yn" name={`dl-${g.id}-${key}`} aria-labelledby={`dl-${key}`} value={unknown ? 'unknown' : Number(val)} options={YN}
+										onChange={(e)=>set(g.id, key, e.target.value === 'unknown' ? null : e.target.value)} />
+								) : (
+									<XQInputNumber size="small" className="dl-num" min={0} step={1} value={unknown ? null : val} placeholder="不详"
+										aria-labelledby={`dl-${key}`} onChange={(x)=>set(g.id, key, x === null || x === undefined || x === '' ? null : x)} />
+								)}
+							</div>
+						);
+					})}
 				</div>
-
-				<div style={{marginBottom: 20}}>
-				<Tabs 
-					defaultActiveKey='riches' tabPosition='top'
-					style={{ height: height }}
-				>
-					<TabPane tab="六亲" key="family">
-						<div style={divstyle} className={styles.scrollbar} >
-							{familyDom}
-						</div>
-					</TabPane>
-					<TabPane tab="富贵程度" key="riches">
-						<div style={divstyle} className={styles.scrollbar} >
-							{richesDom}
-						</div>
-					</TabPane>
-					<TabPane tab="职业" key="career">
-						<div style={divstyle} className={styles.scrollbar} >
-							{careerDom}
-						</div>
-					</TabPane>
-					<TabPane tab="死亡方式" key="death">
-						<div style={divstyle} className={styles.scrollbar} >
-							{deathDom}
-						</div>
-					</TabPane>
-				</Tabs>
-
-				</div>
-
-				<Row>
-					<Col span={4}>
-						<Button onClick={this.returnToList}>返回列表</Button>
-					</Col>
-					<Col offset={16} span={4}>
-						<Button type='primary' onClick={this.submit}>提交</Button>
-					</Col>
-				</Row>
-
-			</div>
-		)
-	}
+			),
+		};
+	});
+	return (
+		<div className="dl-feature">
+			<p className="dl-who">{who}</p>
+			<p className="dl-hint">只填有把握的;没把握就留「不详」—— 不详的不发给 AI,也不进验证统计。</p>
+			<XQTabs activeKey={tab} onChange={setTab} items={items} />
+		</div>
+	);
 }
-
-export default DLFeature;

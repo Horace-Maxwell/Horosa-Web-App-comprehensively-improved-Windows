@@ -7,7 +7,7 @@ import {
 	KONG_MODE_OPTIONS, MA_MODE_OPTIONS, TIME_ALG_OPTIONS, DAY_SWITCH_OPTIONS,
 	qijuMethodOptionsFor, qijuMethodSelectValue,
 } from '../dunjia/DunJiaCalc';
-import { QIMEN_ZHIRUN_LEAP_FIELD, QIMEN_YUEJIA_QIJU_FIELD, QIMEN_SHIFT_PALACE_FIELD } from './qimenWorkbenchFields';
+import { QIMEN_ZHIRUN_LEAP_FIELD, QIMEN_YUEJIA_QIJU_FIELD, QIMEN_SHIFT_PALACE_FIELD, shuziReportProblem } from './qimenWorkbenchFields';
 import {
 	SANSHI_CONDITION_TYPES, newSanshiLeaf, newSanshiGroup, sanshiLeafSummary,
 } from '../../divination/zeri/sanshiZeriConditionTypes';
@@ -33,7 +33,7 @@ export function sanshiWorkbenchParamFields(){
 		// 置闰天数(置闰起局 × 时家 / 刻家才显示):与奇门择日工作台同一份描述
 		{ ...QIMEN_ZHIRUN_LEAP_FIELD, label: `奇门·${QIMEN_ZHIRUN_LEAP_FIELD.label}` },
 		// 阴盘起局靠报数定局(引擎已收报数;此前没有输入框,选了阴盘实际扫的是缺省局)
-		{ key: 'shuziReportNumber', label: '奇门·报数', kind: 'input', when: (o) => o.qijuMethod === 'shuzi' },
+		{ key: 'shuziReportNumber', label: '奇门·报数', kind: 'input', when: (o) => o.qijuMethod === 'shuzi', problem: (o) => shuziReportProblem(o.shuziReportNumber) },
 		{ key: 'school', label: '奇门·盘式', dv: '转盘', options: SCHOOL_OPTIONS },
 		// 值使取法只在转盘起作用(飞盘 / 混合置灰,与奇门页同)
 		{ key: 'zhiShiType', label: '奇门·值使', dv: 0, options: ZHISHI_OPTIONS, disabled: (o) => (o.school || '转盘') !== '转盘' },
@@ -62,6 +62,7 @@ const SANSHI_SCHOOL = {
 	categorySeed: [],	// 类别 = 「家名·类别」,按注册表次序
 	defaultDraftType: 'lr_ke_name',	// 合并注册表键(lr_ 前缀)
 	store: sanshiZeriSchemeStore,
+	reloadFromBoard: '用当前命盘的地点覆盖本面板的地点(时区按时间范围起始日求)',	// 「从主盘重载」只换地点(本家参数与命盘无关)
 	disclaimerSubject: '三式盘面',
 	params: { layout: 'panel', fields: sanshiWorkbenchParamFields, chipKeys: SANSHI_CHIP_KEYS },
 	natal: {

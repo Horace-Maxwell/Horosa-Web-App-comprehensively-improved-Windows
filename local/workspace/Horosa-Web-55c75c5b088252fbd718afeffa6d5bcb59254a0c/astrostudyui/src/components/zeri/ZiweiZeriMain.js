@@ -9,18 +9,16 @@ import { zeriCaseSnapshotText, restoreZeriWorkbenchFromCase, buildZeriCasePayloa
 import ZiWeiMain from '../ziwei/ZiWeiMain';
 import ZiweiZeriWorkbench from './ZiweiZeriWorkbench';
 import { ZIWEI_ZERI_WORKBENCH_FIELDS, ZWEngineOptions, ziweiZeriCalibreText } from '../ziwei/ziweiOptions';
-import { ZIWEI_PAGE_SCAN_KEYS, ZIWEI_PAGE_FACTORY, withPageFactory } from '../../divination/zeri/zeriPageCalibre';
+import { ZIWEI_PAGE_SCAN_KEYS, ZIWEI_PAGE_FACTORY_BEFORE_PAGE_KEYS, withPageFactory } from '../../divination/zeri/zeriPageCalibre';
 import { buildFullDefaults } from './zeriOptionDefaults';
 import ZeriHostEntry from './ZeriHostEntry';
 import { openKentangCaseDrawer } from '../../utils/kentangCaseSave';
-import DateTime from '../comp/DateTime';
-import { convertLatToStr, convertLonToStr } from '../astro/AstroHelper';
 import { newZiweiLeaf, newZiweiGroup, compileZiweiTree } from '../../divination/zeri/ziweiZeriConditionTypes';
 import { scanZiwei, explainZiweiAt, computeZiweiScanPan, ziweiPageScanOptions } from '../../divination/zeri/ziweiZeriScanEngine';
 import { buildZiweiZeriSnapshotExtra } from '../../divination/zeri/ziweiZeriSnapshot';
 import { ziweiZeriSchemeStore } from '../../divination/zeri/schemeStore';
 import { mergeEmbedPatch, withEmbedPatch } from '../../utils/scopedFieldsSink';
-import { pad2, todayStr, mkField, mkDT } from './zeriHostUtils';
+import { mkField, mkDT, zeriGeoFromPick, zeriInitialGeo, zeriGeoFromFields, zeriPlotZone } from './zeriHostUtils';
 import { zeriNatalInputDefault, normalizeSavedNatal } from './zeriNatal';
 
 const ZERI_SCOPE = 'ziweizeri';
@@ -58,11 +56,11 @@ export function ziweiZeriScanOptions(workbench, engine){
 	return { ...wb, ...ziweiPageScanOptions(engine) };
 }
 
-// 过期指纹里的扫描口径:页面键缺席的补出厂值后再按扫描口径单源整形(旧存案 / 方案没带页面键 = 当时按出厂口径扫;
-// 更早的工作台若带过定年界线之类,按它当时的值算)—— 与扫描时的口径逐键可比
+// 过期指纹里的扫描口径:页面键缺席的补**当时的**出厂值后再按扫描口径单源整形(旧存案 / 方案没带页面键 = 当时按那时的出厂口径扫;
+// 更早的工作台若带过定年界线之类,按它当时的值算)—— 与扫描时的口径逐键可比。现场口径恒带全键,不受补法影响
 export function ziweiFingerprintOptions(options){
 	const o = options && typeof options === 'object' ? options : {};
-	return ziweiZeriScanOptions(o, withPageFactory(o, ZIWEI_PAGE_SCAN_KEYS, ZIWEI_PAGE_FACTORY));
+	return ziweiZeriScanOptions(o, withPageFactory(o, ZIWEI_PAGE_SCAN_KEYS, ZIWEI_PAGE_FACTORY_BEFORE_PAGE_KEYS));
 }
 
 // 过期提示里的口径说明:本结果按的排盘口径与现在的紫微设置不同 → 两者各是什么;相同(过期是因为别的改动)→ 空
@@ -80,16 +78,14 @@ export function ziweiZeriFullDefaultOptions(){
 export default class ZiweiZeriMain extends Component{
 	constructor(props){
 		super(props);
-		const today = todayStr();
-		const now = new Date();
-		const nowText = `${today} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
+		const { geo: geo0, today, nowText } = zeriInitialGeo(props.fields);   // 起始地点跟主盘(没有 = 北京),此刻按该地时区(不是本机钟面)
 		this.state = {
 			searchOpen: false,
 			embedPatch: {},	// 内嵌页左栏亲手改的字段:只进本宿主,不写主盘(见 utils/scopedFieldsSink)
 			embedRev: 0,
 			pickText: nowText,	// 当前起盘时刻(左栏入口板块显示;pick 改它)
 			cfg: { startDate: today, startTime: '00:00', endDate: today, endTime: '23:59' },
-			geo: { zone: '+08:00', lon: '116e28', lat: '39n54', gpsLon: 116.46, gpsLat: 39.9, ad: 1, pos: '北京' },
+			geo: geo0,
 			// 工作台参数(性别 / 时间算法)的出厂值;排盘口径取自内嵌紫微页(effectiveScanOptions)。存案 / 方案 / 历史存的是扫描口径全键。
 			options: ziweiZeriFullDefaultOptions(),
 			natal: null,          // 用事人本命(resolveNatal 产物;选填,解锁本命组条件)
@@ -100,6 +96,7 @@ export default class ZiweiZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: 0,
 		};
 		this.unmounted = false;
@@ -122,6 +119,7 @@ export default class ZiweiZeriMain extends Component{
 		this.onPickInterval = this.onPickInterval.bind(this);
 		this.explainRow = this.explainRow.bind(this);
 		this.onGeoChange = this.onGeoChange.bind(this);
+		this.reloadFromBoard = this.reloadFromBoard.bind(this);
 		this.composeAiSnapshot = this.composeAiSnapshot.bind(this);
 		this.onEmbedFieldsChange = this.onEmbedFieldsChange.bind(this);
 	}
@@ -196,26 +194,15 @@ export default class ZiweiZeriMain extends Component{
 	}
 
 	onGeoChange(rec){
-		if(!rec){
-			return;
-		}
-		if(rec.gpsLng !== undefined || rec.lng !== undefined){
-			const gpsLat = rec.gpsLat !== undefined ? rec.gpsLat : rec.lat;
-			const gpsLon = rec.gpsLng !== undefined ? rec.gpsLng : rec.lng;
-			this.setState({
-				geo: {
-					...(this.state.geo || {}),
-					gpsLat,
-					gpsLon,
-					lat: convertLatToStr(gpsLat),
-					lon: convertLonToStr(gpsLon),
-					pos: rec.name || (this.state.geo && this.state.geo.pos) || '',
-					zone: rec.zone !== undefined && rec.zone !== null ? rec.zone : (this.state.geo && this.state.geo.zone),
-				},
-			});
-			return;
-		}
-		this.setState({ geo: { ...(this.state.geo || {}), ...rec } });
+		// 选地点 → 时区按新地点在时间范围起始日求(zeriHostUtils.zeriGeoFromPick,九家同一口径)
+		const geo = zeriGeoFromPick(this.state.geo, rec, this.state.cfg && this.state.cfg.startDate);
+		if(geo){ this.setState({ geo }); }
+	}
+
+	// 「从主盘重载」:地点换成当前命盘的(时区按地点在起始日求,之后随起始日重求)
+	reloadFromBoard(){
+		const geo = zeriGeoFromFields(this.props.fields, this.state.cfg && this.state.cfg.startDate);   // 时区按起始日求(主盘的是出生那天的)
+		if(geo){ this.setState({ geo }); }
 	}
 
 	// 载入存案 / 方案的打底口径(zeriCaseRestore / 工作台方案载入):出厂完整缺省,不取会话现值
@@ -290,6 +277,7 @@ export default class ZiweiZeriMain extends Component{
 		}
 		// 运行代次:扫描途中载入存案会作废这一次(取消 + 推进代次),之后的进度 / 结果 / 收尾都不再写(见 zeriCaseRestore)
 		const run = beginScanRun(this);
+		this._scanAt = '';
 		this._abort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort(){ this.signal.aborted = true; } };
 		this.setState({
 			scanning: true,
@@ -297,6 +285,7 @@ export default class ZiweiZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: this.state.scanEpoch + 1,
 		});
 		try{
@@ -310,6 +299,7 @@ export default class ZiweiZeriMain extends Component{
 					if(this.unmounted || !scanRunIsCurrent(this, run)){
 						return;
 					}
+					this._scanAt = (p && p.at) || this._scanAt;   // 已扫到的那一刻(取消时写明只扫到哪)
 					this.setState({ progress: p, results: p.partial && p.partial.length ? p.partial : this.state.results });
 				},
 			});
@@ -322,7 +312,8 @@ export default class ZiweiZeriMain extends Component{
 				return;
 			}
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false, progress: null });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 存案 / 快照都写「只扫到 某刻」,不冒充完整结果)
+				this.setState({ scanning: false, progress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } });
 			}else{
 				this.setState({ scanning: false, progress: null, scanErr: (e && e.message) || '择时失败' });
 			}
@@ -375,6 +366,7 @@ export default class ZiweiZeriMain extends Component{
 				tree: this._scanUiTree || this.state.tree,	// 冻结树:与命中行同源(活树曾致条件描述≠结果,复审 F5)
 				results: this.state.results,
 				truncated: this.state.truncated,
+				cancelled: this.state.cancelled,
 				explainAt: (row)=>this.explainRowSync(row),   // 前 N 行判读树(全局可配)
 			});
 			return extra ? `${baseText ? `${baseText}\n\n` : ''}${extra}` : baseText;
@@ -395,7 +387,7 @@ export default class ZiweiZeriMain extends Component{
 			date: mkField(t),
 			time: mkField(t.clone ? t.clone() : t),
 			ad: mkField(1),
-			zone: mkField(geo.zone !== undefined ? geo.zone : '+08:00'),
+			zone: mkField(zeriPlotZone(geo, this.state.pickText, frozen && this._scanGeo)),   // 点选起盘按扫描口径;否则按起盘那天求(随起始日变的时区不配旧钟面)
 			lon: mkField(geo.lon),
 			lat: mkField(geo.lat),
 			gpsLat: mkField(geo.gpsLat),
@@ -443,6 +435,7 @@ export default class ZiweiZeriMain extends Component{
 					onCfgChange={(cfg)=>this.setState({ cfg })}
 					geo={this.state.geo}
 					onGeoChange={this.onGeoChange}
+					onReloadFromBoard={zeriGeoFromFields(this.props.fields) ? this.reloadFromBoard : undefined}
 					options={this.state.options}
 					onOptionsChange={(options)=>this.setState({ options })}
 					optionDefaults={ziweiZeriFullDefaultOptions}
@@ -475,6 +468,7 @@ export default class ZiweiZeriMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

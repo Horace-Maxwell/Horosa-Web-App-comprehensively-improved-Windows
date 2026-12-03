@@ -375,6 +375,11 @@ function makeAdminHandler(ops){
 			if(route === 'POST config'){ return ok({ config: await ops.setConfig(`${b.key}`, b.value) }); }
 			if(route === 'GET proposals'){ const st = u.searchParams.get('status'); return ok({ proposals: await ops.listProposals(st ? { status: st } : {}) }); }
 			if(method === 'POST' && segs[0] === 'proposals' && segs.length === 3){ return ok({ result: await ops.proposal(segs[2], segs[1], b.note) }); }
+			if(route === 'GET websearch'){ return ok({ websearch: await ops.searchStatus() }); }
+			if(route === 'POST websearch'){ return ok({ result: await ops.searchSet(b) }); }
+			if(method === 'POST' && segs[0] === 'websearch' && segs.length === 3 && segs[2] === 'remove'){ return ok({ result: await ops.searchRemove(segs[1]) }); }
+			if(route === 'GET memories'){ return ok({ memories: await ops.listMemories() }); }
+			if(method === 'POST' && segs[0] === 'memories' && segs.length === 3){ return ok({ result: await ops.memory(segs[2], segs[1]) }); }
 			if(route === 'GET ai'){ return ok({ ai: await ops.aiStatus() }); }
 			if(route === 'POST ai/profiles'){ return ok(await ops.aiAdd(b)); }
 			if(profileOp === 'key'){ return ok(await ops.aiKey(segs[2], b)); }
@@ -383,6 +388,7 @@ function makeAdminHandler(ops){
 			if(route === 'POST ai/test'){ return ok({ test: await ops.aiTest(b) }); }
 			if(route === 'POST export'){ return ok({ export: await ops.exportTo(b) }); }
 			if(route === 'POST import'){ return ok({ import: await ops.importFrom(b) }); }
+			if(route === 'POST add-charts'){ return ok({ added: await ops.addCharts(b) }); }
 			if(method === 'POST' && segs[0] === 'actions' && segs.length === 3 && segs[2] === 'undo'){ return ok({ result: await ops.undo(segs[1]) }); }
 			if(route === 'GET scheduler'){ return ok({ scheduler: ops.schedulerStatus() }); }
 			if(method === 'POST' && segs[0] === 'tasks' && segs.length === 3){ return ok({ result: await ops.taskOp(segs[1], segs[2]) }); }
@@ -498,7 +504,7 @@ async function createRuntime(opts){
 	const bridge = {};
 	bridge.exportWrite = (fileName, b64)=>{
 		const name = `${fileName || ''}`;
-		if(!/^[A-Za-z0-9._ -]{1,120}$/.test(name) || name.indexOf('..') >= 0 || !/\.(md|docx|pdf|txt)$/i.test(name)){ return { ok: false, message: '文件名不合规' }; }
+		if(!/^[A-Za-z0-9._ -]{1,120}$/.test(name) || name.indexOf('..') >= 0 || !/\.(md|docx|pdf|txt|csv|json|ndjson)$/i.test(name)){ return { ok: false, message: '文件名不合规' }; }
 		const dir = path.join(headlessDir(), 'exports');
 		fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 		try{ fs.chmodSync(dir, 0o700); }catch(e){ /* noop */ }
@@ -616,10 +622,16 @@ async function createRuntime(opts){
 		'headless-analysis': { get: ()=>(lib.isHeadlessEnabled() ? 'on' : 'off'), set: (v)=>lib.setHeadlessEnabled(onOff(v)) },
 		'private-read': { get: ()=>(lib.isPrivateReadEnabled() ? 'on' : 'off'), set: (v)=>lib.setPrivateReadEnabled(onOff(v)) },
 		'web-fetch': { get: ()=>(lib.isWebFetchEnabled() ? 'on' : 'off'), set: (v)=>lib.setWebFetchEnabled(onOff(v)) },
+		// 联网检索(web_search 工具):开关在这里,引擎与密钥用 ./horosa websearch set(与桌面进阶页「联网检索」同一份档案)
+		'web-search': { get: ()=>(lib.isWebSearchEnabled() ? 'on' : 'off'), set: (v)=>lib.setWebSearchEnabled(onOff(v)) },
 		// 外部客户端限流额度(与外部智能体面板同一份策略;每次调用现读,改完即生效)。调高 = 放宽,终端侧按人工操作处理
 		'calls-per-minute': { get: ()=>`${lib.getExternalPolicy().maxCallsPerMinute}`, set: (v)=>{ const n = intIn(v, 1, 600, 'calls-per-minute'); lib.setExternalPolicy({ maxCallsPerMinute: n }); } },
 		'writes-per-hour': { get: ()=>`${lib.getExternalPolicy().maxAdditivePerHour}`, set: (v)=>{ const n = intIn(v, 0, 10000, 'writes-per-hour'); lib.setExternalPolicy({ maxAdditivePerHour: n }); } },
 		// 定时任务 / 目标任务(与桌面「AI 助手行动能力」两个子开关同键):只在常驻服务(./horosa start / serve,或 MCP 客户端拉起的会话)里到点 / 开跑
+		// 个人口径 / 记忆进不进对话(与桌面进阶页同键;此前无头里没有地方开:口径采纳了也不生效、记忆永远不带)。
+		// 口径文字本身由 AI 提议、人采纳(./horosa proposals);记忆候选由人确认(./horosa memories confirm <id>)
+		persona: { get: ()=>(lib.readPersona().enabled ? 'on' : 'off'), set: (v)=>{ lib.writePersona({ enabled: onOff(v) }); } },
+		'memory-inject': { get: ()=>(lib.readPersona().memoryInject ? 'on' : 'off'), set: (v)=>{ lib.writePersona({ memoryInject: onOff(v) }); } },
 		scheduler: { get: ()=>(lib.isSchedulerEnabled() ? 'on' : 'off'), set: (v)=>lib.setSchedulerEnabled(onOff(v)) },
 		'goal-tasks': { get: ()=>(lib.isGoalEnabled() ? 'on' : 'off'), set: (v)=>lib.setGoalEnabled(onOff(v)) },
 	};
@@ -807,6 +819,39 @@ async function createRuntime(opts){
 		return { dryRun: false, results, warnings, snapshot: snap, keylessProfiles: keyless, sha256, security };
 	}
 
+	// 外部格式批量建命盘:CSV 模板 / QuickChart(.qck)/ AAF(.aaf)。与档案页「从其他软件导入」同一组解析、同一条入库路径
+	// (全新记录、按此刻的新命盘设置补齐;同名同生辰的跳过;不替换任何已有档案)。导入前同样整份数据目录留快照。
+	const ADD_CHARTS_MAX_BYTES = 5 * 1024 * 1024;
+	async function addCharts(b){
+		const file = path.resolve(`${b.path || ''}`);
+		if(!b.path || !fs.existsSync(file)){ throw new Error(`找不到文件:${file}`); }
+		const st = fs.statSync(file);
+		if(!st.isFile()){ throw new Error('要给一个文件'); }
+		if(st.size > ADD_CHARTS_MAX_BYTES){ throw new Error(`文件超过 ${ADD_CHARTS_MAX_BYTES / 1048576} MB 上限`); }
+		const bytes = fs.readFileSync(file);
+		const sha256 = require('crypto').createHash('sha256').update(bytes).digest('hex');
+		if(b.expectSha256 && `${b.expectSha256}` !== sha256){ throw new Error('文件在预览之后变了(内容哈希对不上):重新预览再导入'); }
+		const text = bytes.toString('utf8');
+		const name = file.toLowerCase();
+		const format = name.endsWith('.qck') ? 'qck' : (name.endsWith('.aaf') ? 'aaf' : 'csv');
+		const parsed = format === 'qck' ? lib.parseQckCharts(text) : (format === 'aaf' ? lib.parseAafCharts(text) : lib.parseCsvCharts(text));
+		const records = (parsed && parsed.records) || [];
+		const errors = ((parsed && parsed.errors) || []).slice(0, 200);
+		if(!records.length){ throw new Error(`没有解析出可用的记录:${errors.slice(0, 5).join(';') || '文件格式认不出(CSV 模板列:姓名,性别,生辰,时区,纬度,经度,地点)'}`); }
+		const recs = records.map((r)=>lib.withNewChartDefaults(r, { forStore: true }));
+		const envelope = { format: 'horosa-local-charts', version: 1, charts: recs };
+		const pv = lib.previewLocalChartsBackup(envelope);
+		const preview = { format, parsed: records.length, badLines: errors.length, adds: pv && pv.adds, skipped: pv ? (pv.dupSkips || 0) + (pv.keptLocal || 0) : 0, sample: records.slice(0, 5).map((r)=>`${r.name} ${r.birth}${r.pos ? ` ${r.pos}` : ''}`) };
+		if(b.dryRun){ return { dryRun: true, preview, errors, sha256 }; }
+		flushAll();
+		const snap = path.join(headlessDir(), 'backups', `pre-add-charts-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+		fs.mkdirSync(path.dirname(snap), { recursive: true });
+		if(fs.existsSync(dataDir())){ fs.cpSync(dataDir(), snap, { recursive: true, filter: (src)=>path.basename(src) !== '.lock' }); }
+		const result = lib.importLocalChartsBackup(envelope);
+		flushAll();
+		return { dryRun: false, preview, errors, snapshot: snap, result: { imported: result && result.imported, skipped: result && (result.skipped !== undefined ? result.skipped : result.dupSkips), invalid: result && result.invalid } };
+	}
+
 	// 撤销一条账本动作(与桌面「动作记录 › 撤销」同一函数;AI 只能做、撤销要人来)
 	async function undo(actionId){
 		const id = `${actionId || ''}`.trim();
@@ -828,6 +873,8 @@ async function createRuntime(opts){
 	// ── 任务调度(常驻服务):与桌面任务中心同一套任务库 / 排期 / 错过策略 / 启动对账;执行体是无人值守版 ──
 	// 只在持数据锁的进程里跑(同一数据目录同时只有一个进程持锁 = 只有一个调度者);单次命令(./horosa call)不起调度。
 	const scheduler = makeTaskScheduler(lib, flushAll);
+	// 工具层据此分辨「常驻服务」与「一次性进程」:一次性进程里建的后台任务,进程一退就没了(要跑完才算数的工具见此改为同步)
+	if(globalThis.__HOROSA_HEADLESS_STORE__){ globalThis.__HOROSA_HEADLESS_STORE__.resident = ()=>{ try{ return !!scheduler.status().running; }catch(e){ return false; } }; }
 	const TASK_OPS = ['resume', 'start', 'run', 'pause', 'cancel'];
 	// 人工放行 / 收紧:resume(定时:继续排期)· start(目标:开跑,须常驻)· run(定时:立即跑一次)· pause · cancel
 	async function taskOp(id, op){
@@ -881,6 +928,21 @@ async function createRuntime(opts){
 			return admin.getConfig();
 		},
 		listProposals(opts3){ return lib.listProposals(opts3 || {}); },
+		// 记忆(人工口):列出全部(含候选);确认 / 丢弃候选、启用 / 停用已确认的 —— 记忆会进之后的对话,只能由人来定
+		async listMemories(){ return ((await lib.listMemories()) || []).map((m)=>({ id: m.id, text: m.text, status: m.status, enabled: m.enabled !== false, subject: m.subject, source: m.source, updatedAt: m.updatedAt })); },
+		memory(op, id){
+			if(['confirm', 'discard', 'on', 'off'].indexOf(op) < 0){ throw new Error('操作只能是 confirm / discard / on / off'); }
+			return exclusive(async ()=>{
+				const all = (await lib.listMemories()) || [];
+				const m = all.find((x)=>x && x.id === `${id}`);
+				if(!m){ return { ok: false, code: 'E_RECORD_NOT_FOUND', message: `没有这条记忆 ${id}(./horosa memories 列出)` }; }
+				if(op === 'confirm'){ if(m.status !== 'candidate'){ return { ok: false, code: 'E_ARGS_INVALID', message: '这条已经确认过了' }; } await lib.confirmMemory(m.id); }
+				else if(op === 'discard'){ if(m.status !== 'candidate'){ return { ok: false, code: 'E_ARGS_INVALID', message: '只能丢弃候选;已确认的用 off 停用' }; } await lib.discardCandidate(m.id); }
+				else{ if(m.status !== 'confirmed'){ return { ok: false, code: 'E_ARGS_INVALID', message: '候选要先 confirm' }; } await lib.toggleMemory(m.id, op === 'on'); }
+				flushAll();
+				return { ok: true, id: m.id, op };
+			});
+		},
 		proposal(op, id, note){
 			if(['accept', 'reject', 'revert'].indexOf(op) < 0){ throw new Error('操作只能是 accept / reject / revert'); }
 			return exclusive(async ()=>{
@@ -890,9 +952,42 @@ async function createRuntime(opts){
 			});
 		},
 		aiStatus, aiAdd, aiKey, aiUse, aiRemove, aiTest,
+		// 联网检索档案(引擎 / 地址 / 密钥):密钥只报有没有;存之前同样要求能加密
+		async searchStatus(){
+			const list = (await lib.listSearchProfiles()) || [];
+			return { enabled: lib.isWebSearchEnabled() ? 'on' : 'off', engines: lib.WEB_SEARCH_ENGINES.map((e)=>({ engine: e.value, label: e.label, needsKey: !!e.needsKey, needsBaseUrl: !!e.needsBaseUrl })),
+				profiles: list.map((p)=>({ id: p.id, engine: p.engine, name: p.name || '', baseUrl: p.baseUrl || '', key: `${p.apiKey || ''}`.trim() ? 'set' : 'none', active: p.enabled !== false })) };
+		},
+		searchSet(b){
+			return exclusive(async ()=>{
+				const engine = `${(b && b.engine) || ''}`.trim().toLowerCase();
+				const meta = lib.webSearchEngineMeta(engine);
+				if(!meta){ throw new Error(`没有这个检索引擎 ${engine}(可用:${lib.WEB_SEARCH_ENGINES.map((e)=>e.value).join(' / ')})`); }
+				const baseUrl = `${(b && b.baseUrl) || ''}`.trim();
+				const apiKey = `${(b && b.apiKey) || ''}`.trim();
+				if(meta.needsBaseUrl && !/^https?:\/\//i.test(baseUrl)){ throw new Error(`${engine} 要给服务地址:--base-url http(s)://…`); }
+				if(meta.needsKey && !apiKey){ throw new Error(`${engine} 要给密钥(--key-env 变量名 或 --key-stdin)`); }
+				if(apiKey){ await requireEncryption(); }
+				// 只留一份在用的:其余检索档案改为不启用(与进阶页选一个引擎同)
+				const others = ((await lib.listSearchProfiles()) || []).filter((p)=>p && p.id !== `websearch-${engine}`);
+				for(const p of others){ if(p.enabled !== false){ await lib.saveSearchProfile({ ...p, enabled: false }); } }   // eslint-disable-line no-await-in-loop
+				const saved = await lib.saveSearchProfile({ engine, baseUrl, apiKey, enabled: true });
+				flushAll();
+				return { ok: true, id: saved.id, engine, key: apiKey ? 'set' : 'none', switch: lib.isWebSearchEnabled() ? 'on' : 'off' };
+			});
+		},
+		searchRemove(id){
+			return exclusive(async ()=>{
+				const hit = ((await lib.listSearchProfiles()) || []).find((p)=>p && p.id === `${id}`);
+				if(!hit){ throw new Error(`没有这个检索档案 ${id}(./horosa websearch 列出)`); }
+				await lib.removeSearchProfile(hit.id); flushAll();
+				return { ok: true, id: hit.id };
+			});
+		},
 		// 导入 / 导出 / 撤销 进写入通道:与工具写入串行(导入的快照与恢复之间不会混进别的写入)
 		exportTo: (b)=>exclusive(()=>exportTo(b)),
 		importFrom: (b)=>exclusive(()=>importFrom(b)),
+		addCharts: (b)=>exclusive(()=>addCharts(b)),
 		undo: (id)=>exclusive(()=>undo(id)),
 	};
 	admin.handle = makeAdminHandler(admin);

@@ -1,15 +1,16 @@
 // 紫微 AI 快照正文(宫位总览 / 运限分层 / 叠盘)与右栏起盘信息表
 // 从 ZiWeiMain.js 按职责拆出(门面保留原导入路径与对外导出;读源码的检查读「子模块 + 门面」全集,见 scripts/source-sets.json)。
+import { patternConditionLines } from '../zwPatternText';
 import { ZWEngineOptions } from '../ziweiOptions';
-import { starLightOf } from '../data/ziweiTables';
+import { starLightOf, HOUSES as BOARD_HOUSES } from '../data/ziweiTables';   // BOARD_HOUSES:活盘重排后的宫名与盘面同一张表(交友宫 / 兄弟宫,带「宫」字)
 import * as ZiWeiHelper from '../ZiWeiHelper';
 import { houseName as luckHouseName, houseIdxByBranch as luckHouseIdxByBranch, buildLiunianItems, buildDaxianItems, buildXiaoxianItems, buildLiuyueItems, buildLiuriItems, buildLiushiItems, emptyLuckSel } from '../ZWLuckPanel';
-import { zhongxianOf, childLimits } from '../ziweiCore';   // 沈氏中限四段(与页面同源)
+import { zhongxianOf, childLimits, relabelPalaces } from '../ziweiCore';   // 沈氏中限四段 / 活盘太极点重排(与页面同源)
 import * as ZWConst from '../../../constants/ZWConst';
 import * as ZWText from '../../../constants/ZWText';
 import { leapPrefix } from '../../../utils/lunarText';
 import { isLaiyinPalace } from '../ziweiSchools';
-import { qiShuWei, allBorrowedStars, taiSuiRuGua } from '../ziweiOverlays';
+import { qiShuWei, allBorrowedStars, taiSuiRuGua, gongGanFeiHua } from '../ziweiOverlays';
 import { formatZoneLabel } from '../../../utils/zoneText';   // 时区一律 UTC±HH:MM
 
 function normalizeGan(value){
@@ -228,7 +229,12 @@ function buildZiweiPeriodLines(chart, period){
 		return [];
 	}
 	const arr = (v)=>(Array.isArray(v) ? v : []);
-	const daxianSel = arr(period.daxian);
+	// 大限:按起运岁序第 N 个(daxianOrd)换成该限所在宫,与旧版按宫位序(daxian)合并去重,按岁序排
+	const byAge = daxianItems.slice().sort((a, b)=>a.start - b.start);
+	const daxianSel = arr(period.daxianOrd).map((n)=>(byAge[n - 1] ? byAge[n - 1].mingIndex : null)).filter((x)=>x !== null)
+		.concat(arr(period.daxian))
+		.filter((x, i, all)=>all.indexOf(x) === i)
+		.sort((a, b)=>{ const da = byAge.findIndex((d)=>d.mingIndex === a); const db = byAge.findIndex((d)=>d.mingIndex === b); return da - db; });
 	const liunianSel = arr(period.liunian);
 	const liuyueSel = arr(period.liuyue);
 	const liuriSel = arr(period.liuri);
@@ -407,26 +413,35 @@ export function buildZiWeiSnapshotText(params, result){
 	}
 	const schoolLabel = ZWConst.zwSihuaSchoolLabel(ZWConst.ZWSchool.school);
 	lines.push(`四化流派：${schoolLabel}`);
+	// 晚子时双盘:写明本快照是哪一张(页面切到次日盘时快照随之换成次日盘及其格局)
+	if(Array.isArray(chart.dualLabels)){
+		const which = result && result.dualView === 'next' ? '次日盘（过 23 点换日）' : '当日盘（日不换）';
+		lines.push(`晚子时双盘：本快照按${which}排；${result && result.onPage ? '另一张可在盘面上方切换' : '另一张不在本快照里'}`);
+	}
 	// 传本/排盘开关(非默认才注记,供 AI 知悉本盘用了哪套传本)。
 	const tbNotes = [];
-	if(ZWEngineOptions.daxianSpan !== 10){ tbNotes.push('大限跨度=局数年(钦天)'); }
-	if(ZWEngineOptions.tianmaBasis !== 'month'){ tbNotes.push('天马=年支三合马'); }
-	if(ZWEngineOptions.starSet !== 'full'){ tbNotes.push('星集=精简18星(河洛)'); }
-	if(ZWEngineOptions.sanPan && ZWEngineOptions.sanPan !== 'tian'){ tbNotes.push(`观察盘=${ZWEngineOptions.sanPan === 'di' ? '地盘(身宫起)' : '人盘(福德起)'}`); }
-	if(ZWEngineOptions.shangShi === 'yinyang'){ tbNotes.push('天伤天使=阴阳互换(中州)'); }
+	// 排盘(本地引擎)开关单独记:本盘年份超出本地引擎范围(公元 1~9999 年)时这些开关没有生效,盘按缺省口径排 —— 照实写,不写成已启用
+	const engSkipped = [];
+	const engNote = (t)=>{ if(result && result.localEngineSkipped){ engSkipped.push(t); }else{ tbNotes.push(t); } };
+	if(ZWEngineOptions.daxianSpan !== 10){ engNote('大限跨度=局数年(出处待考)'); }
+	if(ZWEngineOptions.tianmaBasis === 'month'){ engNote('天马=月马'); }
+	if(ZWEngineOptions.starSet !== 'full'){ engNote('星集=精简18星(河洛)'); }
+	if(ZWEngineOptions.sanPan && ZWEngineOptions.sanPan !== 'tian'){ engNote(`观察盘=${ZWEngineOptions.sanPan === 'di' ? '地盘(身宫起)' : '人盘(福德起)'}`); }
+	if(ZWEngineOptions.shangShi === 'yinyang'){ engNote('天伤天使=阴阳互换(中州)'); }
 	const leapLabel = { next: '整月归下月', prev: '整月归上月', split_days: '前后半分割(按实际天数取中点)', split_star_month: '命身下月·月系上月(存疑)', solar_term: '按节气分界(过节归下月)' };
-	if(ZWEngineOptions.leapMonth && ZWEngineOptions.leapMonth !== 'mid_split'){ tbNotes.push(`闰月=${leapLabel[ZWEngineOptions.leapMonth] || ZWEngineOptions.leapMonth}`); }
+	if(ZWEngineOptions.leapMonth && ZWEngineOptions.leapMonth !== 'mid_split'){ engNote(`闰月=${leapLabel[ZWEngineOptions.leapMonth] || ZWEngineOptions.leapMonth}`); }
 	const lateZiLabel = { zi_chu: '子初换日(强制)', midnight_split: '夜子折中', zi_zheng: '子正换日', dual: '双盘(当日/次日)' };
-	if(ZWEngineOptions.lateZi && ZWEngineOptions.lateZi !== 'global'){ tbNotes.push(`晚子时=${lateZiLabel[ZWEngineOptions.lateZi] || ZWEngineOptions.lateZi}`); }
-	if(ZWEngineOptions.yearBoundary === 'lichun'){ tbNotes.push('定年界线=立春(八字口径)'); }
-	if(ZWEngineOptions.huoling === 'nanpai'){ tbNotes.push('火铃=南派(忽略生时)'); }
-	if(ZWEngineOptions.kongNaming === 'book'){ tbNotes.push('空劫=天空/地劫(古本)'); }
-	if(ZWEngineOptions.lifeMasterBy === 'ming_branch'){ tbNotes.push('命主取法=命宫支(经典法)'); }
-	if(ZWEngineOptions.changshengStart === 'huo_tu'){ tbNotes.push('长生十二神=火土同宫(土五起寅)'); }
-	if(ZWEngineOptions.changshengDirection === 'always_forward'){ tbNotes.push('长生十二神=一律顺行(不分阴阳)'); }
-	if(ZWEngineOptions.kongwangStyle === 'single'){ tbNotes.push('截空旬空=只安正空(单星)'); }
+	if(ZWEngineOptions.lateZi && ZWEngineOptions.lateZi !== 'global'){ engNote(`晚子时=${lateZiLabel[ZWEngineOptions.lateZi] || ZWEngineOptions.lateZi}`); }
+	if(ZWEngineOptions.yearBoundary === 'lichun'){ engNote('定年界线=立春(八字口径)'); }
+	if(ZWEngineOptions.huoling === 'nanpai'){ engNote('火铃=南派(忽略生时)'); }
+	if(ZWEngineOptions.kongNaming === 'book'){ engNote('空劫=天空/地劫(古本)'); }
+	if(ZWEngineOptions.lifeMasterBy === 'year_branch'){ tbNotes.push('命主取法=生年支'); }
+	if(ZWEngineOptions.changshengStart === 'huo_tu'){ engNote('长生十二神=火土同宫(土五起寅)'); }
+	if(ZWEngineOptions.changshengDirection === 'always_forward'){ engNote('长生十二神=一律顺行(不分阴阳)'); }
+	else if(ZWEngineOptions.changshengDirection === 'gender'){ engNote('长生十二神=男顺女逆(《全书》)'); }
+	if(ZWEngineOptions.kongwangStyle === 'single'){ engNote('截空旬空=只安正空(单星)'); }
 	const kuiYueLabel = { geng_ma_hu: '庚辛逢马虎(庚年魁午钺寅)', liu_xin_hu_ma: '六辛逢虎马(辛年魁寅钺午)', geng_xin_hu_ma: '庚辛逢虎马(庚辛年魁寅钺午)' };
-	if(ZWEngineOptions.kuiYue && ZWEngineOptions.kuiYue !== 'jia_wu_geng'){ tbNotes.push(`魁钺歌诀=${kuiYueLabel[ZWEngineOptions.kuiYue] || ZWEngineOptions.kuiYue}`); }
+	if(ZWEngineOptions.kuiYue && ZWEngineOptions.kuiYue !== 'jia_wu_geng'){ engNote(`魁钺歌诀=${kuiYueLabel[ZWEngineOptions.kuiYue] || ZWEngineOptions.kuiYue}`); }
 	if(ZWEngineOptions.liuYueBasis === 'taisui'){ tbNotes.push('流月=太岁宫起正月'); }
 	if(ZWEngineOptions.liunianSihuaGan === 'ming_gong_gan'){ tbNotes.push('流年四化=依流年命宫天干'); }
 	if(ZWEngineOptions.flowLuanXi){ tbNotes.push('流曜含流鸾/流喜'); }
@@ -441,6 +456,7 @@ export function buildZiWeiSnapshotText(params, result){
 	if(ZWEngineOptions.borrowPalace){ tbNotes.push('中州借宫(空宫借对宫正曜)'); }
 	if(ZWEngineOptions.taiSuiRuGua){ tbNotes.push('紫云太岁入卦(关系人生肖落宫)'); }
 	if(tbNotes.length){ lines.push(`传本设置：${tbNotes.join('、')}`); }
+	if(engSkipped.length){ lines.push(`未生效的排盘设置：${engSkipped.join('、')}（本盘年份超出本地引擎范围（公元 1~9999 年），盘按缺省口径排）`); }
 	if(yearGan){
 		lines.push(`生年天干：${yearGan}`);
 	}
@@ -463,7 +479,7 @@ export function buildZiWeiSnapshotText(params, result){
 	}
 	if(chart.lifeMaster){ lines.push(`命主：${chart.lifeMaster}`); }
 	if(chart.bodyMaster){ lines.push(`身主：${chart.bodyMaster}`); }
-	if(chart.zidou){ lines.push(`子斗：${chart.zidou}`); }
+	if(chart.zidou){ lines.push(`子年斗君：${chart.zidou}`); }
 	if(chart.doujun){ lines.push(`斗君：${chart.doujun}`); }
 	const infoJu = `${ZWText.ZWMsg[chart.yearPolar] || ''}${ZWText.ZWMsg[chart.gender] || ''} ${chart.wuxingJuText || ''}`.trim();
 	if(infoJu){ lines.push(`命局：${infoJu}`); }
@@ -568,6 +584,8 @@ export function buildZiWeiSnapshotText(params, result){
 		lines.push('[命中格局]');
 		patterns.forEach((p)=>{
 			lines.push(`${p.name}（${p.category || ''}${p.broken ? '·破' : ''}）：${p.duanyi || ''}`);
+			// 成格条件的人话说明(与页面「格局」详情同一份写法):成局条件 / 破格条件 / 出处
+			patternConditionLines(p, { brightnessSource: ZWEngineOptions.brightnessSource }).forEach((l)=>lines.push(`  ${l}`));
 		});
 		lines.push('');
 	}
@@ -585,7 +603,7 @@ export function buildZiWeiSnapshotText(params, result){
 	}
 
 	// 流派叠层 ground-truth（代码计算·禁 AI 编造；仅开关开时注入 → 全关时快照逐字不变）。
-	const overlayLines = buildZiweiOverlayLines(chart);
+	const overlayLines = buildZiweiOverlayLines(chart, params);
 	if(overlayLines.length){ lines.push(...overlayLines); }
 
 	return lines.join('\n');
@@ -594,7 +612,7 @@ export function buildZiWeiSnapshotText(params, result){
 // 河洛气数位/中州借宫/紫云太岁/童限的可读 ground-truth 行(仅对应开关开时产出)。
 // 统一收敛到单一 AI 导出段 [流派叠层]:子技法用「·标题」内联小标题(非方括号/全角段头,不触发段过滤器),
 // 故 AI 导出设置只多一个可勾段(与「运限」条件分析层同范式),而非 4 个常驻空勾框;登记见 aiExport ziwei preset。
-function buildZiweiOverlayLines(chart){
+function buildZiweiOverlayLines(chart, params){
 	if(!chart || !chart.houses){ return []; }
 	const hn = (idx)=>((chart.houses[idx] || {}).name || `#${idx}`);
 	const blocks = [];   // [子标题, [行...]];仅开关开且有数据时入
@@ -621,6 +639,23 @@ function buildZiweiOverlayLines(chart){
 	if(ZWEngineOptions.taiSuiRuGua && Array.isArray(ZWEngineOptions.taiSuiRelatives) && ZWEngineOptions.taiSuiRelatives.length){
 		const t = taiSuiRuGua(chart, ZWEngineOptions.taiSuiRelatives);
 		if(t.length){ blocks.push(['紫云太岁入卦', [t.map((r)=>`生肖${r.branch}${r.role ? `(${r.role})` : ''}→${r.houseIndex >= 0 ? hn(r.houseIndex) : '?'}·${r.dou}`).join('、')]]); }
+	}
+	// 活盘太极点(开活盘且指定了太极点时):以该宫为新命宫,逆布十二人事宫名;星曜地支不动(与盘上点宫立极同一公式)
+	const taijiName = ZWEngineOptions.huoPan && params && params.taijiPalace ? `${params.taijiPalace}` : '';
+	if(taijiName){
+		const bare = (s)=>`${s || ''}`.replace(/宫$/, '');   // 盘上宫名多带「宫」字(官禄宫),齿轮写本名
+		const taijiIdx = chart.houses.findIndex((h)=>h && bare(h.name) === bare(taijiName));
+		const ks = taijiIdx >= 0 ? relabelPalaces(taijiIdx) : null;
+		if(ks){ blocks.push(['活盘太极点', [`以本命${taijiName}为太极点`, chart.houses.map((h, i)=>`${(h.ganzi || '').charAt(1)}·${h.name}→${BOARD_HOUSES[ks[i]]}`).join('、')]]); }
+	}
+	// 宫干飞化表(开了才出):十二宫宫干四化各飞入哪一宫,随所选四化流派;飞回本宫记「自化」
+	if(params && (params.feihuaTable === true || params.feihuaTable === 1 || params.feihuaTable === '1')){
+		const rows = gongGanFeiHua(chart).map((r)=>`${hn(r.houseIndex)}(${r.stem || '?'}):${['禄', '权', '科', '忌'].map((h)=>{
+			const x = r.hua[h];
+			if(!x){ return `${h}—`; }
+			return `${h}${x.star}→${x.houseIndex < 0 ? '盘中无' : (x.houseIndex === r.houseIndex ? '自化' : hn(x.houseIndex))}`;
+		}).join(' ')}`);
+		if(rows.length){ blocks.push(['宫干飞化', rows]); }
 	}
 	if(!blocks.length){ return []; }
 	const out = ['[流派叠层]'];
@@ -653,7 +688,7 @@ export function buildZiWeiInfoData(chart, fields){
 		['姓名', getFieldValue(fields, 'name', '匿名')],
 		['命主', chart.lifeMaster || '—'],
 		['身主', chart.bodyMaster || '—'],
-		['子斗', chart.zidou || '—'],
+		['子年斗君', chart.zidou || '—'],
 		['斗君', chart.doujun || '—'],
 		['命局', ju || '—'],
 		[birthPrefix, nongli.birth || '—'],

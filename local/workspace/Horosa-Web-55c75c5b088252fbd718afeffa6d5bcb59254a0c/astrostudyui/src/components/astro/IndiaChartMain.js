@@ -28,6 +28,7 @@ import { canBuildIndiaChartParams, cloneIndiaFieldsForJyotish } from './indiaMai
 import { fieldsToParams, requestIndiaChartData } from './IndiaChart';
 import { registerStepPrefetcher } from '../../utils/stepPrefetch';
 import { stepPrefetchEnabled } from '../../utils/perfFlags';
+import { shortOptionLabel } from '../../utils/shortOptionLabel';
 // 对外导出面不变:搬进子模块的导出原样重导出
 export { DASHA_SEED_OPTIONS, INDIA_OPTION_FIELD_STATE_MAP, seedIndiaOptionState } from './indiaMain/optionState';
 
@@ -726,89 +727,54 @@ class IndiaChartMain extends Component{
 											return `本派未显示「${tabKeys.map((k)=>_TAB_NAME[k] || k).join(' / ')}」页,本项无可见面,故置灰;切到含该页签的流派即恢复`;
 										};
 										const _deadNak = hiddenNote(['2']);
-										const _deadKaraka = hiddenNote(['9']);
+										const _deadKaraka = hiddenNote(['9', '3']);   // 卡拉卡方案也作用于大运页(AK 定起运、座运 AK 优先、Chara 双主取强):映象页与大运页都不显示才置灰
 										const _deadYuddha = hiddenNote(['4']);
 										const _deadVarga = hiddenNote(['1']);
+										// 收起态只显示短名(括号里的补充说明在展开列表与悬停里看得到;同组短名彼此不重名),免得窄格里只剩半截
+										const opt = (o)=>(<Option key={o.value} value={o.value} label={shortOptionLabel(o.label)} title={o.label}>{o.label}</Option>);
+										const field = (key, label, title, select)=>(
+											<div key={key} className="horosa-india-select-field horosa-india-variant-field" title={title || undefined}>
+												<span>{label}</span>
+												{select}
+											</div>
+										);
+										const sel = (props, options)=>(
+											<Select size="small" style={{ width: '100%' }} dropdownMatchSelectWidth={false} optionLabelProp="label" {...props}>
+												{options.map(opt)}
+											</Select>
+										);
+										const nakField = field('nakCount', '宿数口径', _deadNak,
+											sel({ value: this.state.indiaNakshatraCount, onChange: this.changeNakshatraCount, disabled: !!_deadNak }, AstroConst.INDIA_NAKSHATRA_COUNT_OPTIONS));
+										const specField = (spec)=>{ const _dead = hiddenNote(_TAB_OF_SPEC[spec.key]); return (
+											<div key={spec.key} className="horosa-india-select-field horosa-india-variant-field" title={_dead || spec.tip}>
+												<span>{spec.label}{curVariants[spec.key] ? <em className="horosa-india-variant-dot">·改</em> : null}</span>
+												{sel({ value: curVariants[spec.key] || spec.default, onChange: (v)=>this.changeIndiaDashaVariant(spec.key, v), disabled: !!_dead }, spec.options)}
+											</div>
+										); };
+										const karakaField = field('karaka', 'Chara Kāraka', _deadKaraka,
+											sel({ value: this.state.indiaKarakaScheme, onChange: this.changeKarakaScheme, disabled: !!_deadKaraka }, AstroConst.INDIA_KARAKA_SCHEME_OPTIONS));
+										const yuddhaField = field('yuddha', '星曜战判据', _deadYuddha,
+											sel({ value: this.state.indiaYuddhaCriterion, onChange: this.changeYuddhaCriterion, disabled: !!_deadYuddha }, AstroConst.INDIA_YUDDHA_CRITERION_OPTIONS));
+										// 各组附带的非流派开关项:卡拉卡方案归 Jaimini、星曜战判据归行星状态;宿数口径只改五支页显示、不进计算,单独成「显示口径」组
+										const EXTRA_BEFORE = {};
+										const EXTRA_AFTER = { jaimini: [karakaField], avastha: [yuddhaField] };
+										const groupBox = (key, title, items)=>(
+											<div key={key} className="horosa-india-variant-group">
+												<div className="horosa-india-variant-group-title">{title}<em className="horosa-india-variant-count">{items.length} 项</em></div>
+												{items}
+											</div>
+										);
+										const vargaItems = AstroConst.INDIA_VARGA_VARIANT_CHARTS.map((c)=>field(`varga-${c.key}`, `${c.label.split(' ')[0]} ${c.label.split(' ')[1]}`, _deadVarga,
+											sel({ value: (this.state.indiaVargaVariantMap || {})[String(c.chartnum)] || 'standard', onChange: (v)=>this.changeVargaVariant(c.chartnum, v), disabled: !!_deadVarga }, c.options)));
 										return (
 											<div className="horosa-india-variant-panel">
-												<div className="horosa-india-variant-group">
-													<div className="horosa-india-select-field horosa-india-variant-field" title={_deadNak || undefined}>
-														<span>宿数口径</span>
-														<Select
-															size="small"
-															style={{width: '100%'}}
-															value={this.state.indiaNakshatraCount}
-															onChange={this.changeNakshatraCount}
-															disabled={!!_deadNak}
-															dropdownMatchSelectWidth={false}
-														>
-															{AstroConst.INDIA_NAKSHATRA_COUNT_OPTIONS.map((o)=>(
-																<Option key={o.value} value={o.value}>{o.label}</Option>
-															))}
-														</Select>
-													</div>
-													{AstroConst.INDIA_DASHA_VARIANT_GROUPS.map((grp)=>
-														AstroConst.INDIA_DASHA_VARIANT_SPECS
-															.filter((it)=>it.group === grp.key)
-															.map((spec)=>{ const _dead = hiddenNote(_TAB_OF_SPEC[spec.key]); return (
-																<div key={spec.key} className="horosa-india-select-field horosa-india-variant-field" title={_dead || spec.tip}>
-																	<span>{spec.label}{curVariants[spec.key] ? <em className="horosa-india-variant-dot">·改</em> : null}</span>
-																	<Select
-																		size="small"
-																		style={{width: '100%'}}
-																		value={curVariants[spec.key] || spec.default}
-																		onChange={(v)=>this.changeIndiaDashaVariant(spec.key, v)}
-																		disabled={!!_dead}
-																		dropdownMatchSelectWidth={false}
-																	>
-																		{spec.options.map((o)=>(
-																			<Option key={o.value} value={o.value}>{o.label}</Option>
-																		))}
-																	</Select>
-																</div>
-															); }))}
-													{AstroConst.INDIA_VARGA_VARIANT_CHARTS.map((c)=>(
-														<div className="horosa-india-select-field horosa-india-variant-field" key={c.key} title={_deadVarga || undefined}>
-															<span>{c.label.split(' ')[0]} {c.label.split(' ')[1]}</span>
-															<Select
-																size="small"
-																style={{ width: '100%' }}
-																value={(this.state.indiaVargaVariantMap || {})[String(c.chartnum)] || 'standard'}
-																onChange={(v)=>this.changeVargaVariant(c.chartnum, v)}
-																disabled={!!_deadVarga}
-																dropdownMatchSelectWidth={false}
-															>
-																{c.options.map((o)=>(<Option key={o.value} value={o.value}>{o.label}</Option>))}
-															</Select>
-														</div>
-													))}
-													<div className="horosa-india-select-field horosa-india-variant-field" title={_deadKaraka || undefined}>
-														<span>Chara Kāraka</span>
-														<Select
-															size="small"
-															style={{ width: '100%' }}
-															value={this.state.indiaKarakaScheme}
-															onChange={this.changeKarakaScheme}
-															disabled={!!_deadKaraka}
-															dropdownMatchSelectWidth={false}
-														>
-															{AstroConst.INDIA_KARAKA_SCHEME_OPTIONS.map((o)=>(<Option key={o.value} value={o.value}>{o.label}</Option>))}
-														</Select>
-													</div>
-													<div className="horosa-india-select-field horosa-india-variant-field" title={_deadYuddha || undefined}>
-														<span>星曜战判据</span>
-														<Select
-															size="small"
-															style={{ width: '100%' }}
-															value={this.state.indiaYuddhaCriterion}
-															onChange={this.changeYuddhaCriterion}
-															disabled={!!_deadYuddha}
-															dropdownMatchSelectWidth={false}
-														>
-															{AstroConst.INDIA_YUDDHA_CRITERION_OPTIONS.map((o)=>(<Option key={o.value} value={o.value}>{o.label}</Option>))}
-														</Select>
-													</div>
-												</div>
+												{AstroConst.INDIA_DASHA_VARIANT_GROUPS.map((grp)=>groupBox(grp.key, grp.label, [
+													...(EXTRA_BEFORE[grp.key] || []),
+													...AstroConst.INDIA_DASHA_VARIANT_SPECS.filter((it)=>it.group === grp.key).map(specField),
+													...(EXTRA_AFTER[grp.key] || []),
+												]))}
+												{groupBox('varga', '分盘变体', vargaItems)}
+												{groupBox('display', '显示口径', [nakField])}
 											</div>
 										);
 									})()}

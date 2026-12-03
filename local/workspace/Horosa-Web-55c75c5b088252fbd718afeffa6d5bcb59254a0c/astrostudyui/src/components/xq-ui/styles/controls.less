@@ -233,6 +233,7 @@
 
     .xq-segmented .ant-radio-button-wrapper-checked {
         color: var(--horosa-tab-on-thumb, var(--horosa-on-accent, #fff)) !important;
+        font-weight: 600;
     }
 
     /* 选中观感单一来源:滑块在位时选中项自己不上底、不描边 —— antd 的 solid 选中规则和壳内通用 radio-button 规则
@@ -250,8 +251,8 @@
             linear-gradient(180deg, var(--horosa-tab-seg-gloss, rgba(255, 255, 255, 0.24)), transparent),
             var(--horosa-tab-seg-thumb, var(--horosa-accent)) !important;
         box-shadow:
-            inset 0 0 0 1px var(--horosa-tab-seg-ring, transparent),
-            0 0 6px var(--horosa-tab-glow, transparent) !important;
+            0 0 0 0.5px var(--horosa-tab-seg-ring, transparent),
+            0 1px 2.5px var(--horosa-tab-glow, transparent) !important;
     }
 
     /* JS 滑块:绝对定位金块,transform 由 XQSegmented 内联样式驱动
@@ -266,9 +267,10 @@
         background:
             linear-gradient(180deg, var(--horosa-tab-seg-gloss, rgba(255, 255, 255, 0.24)), transparent),
             var(--horosa-tab-seg-thumb, var(--horosa-accent));
+        /* 浮起的中性滑块:0.5px 细描边 + 1px 下投影(不再是金色光晕) */
         box-shadow:
-            inset 0 0 0 1px var(--horosa-tab-seg-ring, transparent),
-            0 0 6px var(--horosa-tab-glow, transparent);
+            0 0 0 0.5px var(--horosa-tab-seg-ring, transparent),
+            0 1px 2.5px var(--horosa-tab-glow, transparent);
         transition: transform var(--horosa-tab-motion, 200ms) var(--horosa-tab-ease, ease),
             width var(--horosa-tab-motion, 200ms) var(--horosa-tab-ease, ease);
         pointer-events: none;
@@ -658,7 +660,7 @@
 
     // 暗色:搜索钮与输入框同一块平底(亮色那道高光渐变在暗底上是一块灰)
     :root[data-horosa-appearance='dark'] .xq-search.ant-input-search .ant-input-group-addon .ant-btn:not(.ant-btn-primary) {
-        background: var(--horosa-astro-panel, #090b0e);
+        background: var(--horosa-astro-panel, #161410);
         box-shadow: none;
     }
 

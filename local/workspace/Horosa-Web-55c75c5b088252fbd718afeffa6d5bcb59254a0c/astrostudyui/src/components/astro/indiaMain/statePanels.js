@@ -4,6 +4,13 @@
 import IndiaYogaRuleTable from './IndiaYogaRuleTable';
 import { YOGA_CATEGORY_LABELS, YOGA_CATEGORY_ORDER, formatDuration } from './dasha';
 import { getJyotish, dispHouseByNum, formatDegree, getJyotishPlanetStates, getJyotishDasha, resolveJyotishChartObj, indiaDignityLabel } from './jyotishData';
+import { DASHA_SEED_DEFAULT, DASHA_SEED_LABEL } from './optionState';
+
+// Dasha 摘要第一行:起点是月亮 =「月宿」;否则 =「起点宿(所选起点)」
+export function dashaSeedRowLabel(seed){
+	const v = seed || DASHA_SEED_DEFAULT;
+	return v === DASHA_SEED_DEFAULT ? '月宿' : `起点宿（${DASHA_SEED_LABEL[v] || v}）`;
+}
 
 export const statePanelMethods = {
 	renderPanchangaPanel(fields){
@@ -99,7 +106,8 @@ export const statePanelMethods = {
 					<div className="horosa-info-card-title">Dasha 摘要</div>
 					{dasha && dasha.available ? (
 						<>
-							<div className="horosa-info-row"><span>月宿</span><strong>{dasha.moonNakshatra.index}. {dasha.moonNakshatra.name}</strong></div>
+							{/* 大运「起点」不是月亮时,这一格是起点所在的宿(后端按起点黄经取宿),不能写成「月宿」 */}
+							<div className="horosa-info-row"><span>{dashaSeedRowLabel(this.state.dashaSeed)}</span><strong>{dasha.moonNakshatra.index}. {dasha.moonNakshatra.name}</strong></div>
 							<div className="horosa-info-row"><span>起运</span><strong>{dasha.firstLord.label} · {dasha.firstLord.key}</strong></div>
 							<div className="horosa-info-row"><span>出生余额</span><strong>{formatDuration(dasha.firstBalanceYears)}</strong></div>
 							<div className="horosa-info-row"><span>当前大运</span><strong>{dasha.current ? `${dasha.current.lord.label} · ${dasha.current.lord.key}` : '—'}</strong></div>
@@ -547,7 +555,7 @@ export const statePanelMethods = {
 			if(av !== bv){
 				return av - bv;
 			}
-			return a.localeCompare(b);
+			return a.localeCompare(b, 'zh-Hans-CN');
 		});
 		return (
 			<div className="horosa-india-jyotish-panel">

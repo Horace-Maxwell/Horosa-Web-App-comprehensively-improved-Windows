@@ -31,6 +31,8 @@ import AIAnalysisHelpDoc from './AIAnalysisHelpDoc';
 import YizhangjingHelpDoc from './YizhangjingHelpDoc';
 import MingOtherHelpDoc from './MingOtherHelpDoc';
 import AstrodataHelpDoc from './AstrodataHelpDoc';
+import DianjiHelpDoc from './DianjiHelpDoc';
+import VerifyHelpDoc from './VerifyHelpDoc';
 import ZeriHelpDoc from './ZeriHelpDoc';
 
 export const TECHNIQUE_HELP_DOCS = {
@@ -65,6 +67,8 @@ export const TECHNIQUE_HELP_DOCS = {
 	mingother: MingOtherHelpDoc,
 	yizhangjing: YizhangjingHelpDoc,
 	astrodata: AstrodataHelpDoc,
+	dianji: DianjiHelpDoc,
+	verify: VerifyHelpDoc,
 	zeri: ZeriHelpDoc,
 };
 

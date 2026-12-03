@@ -219,7 +219,7 @@ class DunJiaBoard extends Component{
 		const jiColor = (ji)=>ji === '吉' ? '#c41e28' : (ji === '凶' ? 'var(--horosa-text, #1f1f1f)' : 'var(--horosa-muted, #9c9c9c)');
 		const LUOSHU_CN = { 坎: '一', 坤: '二', 震: '三', 巽: '四', 中: '五', 乾: '六', 兑: '七', 艮: '八', 离: '九' };
 		const chip = (text, top)=>(
-			<div style={{ position: 'absolute', top, right: 8, fontSize: 12, lineHeight: '18px', padding: '0 7px', borderRadius: 9, color: '#c41e28', background: 'rgba(196, 30, 40, 0.08)', border: '1px solid rgba(196, 30, 40, 0.35)' }}>{text}</div>
+			<div style={{ position: 'absolute', top, right: 8, fontSize: 12, lineHeight: '18px', padding: '0 7px', borderRadius: 9, color: 'var(--horosa-danger)', background: 'rgba(196, 30, 40, 0.08)', border: '1px solid rgba(196, 30, 40, 0.35)' }}>{text}</div>
 		);
 		return (
 			<div key={`cell_${cell.palaceNum}`} className="horosa-dunjia-cell" style={{ position: 'relative', width: '100%', height: '100%', border: '1px solid var(--horosa-border, #d9d9d9)', borderRadius: 6, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, background: cell.isCenter ? 'var(--horosa-surface-sunken, rgba(140, 140, 140, 0.05))' : 'transparent' }}>

@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/sanshi/main/inputPanel.js b/astrostudyui/src/components/sanshi/main/inputPanel.js
-index 5ea1c238..625fe14c 100644
+index 755c57b5..c7aaaa53 100644
 --- a/astrostudyui/src/components/sanshi/main/inputPanel.js
 +++ b/astrostudyui/src/components/sanshi/main/inputPanel.js
 @@ -15,12 +15,31 @@ import { zeriLockProps } from '../../../divination/zeri/zeriPageCalibre';
@@ -156,8 +156,8 @@ index 5ea1c238..625fe14c 100644
  						    且在时家选了阴盘再切年家会锁死在阴盘、报数定局继续生效却退不出去。 */}
  						<label className="horosa-sanshi-select-field">
  							<span>起局</span>
--							<Select size="small" value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)} onChange={(v)=>this.onOptionChange('qijuMethod', v)}>
-+							<Select size="small" value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)} onChange={(v)=>this.props.onOptionChange('qijuMethod', v)}>
+-							<Select size="small" value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)} onChange={(v)=>this.onOptionChange('qijuMethod', v)} onSelect={(v)=>{ if(v === qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod) && v !== opt.qijuMethod){ this.onOptionChange('qijuMethod', v); } }} dropdownMatchSelectWidth={false}>
++							<Select size="small" value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)} onChange={(v)=>this.props.onOptionChange('qijuMethod', v)} onSelect={(v)=>{ if(v === qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod) && v !== opt.qijuMethod){ this.props.onOptionChange('qijuMethod', v); } }} dropdownMatchSelectWidth={false}>
  								{qijuMethodOptionsFor(opt.paiPanType).map((item)=><Option key={item.value} value={item.value}>{item.label}</Option>)}
  							</Select>
  						</label>
@@ -271,8 +271,8 @@ index 5ea1c238..625fe14c 100644
  						) : null}
  						<label className="horosa-sanshi-select-field">
  							<span>八神取神</span>
--							<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} onChange={(v)=>this.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
-+							<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} onChange={(v)=>this.props.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
+-							<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} disabled={!godsPresetApplies(opt)} title={godsPresetApplies(opt) ? undefined : '飞盘 / 神层取飞的九神按飞布本身取神,八神取神不起作用'} onChange={(v)=>this.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
++							<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} disabled={!godsPresetApplies(opt)} title={godsPresetApplies(opt) ? undefined : '飞盘 / 神层取飞的九神按飞布本身取神,八神取神不起作用'} onChange={(v)=>this.props.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
  								{GODS_PRESET_OPTIONS.map((item)=><Option key={`gp_${item.value}`} value={item.value}>{item.label}</Option>)}
  							</Select>
  						</label>
@@ -285,9 +285,9 @@ index 5ea1c238..625fe14c 100644
  						</label>
  						<label className="horosa-sanshi-select-field">
  							<span>暗干</span>
--							<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false}>
-+							<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.props.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false}>
- 								{ANGAN_MODE_OPTIONS.map((item)=><Option key={`ag_${item.value}`} value={item.value}>{item.label}</Option>)}
+-							<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false} optionLabelProp="label">
++							<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.props.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false} optionLabelProp="label">
+ 								{ANGAN_MODE_OPTIONS.map((item)=><Option key={`ag_${item.value}`} value={item.value} label={item.short || item.label}>{item.label}</Option>)}
  							</Select>
  						</label>
  						<label className="horosa-sanshi-select-field">

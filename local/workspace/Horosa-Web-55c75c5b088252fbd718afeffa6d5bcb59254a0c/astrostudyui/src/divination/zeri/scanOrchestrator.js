@@ -2,10 +2,31 @@
 // 顺序而非并发:后端逐段本就要满算,并发只会挤占本地 CPU;顺序还天然给出进度与可取消点。
 import { fetchElectionScan } from '../../services/electionScan';
 import { splitByMonth, stitchIntervals } from './intervalOps';
-import { wallTextToMs, nonexistentWallDateMessage } from './hourlyScanEngine';
+import { wallTextToMs, msToWallText, nonexistentWallDateMessage } from './hourlyScanEngine';
+import { civilJdnOfDateStr, civilDateStrOfJdn } from '../../utils/dateStrSafe';
+
+const dashDate = (d)=>`${d}`.replace(/\//g, '-');
+// 一段扫完「已扫到哪」:段终点是下一段的起点(自然月边界 = 下月 1 日 00:00,开区间),算到前一天;末段按终点日期时刻
+function scannedThrough(seg){
+	const t = `${seg.endTime || ''}`;
+	if(/^00:00(:00)?$/.test(t)){
+		const jdn = civilJdnOfDateStr(seg.endDate);
+		return Number.isFinite(jdn) ? civilDateStrOfJdn(jdn - 1) : dashDate(seg.endDate);
+	}
+	return `${dashDate(seg.endDate)} ${t.slice(0, 5)}`.trim();
+}
 
 export const MAX_TOTAL_HITS = 1000;
 export const MAX_SPAN_DAYS_TOTAL = 1830; // 前端总范围 ≤5 年(后端每段另有 93 天硬限)
+
+// 起止先后连时刻一起比(此前只比日期:同一天 18:00 → 06:00 放行,后端回英文工程串)。文案与本地引擎同一句
+export const RANGE_INVALID_MSG = '时间范围无效:结束须晚于起始';
+function rangeEndAfterStart(b){
+	const ms = (d, t)=>wallTextToMs(`${dashDate(d)} ${`${t || '00:00'}`.slice(0, 5)}`);
+	const a = ms(b.startDate, b.startTime);
+	const z = ms(b.endDate, b.endTime || '23:59');
+	return !(Number.isFinite(a) && Number.isFinite(z)) || z > a;
+}
 
 function spanDays(startDate, endDate){
 	const p = (d)=>wallTextToMs(String(d).replace(/\//g, '-'));   // 墙钟单一来源(0-99 年不走 Date.UTC)
@@ -24,8 +45,8 @@ export async function runScan({ base, tree, onProgress, signal }){
 		throw new Error(missing);
 	}
 	const total = spanDays(base.startDate, base.endDate);
-	if(!(total >= 0)){
-		throw new Error('时间段无效:结束需晚于开始');
+	if(!(total >= 0) || !rangeEndAfterStart(base)){
+		throw new Error(RANGE_INVALID_MSG);
 	}
 	if(total > MAX_SPAN_DAYS_TOTAL){
 		throw new Error(`时间段过长(${Math.round(total)} 天):最长支持 ${MAX_SPAN_DAYS_TOTAL} 天(约 5 年),请缩小范围`);
@@ -54,7 +75,7 @@ export async function runScan({ base, tree, onProgress, signal }){
 		if(typeof onProgress === 'function'){
 			// 流式:每段完成即回传已拼接的部分区间(真机实抓:重叶多段扫描时结果区恒空白,
 			// 用户等不到全段完成就判定「搜不出来」——命中必须边扫边上屏)。
-			onProgress({ done: i + 1, total: segs.length, hits, partial: stitchIntervals(lists) });
+			onProgress({ done: i + 1, total: segs.length, hits, partial: stitchIntervals(lists), at: scannedThrough(segs[i]) });
 		}
 		if(hits >= MAX_TOTAL_HITS){
 			truncated = true;
@@ -94,7 +115,6 @@ function stitchTextIntervals(lists){
 	});
 	return out;
 }
-const dashDate = (d)=>`${d}`.replace(/\//g, '-');
 
 export async function runSegmentedRemoteScan({ payload, fetchFn, onProgress, signal, maxTotalHits = MAX_TOTAL_HITS, maxSpanDaysTotal = MAX_SPAN_DAYS_TOTAL }){
 	const missing = nonexistentWallDateMessage(payload.startDate, payload.endDate);
@@ -102,8 +122,8 @@ export async function runSegmentedRemoteScan({ payload, fetchFn, onProgress, sig
 		throw new Error(missing);
 	}
 	const total = spanDays(payload.startDate, payload.endDate);
-	if(!(total >= 0)){
-		throw new Error('时间段无效:结束需晚于开始');
+	if(!(total >= 0) || !rangeEndAfterStart(payload)){
+		throw new Error(RANGE_INVALID_MSG);
 	}
 	if(total > maxSpanDaysTotal){
 		throw new Error(`时间段过长(${Math.round(total)} 天):最长支持 ${maxSpanDaysTotal} 天(约 5 年),请缩小范围`);
@@ -134,7 +154,7 @@ export async function runSegmentedRemoteScan({ payload, fetchFn, onProgress, sig
 		lastStats = rsp.stats || lastStats;
 		if(rsp.truncated){ truncated = true; }
 		if(typeof onProgress === 'function'){
-			onProgress({ done: i + 1, total: segs.length, hits, partial: stitchTextIntervals(lists) });
+			onProgress({ done: i + 1, total: segs.length, hits, partial: stitchTextIntervals(lists), at: scannedThrough(segs[i]) });
 		}
 		if(hits >= maxTotalHits){
 			truncated = true;
@@ -151,4 +171,24 @@ export async function runSegmentedRemoteScan({ payload, fetchFn, onProgress, sig
 		truncated,
 		stats: { ...(lastStats || {}), segments: lists.length, evalPoints },
 	};
+}
+
+// 远端家(七政 / 印度)的区间串 → 结果行(流式部分结果与完成时同一套):
+// durationMin 按扫描 zone 的墙钟串手动差分(本机处夏令时时区且区间跨换令时刻,new Date 字符串解析会偏 ±60 分);
+// pickEnd = end 内缩 1 分钟(边界分钟是判定翻转瞬间,本地引擎同律;恰在边界起盘可能落界外侧出上一时辰盘)
+export function remoteIntervalRows(intervals){
+	return (intervals || []).map((iv)=>{
+		const sMs = wallMinuteMs(iv.start);
+		const eMs = wallMinuteMs(iv.end);
+		const ok = Number.isFinite(sMs) && Number.isFinite(eMs);
+		return {
+			start: iv.start,
+			end: iv.end,
+			pick: iv.pick,
+			pickEnd: ok && eMs - sMs > 60000 ? msToWallText(eMs - 60000) : iv.pick,
+			startMs: 0,
+			endMs: 0,
+			durationMin: ok ? Math.max(1, Math.round((eMs - sMs) / 60000)) : 1,
+		};
+	});
 }

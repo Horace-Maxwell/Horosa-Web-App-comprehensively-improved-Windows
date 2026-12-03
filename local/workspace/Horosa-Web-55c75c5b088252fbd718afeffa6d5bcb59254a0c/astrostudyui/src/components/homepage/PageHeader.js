@@ -1,6 +1,6 @@
 import React from 'react';
 import { newChartSeedValue, recordNewChartSeeds, subscribeNewChartSeeds } from '../../utils/newChartSeeds';
-import { Avatar, Dropdown, message, Tooltip } from 'antd';
+import { Avatar, message, Tooltip } from 'antd';
 import blogo from '../../assets/blogo.jpg';
 import appIcon from '../../assets/appicon.png';
 import {
@@ -18,33 +18,23 @@ import {
 import { isDesktopBridgeAvailable as hasUpdateBridge, appVersionLocal } from '../../utils/aiAnalysisDesktop';
 import { makeLazyBoundary } from '../../utils/lazyBoundary';
 import {
-	runAIExport,
-	loadAIExportSettings,
-	saveAIExportSettings,
-	listAIExportTechniqueSettings,
-	listAIExportTechniqueSettingGroups,
-	getSectionGroupsForTechnique,
-	getCurrentAIExportContext,
-	getAIExportEffectiveSectionsForTechnique,
-	AI_EXPORT_SETTINGS_VERSION,
-} from '../../utils/aiExport';
-import {
 	XQButton,
-	XQCheckItem,
 	XQIconButton,
 	XQModal,
 	XQSegmented,
-	XQSelect,
 	XQSettingGroup,
 	XQSettingRow,
-	XQSwitch,
-	XQToolbar, XQInputNumber, } from '../xq-ui';
+	XQToolbar, XQInputNumber, XQDropdown } from '../xq-ui';
 import XQIcon from '../xq-icons';
 import { SCRIPT_HANT, SCRIPT_APPLIED_EVENT, currentScriptMode, setScriptMode } from '../../utils/scriptMode';
 import { normalizeDayBoundary, DAY_BOUNDARY_AFTER23, DAY_BOUNDARY_AFTER24, normalizeLateZiHourMode, LATE_ZI_HOUR_NEXT_DAY, LATE_ZI_HOUR_TODAY, announceDayBoundaryChange, announceLateZiHourChange } from '../../utils/dayBoundary';
 import { normalizeZeriSnapshotMaxRows, normalizeZeriSnapshotExplainRows, ZERI_SNAPSHOT_MAX_ROWS_MIN, ZERI_SNAPSHOT_MAX_ROWS_MAX, ZERI_SNAPSHOT_EXPLAIN_ROWS_MIN, ZERI_SNAPSHOT_EXPLAIN_ROWS_MAX } from '../../utils/zeriSnapshotPrefs';
 import { openExternalUrl, hasTauriInvoke, invokeDesktopCommand } from '../../utils/aiAnalysisDesktop';
 import styles from './PageHeader.less';
+import { attachHeaderDensity } from '../../utils/headerDensity';
+import { HOROSA_OFFICIAL_REPO, HOROSA_LEGAL_URL, HOROSA_RELEASES_URL } from '../../utils/horosaLinks';   // 外链单源
+import { createDeferredResizeObserver } from '../../utils/deferredResizeObserver';
+import { focusIsLost, focusSoft } from '../../utils/focusReturn';
 import { getLayoutViewportWidth } from '../../utils/shellZoom';
 
 // 操作手册正文懒加载:手册注册表连带全部技法手册,打开弹窗才拉(不进首屏)
@@ -61,7 +51,11 @@ const helpLoadingFallback = (
 	</div>
 );
 const TechniqueHelpModalBody = makeLazyBoundary(()=>import(/* webpackChunkName: "technique-help" */ '../help/TechniqueHelpModalBody'), { label: '操作手册', fallback: helpLoadingFallback });
+// AI导出设置弹窗与 AI导出本体都按需载入:utils/aiExport 连带各技法快照构造(数百 KB),首帧用不到(首屏字节预算 ⑥ / 首屏静态图合同)
+const AIExportSettingsModal = makeLazyBoundary(()=>import(/* webpackChunkName: "ai-export-settings" */ './AIExportSettingsModal'), { label: 'AI导出设置', silent: true });
 const preloadHelpBody = ()=>{ try{ const p = TechniqueHelpModalBody.preload(); if(p && p.catch){ p.catch(()=>{}); } }catch(e){ /* 预热失败静默:点开时走正常路径 */ } };
+// 指到「设置」就预取「AI导出设置」弹窗件(菜单里点它时通常已就绪);预取失败静默,点开时由 openAIExportSettings 明说
+const preloadAIExportSettings = ()=>{ try{ const p = AIExportSettingsModal.preload(); if(p && p.catch){ p.catch(()=>{}); } }catch(e){ /* 同上 */ } };
 
 // 帮助弹窗宽:最多 1200,不超过布局视口的 92%(手册左栏菜单 + 右栏正文要并排放下)
 function helpModalWidth(){
@@ -69,18 +63,16 @@ function helpModalWidth(){
 	return Math.min(1200, Math.round((getLayoutViewportWidth() || 1024) * 0.92));
 }
 
-// Windows 发行版:「关于」内的法律文档与官方下载渠道指向本平台仓库(windows-adaptations #23)。
-const HOROSA_OFFICIAL_REPO = 'https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows';
-const HOROSA_LEGAL_URL = `${HOROSA_OFFICIAL_REPO}/tree/main/docs/legal`;
-const HOROSA_RELEASES_URL = `${HOROSA_OFFICIAL_REPO}/releases`;
 function openHorosaLink(url){
-	if(!url){ return; }
+	// 「关于」里的链接只开官方渠道(官方仓库下的法律文档 / 发布页),与对话框里「请仅从官方渠道下载」同一口径
+	// 只开官方仓库本身或其下的页面(单纯前缀判断会放过同前缀的别的仓库名)
+	const u = String(url || '');
+	if(!u || !(u === HOROSA_OFFICIAL_REPO || u.indexOf(`${HOROSA_OFFICIAL_REPO}/`) === 0 || u.indexOf(`${HOROSA_OFFICIAL_REPO}#`) === 0)){ return; }
 	// 桌面 webview 无新窗口处理,window.open 被吞 → 点了无反应;走壳 open_external_url_command(数据库页同款)。
 	// 壳命令失败 / 网页端的 window.open 回落都在 openExternalUrl 里,它从不 reject。
 	openExternalUrl(url);
 }
 
-const Option = XQSelect.Option;
 const PAGE_LABELS = {
 	astrochart: '占星',
 	direction: '星运',
@@ -111,72 +103,25 @@ const PAGE_LABELS = {
 	xuanshi: '玄学史',
 	astrodata: '数据库',
 	zeri: '择日',
+	dianji: '典籍',
+	verify: '验证',
 };
 
 function PageHeader(props){
 	const [aiSettingVisible, setAiSettingVisible] = React.useState(false);
 	const [globalSettingVisible, setGlobalSettingVisible] = React.useState(false);
 	const [astroHelpVisible, setAstroHelpVisible] = React.useState(false);
+	// 页头随可用宽逐级收紧(utils/headerDensity:先收命令字,再收品牌字与「新命盘」字,最后收紧间距)
+	const headerBoxRef = React.useRef(null);
+	const [headerDensity, setHeaderDensity] = React.useState(0);
+	React.useEffect(()=>attachHeaderDensity(headerBoxRef.current, setHeaderDensity, createDeferredResizeObserver), []);
 	// 关弹窗的收起动画期间正文还要在(否则弹窗先缩成只剩标题与底栏);动画结束 afterClose 才卸,下次打开重新停在当前技法
 	const [astroHelpMounted, setAstroHelpMounted] = React.useState(false);
 	React.useEffect(()=>{ if(astroHelpVisible){ setAstroHelpMounted(true); } }, [astroHelpVisible]);
 	const [aboutVisible, setAboutVisible] = React.useState(false);
 	const [aboutVersion, setAboutVersion] = React.useState('');
-	// useState 实参每次渲染都急切求值:listAIExportTechniqueSettings 遍历全部技法并解析快照缓存,
-	//   页头无 memo 且订阅整状态 → 任意盘面状态变化都白跑一遍。改惰性初始化(只在首帧算一次,返回值不变)。
-	const [aiSettingData, setAiSettingData] = React.useState(()=>loadAIExportSettings());
-	const aiSettingDataRef = React.useRef(aiSettingData);
-	const aiSettingOpenedRef = React.useRef(null);   // 打开弹窗时的设置快照(取消回滚用)
-	const [aiSettingTechs, setAiSettingTechs] = React.useState(()=>listAIExportTechniqueSettings());
-	const [aiSettingKey, setAiSettingKey] = React.useState('astrochart');
-
-	// 分组只在弹窗打开时按 aiSettingTechs 算一次(此前 render 里直接调 listAIExportTechniqueSettingGroups(),
-	//   弹窗开过一次后每次渲染都重算整套快照选项);数据真值仍是 aiSettingTechs。
-	const aiSettingGroups = React.useMemo(()=>(aiSettingVisible ? listAIExportTechniqueSettingGroups() : []), [aiSettingVisible, aiSettingTechs]);
-	const currentSettingTech = aiSettingTechs.find((item)=>item.key === aiSettingKey) || null;
-	const currentSettingOptions = currentSettingTech && currentSettingTech.options ? currentSettingTech.options : [];
-	const currentSettingSupportsPlanetInfo = !!(currentSettingTech && currentSettingTech.supportsPlanetInfo);
-	const currentSettingSupportsAstroMeaning = !!(currentSettingTech && currentSettingTech.supportsAstroMeaning);
-	const currentSettingMeaningTitle = currentSettingTech && currentSettingTech.astroMeaningTitle
-		? currentSettingTech.astroMeaningTitle
-		: '占星注释（仅AI导出）：';
-	const currentSettingMeaningCheckbox = currentSettingTech && currentSettingTech.astroMeaningCheckbox
-		? currentSettingTech.astroMeaningCheckbox
-		: '在对应分段输出星/宫/座/相/希腊点释义';
-	const currentSettingSelected = (()=>{
-		const sections = aiSettingData && aiSettingData.sections ? aiSettingData.sections : {};
-		if(Array.isArray(sections[aiSettingKey])){
-			return sections[aiSettingKey];
-		}
-		// [独立复核修] 未自定义基底=有效段(剔默认关段),与挂载侧面板同源(AIAnalysisMain 同款)。
-		// 否则默认关段谎报已勾,且用户取消任一普通段保存后默认关段被静默转显式开(机制第四点破口)。
-		const effective = getAIExportEffectiveSectionsForTechnique(aiSettingKey, aiSettingData);
-		if(Array.isArray(effective) && effective.length){
-			return effective;
-		}
-		return currentSettingOptions.slice(0);
-	})();
-	const currentSettingPlanetInfo = (()=>{
-		const map = aiSettingData && aiSettingData.planetInfo ? aiSettingData.planetInfo : {};
-		const one = map && map[aiSettingKey] ? map[aiSettingKey] : null;
-		if(!one){
-			return {
-				showHouse: 1,
-				showRuler: 1,
-			};
-		}
-		return {
-			showHouse: one && (one.showHouse === 1 || one.showHouse === true) ? 1 : 0,
-			showRuler: one && (one.showRuler === 1 || one.showRuler === true) ? 1 : 0,
-		};
-	})();
-	const currentSettingAstroMeaning = (()=>{
-		const map = aiSettingData && aiSettingData.astroMeaning ? aiSettingData.astroMeaning : {};
-		const one = map && map[aiSettingKey] ? map[aiSettingKey] : null;
-		return {
-			enabled: one && (one.enabled === 1 || one.enabled === true) ? 1 : 0,
-		};
-	})();
+	const [aiSettingMounted, setAiSettingMounted] = React.useState(false);   // 弹窗件第一次打开时才载入
+	const [aiSettingOpenSeq, setAiSettingOpenSeq] = React.useState(0);
 
 	function changeAppearanceMode(mode){
 		if(props.dispatch){
@@ -292,8 +237,15 @@ function PageHeader(props){
 		}
 	}
 
+	// 选完导出项菜单收起:焦点回「AI导出」按钮(APG 菜单按钮:执行菜单项后焦点回到菜单按钮),不停在已收起的菜单项上丢到 body。
+	// 挪焦点放到下一拍(下拉已收起;下拉还开着时挪焦点会把它的开合弄反);导出本身照旧当拍就做
+	function onAIExportMenuClick(info){
+		setTimeout(()=>{ if(focusIsLost('.ant-dropdown-hidden')){ focusTrigger(aiExportBtnRef.current); } }, 0);
+		onAIExportClick(info);
+	}
 	async function onAIExportClick({key}){
 		try{
+			const { runAIExport } = await import('../../utils/aiExport');
 			const ret = await runAIExport(key);
 			if(ret && ret.ok){
 				message.success(ret.message);
@@ -306,179 +258,63 @@ function PageHeader(props){
 		}
 	}
 
+	// 从「设置」下拉打开的弹窗(AI导出设置 / 全局设置 / 关于):弹窗记下的触发元素是下拉里的菜单项,关掉时菜单已收起、
+	// 焦点还不回去,落到 body(下一次 Tab 从页头第一个按钮重来)。关完(afterClose)把焦点交回「设置」按钮 ——
+	// 只在焦点确实丢了时才交,不抢用户已经点到别处的焦点(WCAG 2.2 SC 2.4.3;APG 对话框:关闭时焦点回到打开它的控件)
+	const settingsBtnRef = React.useRef(null);
+	// 焦点丢了 = 在 body 上、停在已看不见的元素上(已收起的菜单项 —— WebKit 随后会把它丢到 body),
+	// 或停在正在收起的「设置」族弹窗里(afterClose 时弹窗内容还没 display:none)。只认这一族弹窗壳:
+	// 收起的同时别处又弹出的确认框里的焦点不算丢,不把它抢回遮罩后面
+	const SETTINGS_RETURN_WRAP = 'horosa-settings-return-wrap';
+	function refocusSettingsButton(){
+		const b = settingsBtnRef.current;
+		if(b && focusIsLost(`.${SETTINGS_RETURN_WRAP}, .ant-dropdown-hidden`)){ focusSoft(b); }
+	}
+	// 从下拉菜单打开弹窗 / 抽屉之前,先把焦点放回下拉的触发按钮:弹窗 / 抽屉记下的「打开它的控件」就是这个按钮,关掉时自己交回
+	// (此前记下的是菜单项 —— 菜单收起后看不见,聚焦失败,焦点落到 body)。鼠标点选时程序聚焦不显示焦点环(:focus-visible)。
+	// 触发按钮一律按 ref 拿,不按读屏名查(界面切繁体后读屏名就地改写,按简体字查就查不到)
+	function focusTrigger(el){ focusSoft(el); }
+	const newChartMoreRef = React.useRef(null);
+	const [accountMenuOpen, setAccountMenuOpen] = React.useState(false);
+	// 焦点进不进菜单看是怎么打开的:键盘(回车 / 空格)打开的进菜单;指针悬停展开的不动焦点 —— 否则在输入框里打字时鼠标路过账户名,
+	// 焦点就被拉进菜单、字打不进去,菜单收起后焦点还会停在已收起的菜单上
+	const [accountKbOpen, setAccountKbOpen] = React.useState(false);
+	function onAccountOpenChange(v){
+		setAccountMenuOpen(!!v);
+		if(!v){ setAccountKbOpen(false); }
+	}
+	function onAccountKeyDown(e){
+		if(e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar'){
+			e.preventDefault();
+			const next = !accountMenuOpen;
+			setAccountKbOpen(next);
+			setAccountMenuOpen(next);
+		}
+	}
+	// 受控开合:选了菜单项要自己收起(受控时 antd 不替我们收);打开抽屉放到下一拍、先把焦点放回账户钮(同「设置」下拉)
+	function onAccountMenuClick(info){
+		onAccountOpenChange(false);
+		setTimeout(()=>{ focusTrigger(accountRef.current); if(typeof props.onMenuClick === 'function'){ props.onMenuClick(info); } }, 0);
+	}
+	const aiExportBtnRef = React.useRef(null);
+	const accountRef = React.useRef(null);
+
+	// 打开 AI导出设置:弹窗件(AIExportSettingsModal)每次打开自己按当前设置与所在技法初始化;页头只管开与第几次开
 	function openAIExportSettings(){
-		const settings = loadAIExportSettings();
-		const techs = listAIExportTechniqueSettings();
-		const current = getCurrentAIExportContext();
-		let key = techs.length ? techs[0].key : 'astrochart';
-		if(current && current.key){
-			const found = techs.find((item)=>item.key === current.key);
-			if(found){
-				key = found.key;
-			}
-		}
-		setAiSettingData(settings);
-		setAiSettingTechs(techs);
-		setAiSettingKey(key);
-		// 记住打开时的设置:弹窗内每次改动即时落盘(下方 effect,供导出实时预览),
-		// 「取消 / 关闭」须回滚到打开时的快照,否则以为放弃的改动已生效、「保存设置」形同虚设。
-		try{ aiSettingOpenedRef.current = JSON.parse(JSON.stringify(settings)); }catch(e){ aiSettingOpenedRef.current = settings; }
+		setAiSettingMounted(true);
+		setAiSettingOpenSeq((n)=>n + 1);
 		setAiSettingVisible(true);
-	}
-
-	function onAISettingCancel(){
-		const snap = aiSettingOpenedRef.current;
-		if(snap){
-			const restored = saveAIExportSettings(snap);
-			aiSettingDataRef.current = restored;
-			setAiSettingData(restored);
+		// 弹窗件是按需载入的静默件(载不下来只记控制台):载不下来就收回「开着」并明说,不留点了没反应的菜单项,
+		// 也免得后台重试成功后弹窗过一阵突然弹出
+		let p = null;
+		try{ p = AIExportSettingsModal.preload(); }catch(e){ p = Promise.reject(e); }
+		if(p && p.catch){
+			p.catch(()=>{
+				setAiSettingVisible(false);
+				message.error('「AI导出设置」没能载入,请稍后再点一次;一直打不开就重启星阙');
+			});
 		}
-		setAiSettingVisible(false);
 	}
-
-	function onAISettingSave(){
-		const saved = saveAIExportSettings(aiSettingDataRef.current);
-		aiSettingDataRef.current = saved;
-		setAiSettingData(saved);
-		setAiSettingVisible(false);
-		message.success('AI导出设置已保存');
-	}
-
-	function onAISettingOptionsChange(vals){
-		const arr = Array.isArray(vals) ? vals.map((item)=>`${item}`) : [];
-		setAiSettingData((prev)=>{
-			const sections = {
-				...(prev && prev.sections ? prev.sections : {}),
-				[aiSettingKey]: arr,
-			};
-			const next = {
-				...(prev || {}),
-				version: AI_EXPORT_SETTINGS_VERSION,
-				sections,
-			};
-			aiSettingDataRef.current = next;
-			return next;
-		});
-	}
-
-	function onAISettingToggleOption(item){
-		const key = `${item}`;
-		const selected = currentSettingSelected.indexOf(key) >= 0;
-		const next = selected
-			? currentSettingSelected.filter((rec)=>rec !== key)
-			: currentSettingSelected.concat([key]);
-		onAISettingOptionsChange(next);
-	}
-
-	// 全局导出偏好(格式 v1/v2 · PDF/Word 附页面截图):非 per-technique,随设置对象整体保存。
-	function onAISettingPrefChange(patch){
-		setAiSettingData((prev)=>{
-			const next = {
-				...(prev || {}),
-				version: AI_EXPORT_SETTINGS_VERSION,
-				prefs: { ...((prev && prev.prefs) || {}), ...(patch || {}) },
-			};
-			aiSettingDataRef.current = next;
-			return next;
-		});
-	}
-
-	function onAISettingSelectAll(){
-		onAISettingOptionsChange(currentSettingOptions.slice(0));
-	}
-
-	function onAISettingClear(){
-		onAISettingOptionsChange([]);
-	}
-
-	function onAISettingResetDefault(){
-		setAiSettingData((prev)=>{
-			const sections = {
-				...(prev && prev.sections ? prev.sections : {}),
-			};
-			const planetInfo = {
-				...(prev && prev.planetInfo ? prev.planetInfo : {}),
-			};
-			const astroMeaning = {
-				...(prev && prev.astroMeaning ? prev.astroMeaning : {}),
-			};
-			delete sections[aiSettingKey];
-			delete planetInfo[aiSettingKey];
-			delete astroMeaning[aiSettingKey];
-			const next = {
-				...(prev || {}),
-				version: AI_EXPORT_SETTINGS_VERSION,
-				sections,
-				planetInfo,
-				astroMeaning,
-			};
-			aiSettingDataRef.current = next;
-			return next;
-		});
-	}
-
-	function onAISettingPlanetInfoChange(field, checked){
-		setAiSettingData((prev)=>{
-			const current = prev && prev.planetInfo && prev.planetInfo[aiSettingKey]
-				? prev.planetInfo[aiSettingKey]
-				: { showHouse: 1, showRuler: 1 };
-			const nextOne = {
-				showHouse: current.showHouse === 1 || current.showHouse === true ? 1 : 0,
-				showRuler: current.showRuler === 1 || current.showRuler === true ? 1 : 0,
-			};
-			nextOne[field] = checked ? 1 : 0;
-			const next = {
-				...(prev || {}),
-				version: AI_EXPORT_SETTINGS_VERSION,
-				sections: {
-					...(prev && prev.sections ? prev.sections : {}),
-				},
-				planetInfo: {
-					...(prev && prev.planetInfo ? prev.planetInfo : {}),
-					[aiSettingKey]: nextOne,
-				},
-				astroMeaning: {
-					...(prev && prev.astroMeaning ? prev.astroMeaning : {}),
-				},
-			};
-			aiSettingDataRef.current = next;
-			return next;
-		});
-	}
-
-	function onAISettingAstroMeaningChange(checked){
-		setAiSettingData((prev)=>{
-			const next = {
-				...(prev || {}),
-				version: AI_EXPORT_SETTINGS_VERSION,
-				sections: {
-					...(prev && prev.sections ? prev.sections : {}),
-				},
-				planetInfo: {
-					...(prev && prev.planetInfo ? prev.planetInfo : {}),
-				},
-				astroMeaning: {
-					...(prev && prev.astroMeaning ? prev.astroMeaning : {}),
-					[aiSettingKey]: {
-						enabled: checked ? 1 : 0,
-					},
-				},
-			};
-			aiSettingDataRef.current = next;
-			return next;
-		});
-	}
-
-	React.useEffect(()=>{
-		aiSettingDataRef.current = aiSettingData;
-	}, [aiSettingData]);
-
-	React.useEffect(()=>{
-		if(!aiSettingVisible){
-			return;
-		}
-		saveAIExportSettings(aiSettingData);
-	}, [aiSettingData, aiSettingVisible]);
 
 	// 此前判 window.horosaDesktop.exportDiagnostics(全仓无定义)→ 菜单项永不出现;改判壳 invoke 可用(与存储健康弹窗同一命令)。
 	function hasDesktopBridge(){
@@ -525,7 +361,7 @@ function PageHeader(props){
 
 	let usermenu = [{
 		key: 'chartlist',
-		label: menuLabel('astro', '我的星盘列表')
+		label: menuLabel('astro', '我的命盘列表')
 	},{
 		key: 'caselist',
 		label: menuLabel('note', '管理事盘')
@@ -638,7 +474,12 @@ function PageHeader(props){
 		label: menuLabel('help', '关于星阙')
 	}]);
 
-	function onAstroSettingsClick({key}){
+	// 菜单项点下时下拉还开着:等它收起(下一拍)再把焦点放回「设置」、再开弹窗 / 抽屉 —— 下拉还开着时就挪焦点,
+	// 下拉的键盘处理会把开合状态弄反(下一次在「设置」上按回车反而收起,真 WebKit 实测隔一次打不开)
+	function onAstroSettingsClick(info){
+		setTimeout(()=>{ focusTrigger(settingsBtnRef.current); handleAstroSettingsKey(info); }, 0);
+	}
+	function handleAstroSettingsKey({key}){
 		if(key === 'toggleScript'){
 			toggleScript();
 			return;
@@ -687,7 +528,10 @@ function PageHeader(props){
 		label: menuLabel('astro', '命盘列表')
 	}];
 
-	function onAstroNewChartMenuClick({key}){
+	function onAstroNewChartMenuClick(info){
+		setTimeout(()=>{ focusTrigger(newChartMoreRef.current); handleAstroNewChartKey(info); }, 0);
+	}
+	function handleAstroNewChartKey({key}){
 		if(key === 'now'){
 			recalcChart();
 			return;
@@ -703,19 +547,20 @@ function PageHeader(props){
 	}
 
 	return (
-		<div className={`${styles.userbox} ${styles.astroUserbox}`}>
+		<div ref={headerBoxRef} className={`${styles.userbox} ${styles.astroUserbox}`} data-density={headerDensity}>
 				<div className={styles.astroBrand}>
-					<Dropdown menu={{items: horosaqr}} placement="bottomLeft" trigger={['click']} overlayClassName={styles.brandQrDropdown}>
-						<button className={`${styles.brandButton} ${styles.astroBrandButton}`} type="button">
+					<XQDropdown menu={{items: horosaqr}} placement="bottomLeft" trigger={['click']} overlayClassName={styles.brandQrDropdown}>
+						{/* 页头收紧到 2 / 3 档时字被藏起来、只剩图标:按钮自带名字与悬停提示(与其它收成图标的按钮同一做法) */}
+						<button className={`${styles.brandButton} ${styles.astroBrandButton}`} type="button" aria-label="星阙" title={Number(headerDensity) >= 2 ? '星阙' : undefined}>
 							<span className={`${styles.brandMark} ${styles.astroBrandMark}`}><XQIcon name="astro" /></span>
 							<span className={`${styles.brandText} ${styles.astroBrandText}`}>星阙</span>
 						</button>
-					</Dropdown>
+					</XQDropdown>
 					<div className={styles.astroNewChartGroup}>
-						<XQButton className={styles.astroPrimaryCommand} size="small" iconName="newChart" onClick={newChart}>新命盘</XQButton>
-						<Dropdown menu={{items: astroNewChartMenu, onClick: onAstroNewChartMenuClick}} placement="bottomLeft" trigger={['click']}>
-							<XQIconButton className={styles.astroSplitButton} size="small" iconName="chevronDown" label="" />
-						</Dropdown>
+						<XQButton className={styles.astroPrimaryCommand} size="small" iconName="newChart" onClick={newChart} aria-label="新命盘" title={headerDensity >= 2 ? '新命盘' : undefined}>新命盘</XQButton>
+						<XQDropdown menu={{items: astroNewChartMenu, onClick: onAstroNewChartMenuClick}} placement="bottomLeft" trigger={['click']} autoFocus>
+							<XQIconButton ref={newChartMoreRef} className={styles.astroSplitButton} size="small" iconName="chevronDown" label="" aria-label="更多命盘操作" aria-haspopup="menu" />
+						</XQDropdown>
 					</div>
 				</div>
 				{/* 🔴 标题栏内的 Tooltip 一律 placement="bottom":antd 默认 top,而标题栏紧贴窗口顶边,
@@ -727,15 +572,18 @@ function PageHeader(props){
 						<XQIcon name="chevronDown" />
 					</button>
 				</Tooltip>
+				{/* 右组(命令 + 工具)包一层:页头三列 = 左组 / 当前模块 / 右组,左右两列等分剩余宽(1fr auto 1fr),
+				    当前模块落在正中且永远不与两侧相压(两侧内容比半宽长时那一列按内容宽撑开、模块随之偏一点,而不是盖上去) */}
+				<div className={styles.astroRightGroup}>
 				<div className={styles.astroCommandCenter}>
-					<Dropdown menu={{items: aiExportMenu, onClick: onAIExportClick}} placement="bottom" trigger={['click']}>
-						<XQButton className={styles.astroHeaderCommand} size="small" iconName="aiExport">AI导出</XQButton>
-					</Dropdown>
-					<Dropdown menu={{items: astroSettingsMenu, onClick: onAstroSettingsClick}} placement="bottom" trigger={['click']}>
-						<XQButton className={styles.astroHeaderCommand} size="small" iconName="settings">设置</XQButton>
-					</Dropdown>
+					<XQDropdown menu={{items: aiExportMenu, onClick: onAIExportMenuClick}} placement="bottom" trigger={['click']} autoFocus>
+						<XQButton ref={aiExportBtnRef} className={styles.astroHeaderCommand} size="small" iconName="aiExport" aria-haspopup="menu" aria-label="AI导出" title={headerDensity >= 1 ? 'AI导出' : undefined}>AI导出</XQButton>
+					</XQDropdown>
+					<XQDropdown menu={{items: astroSettingsMenu, onClick: onAstroSettingsClick}} placement="bottom" trigger={['click']} autoFocus>
+						<XQButton ref={settingsBtnRef} className={styles.astroHeaderCommand} size="small" iconName="settings" aria-haspopup="menu" aria-label="设置" title={headerDensity >= 1 ? '设置' : undefined} onMouseEnter={preloadAIExportSettings} onFocus={preloadAIExportSettings}>设置</XQButton>
+					</XQDropdown>
 					{/* 指针移上 / 键盘聚焦就开始拉手册分包:点开时多半已就绪 */}
-					<XQButton className={styles.astroHeaderCommand} size="small" iconName="help" onMouseEnter={preloadHelpBody} onFocus={preloadHelpBody} onClick={()=>setAstroHelpVisible(true)}>帮助</XQButton>
+					<XQButton className={styles.astroHeaderCommand} size="small" iconName="help" aria-label="帮助" title={headerDensity >= 1 ? '帮助' : undefined} onMouseEnter={preloadHelpBody} onFocus={preloadHelpBody} onClick={()=>setAstroHelpVisible(true)}>帮助</XQButton>
 				</div>
 				<div className={styles.astroUtilityBar}>
 					{/* 亮色配色档切换(仅亮色显示):古典宣纸 ↔ 经典白色,只换配色变量其余零动。
@@ -743,30 +591,37 @@ function PageHeader(props){
 					    切换昼夜时主题钮不移位(用户诉求:主题钮固定不动)。 */}
 					{(props.resolvedAppearance || props.appearanceMode) !== 'dark' ? (
 						<Tooltip title={`亮色配色：${getLightFlavorLabel(lightFlavor)}。点击切换 古典宣纸 / 经典白色。`} placement="bottom">
-							<XQIconButton className={styles.astroRoundButton} size="small" iconName="sideStyle" onClick={cycleLightFlavor} />
+							<XQIconButton className={styles.astroRoundButton} size="small" iconName="sideStyle" aria-label="切换配色" onClick={cycleLightFlavor} />
 						</Tooltip>
 					) : null}
 					<Tooltip title={`主题：${appearanceLabel}。点击切换昼夜模式。`} placement="bottom">
-						<XQIconButton className={styles.astroRoundButton} size="small" iconName="theme" data-appearance-toggle="1" onClick={cycleAppearanceMode} />
+						<XQIconButton className={styles.astroRoundButton} size="small" iconName="theme" aria-label="切换昼夜模式" data-appearance-toggle="1" onClick={cycleAppearanceMode} />
 					</Tooltip>
 					<div className={styles.astroHeaderDivider} />
 					{/* 🔴 placement 必须显式 bottomRight:本触发器是标题栏最右一枚,antd 默认 bottomLeft
 					    会从触发器左边缘向右展开 → 菜单越过窗口右界被裁,「管理命盘」只剩「管理」。
 					    同排其余 Dropdown 都显式给了 placement,唯独这枚漏了(2026-08-01 实测)。 */}
-					<Dropdown menu={{
+					{/* 账户菜单(管理命盘 / 管理事盘 / 命盘分布 / 新增命盘;「命盘分布」只有这里能进):指针悬停照旧展开;
+					    键盘 Tab 停得上、回车 / 空格开合、方向键进菜单,选完焦点回这里(WCAG 2.2 SC 2.1.1;APG 菜单按钮) */}
+					<XQDropdown menu={{
 							items: menu,
-							onClick: props.onMenuClick}}
+							onClick: onAccountMenuClick}}
 							placement="bottomRight"
+							open={accountMenuOpen}
+							onOpenChange={onAccountOpenChange}
+							autoFocus={accountKbOpen}
 					>
-						<span className={`${styles.account} ${styles.astroAccount}`}>
+						<span ref={accountRef} className={`${styles.account} ${styles.astroAccount}`} role="button" tabIndex={0} aria-haspopup="menu" aria-expanded={accountMenuOpen} aria-label={`${username}：命盘与事盘管理`} onKeyDown={onAccountKeyDown}>
 							{avatarcomp}
 							<span className={styles.name}>{username}</span>
 						</span>
-					</Dropdown>
+					</XQDropdown>
+				</div>
 				</div>
 				<XQModal
 					title={`${currentPageLabel} · 操作手册`}
 					open={astroHelpVisible}
+					centered   /* 窗口矮时整框居中,页脚「知道了」不落到窗口下面 */
 					afterClose={()=>setAstroHelpMounted(false)}
 					onCancel={()=>setAstroHelpVisible(false)}
 					width={helpModalWidth()}
@@ -780,183 +635,17 @@ function PageHeader(props){
 						<TechniqueHelpModalBody currentTab={props.currentTab} currentSubTab={props.currentSubTab} compact={helpModalWidth() < 760} bodyClassName={styles.astroHelpBody} />
 					) : null}
 				</XQModal>
-				<XQModal
-					title="AI导出设置"
-					open={aiSettingVisible}
-					onCancel={onAISettingCancel}
-					width={640}
-					footer={(
-						<XQToolbar className={styles.aiSettingFooter}>
-							<XQButton size="small" onClick={onAISettingCancel}>取消</XQButton>
-							<XQButton size="small" variant="primary" onClick={onAISettingSave}>保存设置</XQButton>
-						</XQToolbar>
-					)}
-				>
-					{/* 与星盘设置抽屉同一套设置语法:组卡 + 行(文字在左、开关在右)+ 勾选格 */}
-					<div className={`horosa-setting-body ${styles.aiSettingModal}`}>
-						<XQSettingGroup title="通用（全部技法）">
-							<XQSettingRow
-								label="新版导出格式 v2（表格化排版）"
-								hint="关闭 = 经典 v1 格式"
-								control={(
-									<XQSwitch
-										size="small"
-										checked={(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.format) === 'v2'}
-										onChange={(on)=>onAISettingPrefChange({ format: on ? 'v2' : 'v1' })}
-									/>
-								)}
-							/>
-							<XQSettingRow
-								label="PDF/Word 附当前页面截图"
-								hint="导出 PDF、Word 时把当前页面的截图附在正文前"
-								control={(
-									<XQSwitch
-										size="small"
-										checked={!(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.attachScreenshot === false)}
-										onChange={(on)=>onAISettingPrefChange({ attachScreenshot: !!on })}
-									/>
-								)}
-							/>
-							{/* 图例只在 v2 格式下拼装:v1 时整行置灰并注明,免「开了不带图例」的哑弹。 */}
-							<XQSettingRow
-								data-ai-export-legend="1"
-								label="附「图例」术语速查"
-								badge={(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.format) !== 'v2' ? '仅 v2 格式' : null}
-								hint="紫微 / 八字 / 星盘的术语对照;随新版 v2 格式拼装,经典 v1 格式不带图例"
-								disabled={(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.format) !== 'v2'}
-								control={(
-									<XQSwitch
-										size="small"
-										disabled={(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.format) !== 'v2'}
-										checked={!!(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.legend === true)}
-										onChange={(on)=>onAISettingPrefChange({ legend: !!on })}
-									/>
-								)}
-							/>
-							{/* 命主实况:当前命盘本人填写的问卷与断事日志等,缺省不附;只附在这张命盘本人的导出上 */}
-							<XQSettingRow
-								data-ai-export-subject-facts="1"
-								label="附「命主实况」"
-								hint="当前载入的是已存命盘时,把你为这张盘填写的「命主实况」附在导出末尾;卜卦、择日、占卜术数等导出不附"
-								control={(
-									<XQSwitch
-										size="small"
-										checked={!!(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.subjectFacts === true)}
-										onChange={()=>onAISettingPrefChange({ subjectFacts: !(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.subjectFacts === true) })}
-									/>
-								)}
-							/>
-						</XQSettingGroup>
-						<XQSettingGroup
-							title="导出分段"
-							hint={currentSettingOptions.length ? `${currentSettingOptions.filter((item)=>currentSettingSelected.indexOf(item) >= 0).length} / ${currentSettingOptions.length}` : null}
-							extra={(
-								<React.Fragment>
-									<button type="button" className="xq-setting-group-action" onClick={onAISettingSelectAll}>全选</button>
-									<button type="button" className="xq-setting-group-action" onClick={onAISettingClear}>清空</button>
-									<button type="button" className="xq-setting-group-action" onClick={onAISettingResetDefault}>恢复默认</button>
-								</React.Fragment>
-							)}
-						>
-							<XQSettingRow
-								label="选择技法"
-								hint="每个技法各记一份勾选"
-								control={(
-									<XQSelect
-										size='small'
-										style={{width: 280}}
-										value={aiSettingKey}
-										showSearch
-										optionFilterProp='children'
-										onChange={(val)=>setAiSettingKey(val)}
-									>
-										{/* [YE] 73 项按术数域分组(+搜索);数据仍以 aiSettingTechs 为真值,分组只是展示。 */}
-										{aiSettingGroups.map((group)=>(
-											<XQSelect.OptGroup key={group.title} label={group.title}>
-												{group.items.map((item)=>(
-													<Option key={item.key} value={item.key}>{item.label}</Option>
-												))}
-											</XQSelect.OptGroup>
-										))}
-									</XQSelect>
-								)}
-							/>
-							{currentSettingOptions.length ? (()=>{
-								// [YE] 厚技法(印占/三式)段清单按 tab 语义两级分组渲染;无规则技法平铺现状。纯展示层,存储零变更。
-								const sectionGroups = getSectionGroupsForTechnique(aiSettingKey, currentSettingOptions);
-								const renderChecks = (items)=>(
-									<div className="xq-setting-checks">
-										{items.map((item)=>(
-											<XQCheckItem
-												key={item}
-												compact
-												checked={currentSettingSelected.indexOf(item) >= 0}
-												onClick={()=>onAISettingToggleOption(item)}
-											>
-												{item}
-											</XQCheckItem>
-										))}
-									</div>
-								);
-								return (
-									<div className={styles.aiSettingChecks}>
-										{!sectionGroups ? (
-											<div className="xq-setting-block">{renderChecks(currentSettingOptions)}</div>
-										) : sectionGroups.map((group)=>(
-											<div key={group.title} className="xq-setting-block">
-												<div className="xq-setting-subtitle">{group.title}</div>
-												{renderChecks(group.items)}
-											</div>
-										))}
-									</div>
-								);
-							})() : (
-								<div className="xq-setting-note">当前技法暂未检测到可选分段，请先在该技法完成一次排盘后再设置。</div>
-							)}
-						</XQSettingGroup>
-						{currentSettingSupportsPlanetInfo ? (
-							<XQSettingGroup title="星曜后天信息">
-								<XQSettingRow
-									label="显示星曜宫位"
-									control={(
-										<XQSwitch
-											size="small"
-											checked={currentSettingPlanetInfo.showHouse === 1}
-											onChange={(on)=>onAISettingPlanetInfoChange('showHouse', !!on)}
-										/>
-									)}
-								/>
-								<XQSettingRow
-									label="显示星曜主宰宫"
-									control={(
-										<XQSwitch
-											size="small"
-											checked={currentSettingPlanetInfo.showRuler === 1}
-											onChange={(on)=>onAISettingPlanetInfoChange('showRuler', !!on)}
-										/>
-									)}
-								/>
-							</XQSettingGroup>
-						) : null}
-						{currentSettingSupportsAstroMeaning ? (
-							<XQSettingGroup title={currentSettingMeaningTitle}>
-								<XQSettingRow
-									label={currentSettingMeaningCheckbox}
-									control={(
-										<XQSwitch
-											size="small"
-											checked={currentSettingAstroMeaning.enabled === 1}
-											onChange={(on)=>onAISettingAstroMeaningChange(!!on)}
-										/>
-									)}
-								/>
-							</XQSettingGroup>
-						) : null}
-					</div>
-				</XQModal>
+				{/* AI导出设置弹窗懒加载(连带整套导出链,不进首屏):第一次打开才挂上,之后常驻(收起动画照常) */}
+				{aiSettingMounted ? (
+					<AIExportSettingsModal open={aiSettingVisible} openSeq={aiSettingOpenSeq} onClose={()=>setAiSettingVisible(false)} onAfterClose={refocusSettingsButton} wrapClassName={SETTINGS_RETURN_WRAP} />
+				) : null}
 				<XQModal
 					title="全局设置"
 					open={globalSettingVisible}
+					afterClose={refocusSettingsButton}
+					wrapClassName={SETTINGS_RETURN_WRAP}
+					centered
+					className="horosa-fit-viewport-modal"   /* 内容区按窗口高封顶、自己滚,页脚「完成」始终在视野里 */
 					onCancel={()=>setGlobalSettingVisible(false)}
 					width={560}
 					footer={(
@@ -1024,7 +713,7 @@ function PageHeader(props){
 								hint="AI 快照「命中时段」清单的段数上限；页面表格仍逐行全列"
 								control={(
 									<React.Fragment>
-										<XQInputNumber size="small" min={ZERI_SNAPSHOT_MAX_ROWS_MIN} max={ZERI_SNAPSHOT_MAX_ROWS_MAX} precision={0} style={{ width: 84 }} value={normalizeZeriSnapshotMaxRows(props.zeriSnapshotMaxRows)} onChange={(v)=>changeZeriSnapshotPref('zeriSnapshotMaxRows', v)} />
+										<XQInputNumber size="small" aria-label="AI 快照命中清单最多列出几段" min={ZERI_SNAPSHOT_MAX_ROWS_MIN} max={ZERI_SNAPSHOT_MAX_ROWS_MAX} precision={0} style={{ width: 84 }} value={normalizeZeriSnapshotMaxRows(props.zeriSnapshotMaxRows)} onChange={(v)=>changeZeriSnapshotPref('zeriSnapshotMaxRows', v)} />
 										<span className={styles.settingUnit}>段</span>
 									</React.Fragment>
 								)}
@@ -1035,7 +724,7 @@ function PageHeader(props){
 								control={(
 									<React.Fragment>
 										<span className={styles.settingUnit}>前</span>
-										<XQInputNumber size="small" min={ZERI_SNAPSHOT_EXPLAIN_ROWS_MIN} max={ZERI_SNAPSHOT_EXPLAIN_ROWS_MAX} precision={0} style={{ width: 84 }} value={normalizeZeriSnapshotExplainRows(props.zeriSnapshotExplainRows)} onChange={(v)=>changeZeriSnapshotPref('zeriSnapshotExplainRows', v)} />
+										<XQInputNumber size="small" aria-label="清单前几段附判读树" min={ZERI_SNAPSHOT_EXPLAIN_ROWS_MIN} max={ZERI_SNAPSHOT_EXPLAIN_ROWS_MAX} precision={0} style={{ width: 84 }} value={normalizeZeriSnapshotExplainRows(props.zeriSnapshotExplainRows)} onChange={(v)=>changeZeriSnapshotPref('zeriSnapshotExplainRows', v)} />
 										<span className={styles.settingUnit}>段</span>
 									</React.Fragment>
 								)}
@@ -1047,6 +736,8 @@ function PageHeader(props){
 				<XQModal
 					title="关于星阙"
 					open={aboutVisible}
+					afterClose={refocusSettingsButton}
+					wrapClassName={SETTINGS_RETURN_WRAP}
 					onCancel={()=>setAboutVisible(false)}
 					width={460}
 					footer={(

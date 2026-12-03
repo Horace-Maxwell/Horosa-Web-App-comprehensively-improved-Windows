@@ -3,11 +3,13 @@ import { markInteractionStart } from '../../utils/perfMark';
 import { parseYearFromDateStr, addDisplayYears, displayYearDiff, parseDateParts } from '../../utils/dateStrSafe';
 import { civilLocalDate, civilYmdOfLocalDate } from '../../utils/civilCalendar';
 import { julianDayIndex } from '../../utils/julianDayIndex';
-import { XQSpin } from '../xq-ui';
+import { XQSpin, XQState } from '../xq-ui';
+import DateTime from '../comp/DateTime';
 import { Solar } from 'lunar-javascript';
 import { BaziMonthTime, NaYin, SixtyJiaZi } from '../../constants/ZWConst';
 import { fetchPreciseJieqiYear } from '../../utils/preciseCalcBridge';
-import { buildFlowMonthsByYear } from '../../utils/baziLunarLocal';
+import { buildFlowMonthsByYear, baziFlowYearOfDate } from '../../utils/baziLunarLocal';
+import { isLunarJsYearReliable } from '../../utils/lunarDomainGuard';
 import { baziAgeValue } from './baziAgeText';
 
 const GANS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
@@ -293,12 +295,18 @@ export function buildSmallYears(value, birthYear, firstStartYear, dayStem, ageSt
 	});
 }
 
-function buildYearItems(luck, dayStem, ageStyle){
+export function buildYearItems(luck, dayStem, ageStyle){
 	if(!luck){
 		return [];
 	}
 	if(luck.type === 'small'){
-		return luck.years || [];
+		// 「流年」轴上显示当年的流年干支(纳音随之);小运干支另放 xiaoyunPillar(进细盘的大运列)。
+		// 此前轴上直接显示 pillar(= 小运):2026 年生的人流年行写成戊寅、己卯,与细盘流年列(丙午、丁未)对不上;
+		// 流月的兜底起法也按小运的天干起五虎遁,月份干支跟着错
+		return (luck.years || []).map((y)=>{
+			const ln = y.liunianPillar || y.pillar;
+			return { ...y, pillar: ln, xiaoyunPillar: y.pillar, foot: ln ? ln.naYin : y.foot };
+		});
 	}
 	const sub = Array.isArray(luck.raw && luck.raw.subDirect) ? luck.raw.subDirect : [];
 	return Array.from({ length: 10 }).map((_, idx)=>{
@@ -341,9 +349,15 @@ function buildMonthItems(yearItem, dayStem, jieqiYears){
 		}catch(e){ /* 落回 BaziMonthTime fallback */ }
 	}
 	if(Array.isArray(flowMonths) && flowMonths.length){
+		// 末一个节气月(丑月)止于次年立春(此前按起始日 +30 天,与 AI 指定流日的窗口差一天)
+		let nextLichun = null;
+		try{
+			const nextYearMonths = buildFlowMonthsByYear(Number(yearItem.year) + 1, null, dayStem);
+			nextLichun = nextYearMonths && nextYearMonths.length ? nextYearMonths[0] : null;
+		}catch(e){ nextLichun = null; }
 		return flowMonths.map((item, idx, arr)=>{
 			const startSolar = Solar.fromYmd(item.year, item.month, item.day || 1);
-			const next = arr[idx + 1];
+			const next = arr[idx + 1] || nextLichun;
 			const endSolar = next ? Solar.fromYmd(next.year, next.month, next.day || 1) : startSolar.next(30);
 			const pillar = normalizePillar(item, dayStem);
 			return {
@@ -442,7 +456,7 @@ function buildDayItems(monthItem, dayStem){
 // 键覆盖了每个构建器的全部形参，故「命中 ⇒ 输出逐字段相同」，不可能返回陈旧内容。
 // 另一重收益：命中时返回的是**同一个数组/同一批 item 对象**，于是下游一环的键（luck / year / month）
 // 也随之引用稳定，整条链一路命中。
-// 容量 4：足以同时容纳「render 口径(jieqiYears=undefined)」与「emitSelection 口径(this.state.jieqiYears)」
+// 容量 4：render 与 emitSelection 同用 this.state.jieqiYears 口径,节气年到位前后两代可同时驻留
 // 两套调用，且不改任何调用点的实参（保持既有行为逐字不变）。
 const DERIVE_CACHE_MAX = 4;
 function memoDerive(store, keys, compute){
@@ -548,16 +562,20 @@ class BaZiLuckFlowPanel extends Component{
 	resetSelection(value){
 		const dayStem = this.getDayStem(value);
 		const luckItems = this.luckItemsOf(value, dayStem, this.props.showXiaoyun !== false, this.props.ageStyle);
-		const now = new Date();
+		// 「今天」按本盘时区的钟面(不在本盘时区的电脑上,本机日期可能已差一天)
+		const zone = this.props.jieqiParams && this.props.jieqiParams.zone;
+		const now = DateTime.wallClockForChart(zone);
+		// 今天属于哪个流年:与年柱同口径以立春换年(1 月 1 日到立春前仍是上一年),不按公历年号
+		const flowYear = baziFlowYearOfDate(now, zone);
 		let luck = luckItems.find((item)=>{
 			if(item.type === 'small'){
 				const years = item.years || [];
-				return years.some((year)=>year.year === now.getFullYear());
+				return years.some((year)=>year.year === flowYear);
 			}
-			return now.getFullYear() >= item.startYear && now.getFullYear() < addDisplayYears(item.startYear, 10);
+			return flowYear >= item.startYear && flowYear < addDisplayYears(item.startYear, 10);
 		}) || luckItems[0];
 		const years = this.yearItemsOf(luck, dayStem, this.props.ageStyle);
-		const year = years.find((item)=>item.year === now.getFullYear()) || years[0];
+		const year = years.find((item)=>item.year === flowYear) || years[0];
 		const months = this.monthItemsOf(year, dayStem, this.state.jieqiYears);
 		const month = months.find((item)=>now >= item.startDate && now < item.endDate) || months[0];
 		const days = this.dayItemsOf(month, dayStem);
@@ -606,7 +624,7 @@ class BaZiLuckFlowPanel extends Component{
 			luckRaw: luck && luck.raw ? luck.raw : null,
 			yearRaw: (isSmall || !(year && year.raw)) ? null : year.raw,
 			// 小运期：小运干支(year.pillar)入大运列、当年流年(year.liunianPillar)入流年列。
-			luckPillar: (luck && luck.pillar) ? luck.pillar : (isSmall && year ? year.pillar : null),
+			luckPillar: (luck && luck.pillar) ? luck.pillar : (isSmall && year ? (year.xiaoyunPillar || year.pillar) : null),
 			yearPillar: year ? ((isSmall && year.liunianPillar) ? year.liunianPillar : year.pillar) : null,
 			monthPillar: month && month.pillar ? month.pillar : null,
 			dayPillar: day && day.pillar ? day.pillar : null,
@@ -628,7 +646,12 @@ class BaZiLuckFlowPanel extends Component{
 		if(!year){
 			return;
 		}
-		const years = [year, year + 1].filter((item, idx, arr)=>arr.indexOf(item) === idx);
+		// 本地历法引擎可靠域内,流月起讫直接取本地精确节气(buildFlowMonthsByYear),不读这份后端节气 —— 不白发请求;
+		// 域外(公元前 / 万年后)才要后端节气定流月起讫。次年按历史纪年加(没有公元 0 年)
+		if(isLunarJsYearReliable(year) && isLunarJsYearReliable(year + 1)){
+			return;
+		}
+		const years = [year, addDisplayYears(year, 1)].filter((item, idx, arr)=>arr.indexOf(item) === idx);
 		if(years.every((item)=>this.state.jieqiYears[item] || this.state.jieqiLoading[item])){
 			return;
 		}
@@ -684,32 +707,53 @@ class BaZiLuckFlowPanel extends Component{
 		return four.day && four.day.stem && four.day.stem.cell ? four.day.stem.cell : '';
 	}
 
+	// 每一行是一组单选:整行只占一个 Tab 停顿(选中那格可聚焦),左右键 / Home / End 在行内换选并把焦点带过去;
+	// 读屏读「流年 单选组 · 2026 丙午 已选」。此前每格一个 Tab 停顿(四行约六十个)、选中态只在样式上
+	onAxisKeyDown(e, items, selectedId, onClick){
+		const keys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+		if(!items.length || !(e.key in keys || e.key === 'Home' || e.key === 'End')){ return; }
+		e.preventDefault();
+		const cur = Math.max(0, items.findIndex((it)=>it.id === selectedId));
+		const next = e.key === 'Home' ? 0 : (e.key === 'End' ? items.length - 1 : Math.min(items.length - 1, Math.max(0, cur + keys[e.key])));
+		if(next === cur && items[cur].id === selectedId){ return; }
+		const host = e.currentTarget;
+		onClick(items[next]);
+		setTimeout(()=>{
+			const btn = host && host.querySelectorAll('[role="radio"]')[next];
+			if(btn && btn.focus){ btn.focus(); }
+		}, 0);
+	}
+
 	renderAxis(label, badge, items, selectedId, onClick, className){
+		const hasSelected = items.some((it)=>it.id === selectedId);
+		// horosa_panel_ready_v1(复核补接·四轴唯一咽喉):点一格(或在行内用方向键 / Home / End 换选)大运/流年/流月/流日
+		// 会同时改写中栏细盘(BaZiFineChart 的 flowSelection 高亮/大运流年列)与右栏神煞(BaZiFlowGodsSection)
+		// —— 正是 owner 验收口径里的「任意单次操作」。但顶层 markInteractionStart 只在
+		// pages/index.js 的 fields 派发处打，这条路径此前【既无 start 也无 end】= 永远量不到。
+		// 起点打在这里（用户点下 / 按键的同步时刻，早于 setState 与整条构建链）；终点在
+		// BaZi.onFlowSelectionChange 的 setState 回调里，且只认 _userFlowClick 置起的这一次
+		// —— 避免 resetSelection（数据到位后自发的一次 emit）抢走 requestBazi 那条样本。
+		// 鼠标与键盘两条入口共用 pick,两边都打点。
+		const pick = (item)=>{
+			markInteractionStart('bazi');
+			this._userFlowClick = true;
+			onClick(item);
+		};
 		return (
 			<div className={`horosa-bazi-flow-row ${className || ''}`}>
 				<div className="horosa-bazi-flow-label">
 					<strong data-vertical-label="">{label}</strong>   {/* 有意竖排的栏名(定宽 1.2em),版面巡检据此不判逐字竖排 */}
 					{badge ? <span>{badge}</span> : null}
 				</div>
-				<div className="horosa-bazi-flow-axis">
-					{/* horosa_panel_ready_v1(复核补接·四轴唯一咽喉):点一格大运/流年/流月/流日会同时改写
-					    中栏细盘(BaZiFineChart 的 flowSelection 高亮/大运流年列)与右栏神煞(BaZiFlowGodsSection)
-					    —— 正是 owner 验收口径里的「任意单次操作」。但顶层 markInteractionStart 只在
-					    pages/index.js 的 fields 派发处打，这条路径此前【既无 start 也无 end】= 永远量不到。
-					    起点打在这里（用户点下的同步时刻，早于 setState 与整条构建链）；终点在
-					    BaZi.onFlowSelectionChange 的 setState 回调里，且只认 _userFlowClick 置起的这一次
-					    —— 避免 resetSelection（数据到位后自发的一次 emit）抢走 requestBazi 那条样本。 */}
-					{items.map((item)=>this.renderItem(item, item.id === selectedId, ()=>{
-						markInteractionStart('bazi');
-						this._userFlowClick = true;
-						onClick(item);
-					}))}
+				<div className="horosa-bazi-flow-axis" role="radiogroup" aria-label={label}
+					onKeyDown={(e)=>this.onAxisKeyDown(e, items, selectedId, pick)}>
+					{items.map((item, idx)=>this.renderItem(item, item.id === selectedId, ()=>pick(item), (hasSelected ? item.id === selectedId : idx === 0) ? 0 : -1))}
 				</div>
 			</div>
 		);
 	}
 
-	renderItem(item, selected, onClick){
+	renderItem(item, selected, onClick, tabIndex){
 		const pillar = item.pillar || {};
 		const labelOnly = item.labelOnly;
 		const stemStyle = pillar.stemColor ? { color: pillar.stemColor } : undefined;
@@ -718,6 +762,9 @@ class BaZiLuckFlowPanel extends Component{
 			<button
 				type="button"
 				key={item.id}
+				role="radio"
+				aria-checked={selected}
+				tabIndex={tabIndex}
 				className={`horosa-bazi-flow-item ${selected ? 'is-selected' : ''} ${labelOnly ? 'is-label-only' : ''}`}
 				onClick={onClick}
 			>
@@ -753,7 +800,9 @@ class BaZiLuckFlowPanel extends Component{
 		if(!this.props.fullValue){
 			return (
 				<div className="horosa-bazi-flow-loading" style={{ minHeight: typeof height === 'number' ? height - 80 : 320 }}>
-					<span>{this.props.error || '暂无行运数据'}</span>
+					{this.props.error
+						? <XQState status="error" title="行运没算出来" error={this.props.error} onRetry={this.props.onRetry} />
+						: <span>暂无行运数据</span>}
 				</div>
 			);
 		}
@@ -762,7 +811,7 @@ class BaZiLuckFlowPanel extends Component{
 		const luck = luckItems.find((item)=>item.id === this.state.luckId) || luckItems[0];
 		const yearItems = this.yearItemsOf(luck, dayStem, this.props.ageStyle);
 		const year = yearItems.find((item)=>item.id === this.state.yearId) || yearItems[0];
-		const monthItems = this.monthItemsOf(year, dayStem);
+		const monthItems = this.monthItemsOf(year, dayStem, this.state.jieqiYears);
 		const month = monthItems.find((item)=>item.id === this.state.monthId) || monthItems[0];
 		const dayItems = this.dayItemsOf(month, dayStem);
 		const day = dayItems.find((item)=>item.id === this.state.dayId) || dayItems[0];

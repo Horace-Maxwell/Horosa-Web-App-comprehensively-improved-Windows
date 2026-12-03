@@ -21,7 +21,7 @@ import {
 import { saveModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { scriptWordAttrs } from '../../utils/scriptMode';
 import { openKentangCaseDrawer, getKentangSavedCasePayload } from '../../utils/kentangCaseSave';
-import { safeJsonStringifyToStorage, safeJsonParseFromStorage } from '../../utils/safeStorage';
+import { definePageSettings } from '../../utils/pageSettingsStore';
 import SpaceTimePanel, { buildDateTimeFromFields } from '../comp/SpaceTimePanel';
 import { sideSectionIcon } from '../../constants/sideSectionIcons';
 import { ownedBoxSizeRef, narrowBoardVars } from '../../utils/boxSizeVars';
@@ -49,6 +49,15 @@ const DEFAULT_PERSIST = {
 	seedMode: 'random', display: 'simp', category: 'general',
 	zhuVisible: { ...DEFAULT_LINGQI_ZHU_VISIBLE },
 };
+// 排盘设置跨会话保留(全站单源件;旧版自己写的平铺格式读一次即换成统一格式)。
+// 「手动」种子来源不进候选:种子本身是逐卦输入、不保留,记了「手动」= 重开后每次都起种子 0 那一卦(与塔罗同口径)。
+// 注家显示是一组子开关:只落亲手改的那一个子键(saveMapEntry)。棋数 / 手动种子 / 所问是每一卦的输入,不进。
+export const LINGQI_PAGE_SETTINGS = definePageSettings('horosa.lingqi.settings.v1', {
+	seedMode: { label: '种子来源', def: 'random', oneOf: ['random', 'time_seed'] },
+	display: { label: '文字', def: 'simp', oneOf: ['simp', 'orig'] },
+	category: { label: '问类', def: 'general', oneOf: LINGQI_CATEGORY_OPTIONS.map((o)=>o.value) },
+	zhuVisible: { label: '注家显示', type: 'map', keys: Object.keys(DEFAULT_LINGQI_ZHU_VISIBLE).reduce((acc, k)=>{ acc[k] = { def: DEFAULT_LINGQI_ZHU_VISIBLE[k] }; return acc; }, {}) },
+}, { legacyFlat: true });
 
 class LingQiMain extends Component {
 	shouldComponentUpdate(nextProps, nextState) {
@@ -58,10 +67,8 @@ class LingQiMain extends Component {
 
 	constructor(p) {
 		super(p);
-		const stored = safeJsonParseFromStorage(STORE_KEY) || {};
-		// 「手动」种子来源不记(种子本身是逐卦输入、不保留;记了「手动」= 重开后每次都起种子 0 那一卦,与塔罗同口径);
-		// 旧版存过 'manual' 的回落缺省。
-		if (stored.seedMode === 'manual') { delete stored.seedMode; }
+		// 旧版存过 'manual' 的,读回时不在候选里 → 回落缺省(设置件逐字段校验)
+		const stored = LINGQI_PAGE_SETTINGS.load();
 		this.state = {
 			...DEFAULT_PERSIST,
 			...stored,
@@ -112,23 +119,15 @@ class LingQiMain extends Component {
 		}
 	}
 
-	// ── 设置持久化(只存显示口径) ──
-	persist(patch) {
-		const next = {
-			seedMode: this.state.seedMode, display: this.state.display,
-			category: this.state.category, zhuVisible: this.state.zhuVisible,
-			...patch,
-		};
-		if (next.seedMode === 'manual') {
-			// 手动只留法不留数 → 不记;库里仍是上一次的「随机 / 时间」
-			const prev = safeJsonParseFromStorage(STORE_KEY) || {};
-			next.seedMode = prev.seedMode && prev.seedMode !== 'manual' ? prev.seedMode : DEFAULT_PERSIST.seedMode;
-		}
-		safeJsonStringifyToStorage(STORE_KEY, next);
-	}
+	// ── 设置持久化(只存显示口径;「手动」种子来源不在候选里 → 不记,库里仍是上一次的「随机 / 时间」) ──
 	setPersisted(key, val, thenSnap) {
 		this.setState({ [key]: val }, () => { if (thenSnap && this.state.counts) { this.saveSnap(); } });
-		this.persist({ [key]: val });
+		LINGQI_PAGE_SETTINGS.save({ [key]: val });
+	}
+	// 注家显示:只落亲手改的那一个子键(state 里那张表可能刚被事盘回灌过)
+	setZhuVisible(zk, on) {
+		this.setState({ zhuVisible: { ...this.state.zhuVisible, [zk]: on } }, () => { if (this.state.counts) { this.saveSnap(); } });
+		LINGQI_PAGE_SETTINGS.saveMapEntry('zhuVisible', zk, on);
 	}
 
 	// ── 时地(仅占时记录;恒不重掷) ──
@@ -189,8 +188,8 @@ class LingQiMain extends Component {
 	}
 	clickReproduce() {
 		if (!this.state.lastSeed) { return; }
+		// 锁定复现切到「手动」只在本次有效(手动不进保存候选;库里仍是上一次的「随机 / 时间」)
 		this.setState({ seedMode: 'manual', manualSeed: this.state.lastSeed });
-		this.persist({ seedMode: 'manual' });
 	}
 	toggleManualMode(on) {
 		const patch = { manualMode: !!on };
@@ -375,14 +374,14 @@ class LingQiMain extends Component {
 						<div className="horosa-lingqi-zhu-grid">
 							{LINGQI_ZHU_META.map((zm) => (
 								<XQCheckbox key={zm.key} checked={s.zhuVisible[zm.key] !== false} title={lingqiZhuChipTitle(zm)}
-									onChange={(e) => this.setPersisted('zhuVisible', { ...s.zhuVisible, [zm.key]: e.target.checked }, true)}>
+									onChange={(e) => this.setZhuVisible(zm.key, e.target.checked)}>
 									{lingqiZhuChipLabel(zm)}
 								</XQCheckbox>
 							))}
 							<XQCheckbox checked={s.zhuVisible.ke !== false}
-								onChange={(e) => this.setPersisted('zhuVisible', { ...s.zhuVisible, ke: e.target.checked }, true)}>课断</XQCheckbox>
+								onChange={(e) => this.setZhuVisible('ke', e.target.checked)}>课断</XQCheckbox>
 							<XQCheckbox checked={s.zhuVisible.shi !== false}
-								onChange={(e) => this.setPersisted('zhuVisible', { ...s.zhuVisible, shi: e.target.checked }, true)}>断诗</XQCheckbox>
+								onChange={(e) => this.setZhuVisible('shi', e.target.checked)}>断诗</XQCheckbox>
 						</div>
 					</div>
 				</div>

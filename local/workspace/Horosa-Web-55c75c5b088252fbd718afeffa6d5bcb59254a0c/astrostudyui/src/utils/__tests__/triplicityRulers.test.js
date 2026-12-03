@@ -109,3 +109,21 @@ describe('triplicityRulers', ()=>{
 		expect(a.periods.length).toBe(3);
 	});
 });
+
+describe('划分法只对多罗特三主起作用', ()=>{
+	const c = chart({ diurnal: true, sunSign: 'Aries', moonSign: 'Cancer' });
+	it('托勒密二主:三分 / 两分两档算出来逐字相同(按上下半生),快照不写划分法', ()=>{
+		const a = buildTriplicityPeriods(c, { system: 'Ptolemaic', division: 'thirds' });
+		const b = buildTriplicityPeriods(c, { system: 'Ptolemaic', division: 'halves' });
+		const strip = (r)=>r.periods.map((p)=>[p.ruler, p.role, p.fromAge, p.toAge]);
+		expect(strip(a)).toEqual(strip(b));
+		expect(a.periods.map((p)=>p.role)).toEqual(['主三分主星（上半生）', '次三分主星（下半生）']);
+		const text = buildTriplicityRulersSnapshotText(c, { system: 'Ptolemaic', division: 'thirds' });
+		expect(text).toContain('（二主各掌上下半生）');
+		expect(text).not.toContain('0–25 / 25–50 / 50–75');
+	});
+	it('多罗特三主:快照照写所选划分法', ()=>{
+		expect(buildTriplicityRulersSnapshotText(c, { system: 'Dorothean', division: 'thirds' })).toContain('三分（0–25 / 25–50 / 50–75）');
+		expect(buildTriplicityRulersSnapshotText(c, { system: 'Dorothean', division: 'halves' })).toContain('两分（上半生 / 下半生 + 协作贯穿）');
+	});
+});

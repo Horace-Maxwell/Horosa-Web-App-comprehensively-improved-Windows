@@ -3,7 +3,7 @@
 // 外部客户端读档案详情(get_record_detail)都从这里取,口径一致。
 // 发不发按命盘分:键 horosa.ai.subjectFacts.v1 = { bySubject:{[cid]:true} };缺省一张都不发 —— 关着时对话 / 无头 / 导出的内容逐字节不变。
 // 只有已存档的命盘有(sourceType === 'chart' 且记录带 cid);事盘、即时起盘、起课时间都没有。
-import { FATE_EVENT_GROUPS, readLocalFateValues, FATE_EVENTS_CHANGED_EVENT } from './localdeeplearn';
+import { FATE_EVENT_GROUPS, readFateAnswers, FATE_EVENTS_CHANGED_EVENT } from './localdeeplearn';
 import { getLocalChart } from './localcharts';
 import { safeJsonParseFromStorage, safeJsonStringifyToStorage, safeLocalStorageRemove, noteSettingNotSaved } from './safeStorage';
 
@@ -102,28 +102,20 @@ function resolveChartRecord(input){
 	return fresh && fresh.cid === rec.cid ? fresh : rec;
 }
 
-// 问卷:是 / 否题只发答「是」的(「否」与没填分不出);数值题只发不等于缺省的(年龄类缺省 100 = 未发生)
+// 问卷:只发明确答过的题(是 / 否 / 数值);「不详」不发。旧存法的问卷「否」与没填分不出,按 readFateAnswers 的口径只认「是」与不等于缺省的数值
 function questionnaireGroups(cid){
-	const saved = readLocalFateValues(cid);
+	const saved = readFateAnswers(cid);
 	if(!saved){ return []; }
 	const groups = [];
 	FATE_EVENT_GROUPS.forEach((g)=>{
-		const vals = saved[`Val${g.id}`];
-		if(!vals || typeof vals !== 'object'){ return; }
+		const vals = saved[g.id] || {};
 		const entries = [];
 		Object.keys(g.events || {}).forEach((id)=>{
 			const cfg = g.events[id];
 			if(!cfg || !Object.prototype.hasOwnProperty.call(vals, id)){ return; }
-			const raw = vals[id];
-			if(raw === undefined || raw === null || raw === ''){ return; }
-			const n = Number(raw);
-			if(!Number.isFinite(n)){ return; }
-			const def = Number(cfg.defval !== undefined ? cfg.defval : 0);
-			if(cfg.type === 0){
-				if(n === 1){ entries.push({ id, label: `${cfg.label}`, value: 1, display: '是' }); }
-				return;
-			}
-			if(cfg.type === 1 && n !== def){ entries.push({ id, label: `${cfg.label}`, value: n, display: `${n}` }); }
+			const n = vals[id];
+			if(cfg.type === 0){ entries.push({ id, label: `${cfg.label}`, value: n, display: n === 1 ? '是' : '否' }); return; }
+			if(cfg.type === 1){ entries.push({ id, label: `${cfg.label}`, value: n, display: `${n}` }); }
 		});
 		if(entries.length){ groups.push({ key: `questionnaire:${g.id}`, kind: 'questionnaire', title: g.title, total: entries.length, entries }); }
 	});

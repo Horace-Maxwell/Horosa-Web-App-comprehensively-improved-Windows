@@ -140,13 +140,14 @@
 	.horosa-workspace-shell .horosa-ziwei-luck-chip .chip-sub {
 		font-size: var(--horosa-fs-body); font-weight: 700; line-height: 1.2; letter-spacing: 1px; white-space: nowrap;
 	}
+	/* 选中芯片:亮暗两套配色走主题变量(01-base.less 的 --horosa-ziwei-chip-sel-*,核算见那里) */
 	.horosa-workspace-shell .horosa-ziwei-luck-chip.is-selected {
-		background: linear-gradient(180deg, #b5863a, #9a6a25);
-		border-color: #9a6a25;
-		box-shadow: 0 1px 4px rgba(154, 106, 37, 0.35);
+		background: linear-gradient(180deg, var(--horosa-ziwei-chip-sel-top), var(--horosa-ziwei-chip-sel-bottom));
+		border-color: var(--horosa-ziwei-chip-sel-bottom);
+		box-shadow: 0 1px 4px var(--horosa-ziwei-chip-sel-shadow);
 	}
 	.horosa-workspace-shell .horosa-ziwei-luck-chip.is-selected .chip-top,
-	.horosa-workspace-shell .horosa-ziwei-luck-chip.is-selected .chip-sub { color: #fff; }
+	.horosa-workspace-shell .horosa-ziwei-luck-chip.is-selected .chip-sub { color: var(--horosa-ziwei-chip-sel-fg); }
 	/* 多层四化卡叠加 */
 	.horosa-workspace-shell .horosa-ziwei-luck-cards {
 		display: flex;
@@ -282,6 +283,13 @@
 		margin-top: 6px; font-size: var(--horosa-fs-body); line-height: 1.6; color: var(--horosa-text-soft, #52627a); overflow-wrap: break-word; overflow-wrap: anywhere;
 	}
 	.horosa-workspace-shell .horosa-ziwei-pattern-src { margin-top: 4px; font-size: var(--horosa-fs-caption); text-align: right; color: var(--horosa-muted, #68758a); }
+	/* 盘上十二宫的键盘焦点:SVG 分组的 outline 各引擎画法不一,改描宫底框(CSS stroke 盖过呈现属性),亮暗主题都走焦点色 */
+	.horosa-workspace-shell g.horosa-ziwei-house-key:focus { outline: none; }
+	.horosa-workspace-shell g.horosa-ziwei-house-key:focus-visible > rect:first-of-type { stroke: var(--horosa-focus-ring); stroke-width: 2.5px; }
+	/* 左栏「流派·传本设置」越界年份说明(置灰项为何不生效):占满一行的小字 */
+	.horosa-workspace-shell .horosa-ziwei-engine-range-note { grid-column-start: 1; grid-column-end: -1; font-size: var(--horosa-fs-caption); line-height: 1.5; color: var(--horosa-text-secondary); }
+	/* 本地排盘不适用(年份超出范围)的说明行:盘面上方一行小字,不用彩条 */
+	.horosa-workspace-shell .horosa-ziwei-engine-note { margin: 2px 8px 0; font-size: var(--horosa-fs-small); line-height: 1.5; text-align: center; color: var(--horosa-muted, #68758a); }
 	/* P0-3 格局命中详情展开 */
 	.horosa-workspace-shell .horosa-ziwei-pattern-head { cursor: pointer; }
 	.horosa-workspace-shell .horosa-ziwei-pattern-toggle {

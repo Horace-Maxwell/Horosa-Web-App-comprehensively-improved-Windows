@@ -6,7 +6,7 @@ import { dayBoundaryLockHeld } from '../../utils/dayBoundaryLock';
 import { Component } from 'react';
 import { timeGeoFieldsChanged } from '../../utils/pendingTimeDraft';
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
-import { ZSList, ZhangSheng, } from '../liureng/LRZhangSheng';
+import { ZSList, zhangShengBranchOf } from '../liureng/LRZhangSheng';
 import DateTime from '../comp/DateTime';
 import JinKouChart from './JinKouChart';
 import { castChartFor } from '../../utils/derivedChartSource';
@@ -167,7 +167,9 @@ class JinKouMain extends Component{
 		}
 	}
 
-	componentDidUpdate(prevProps){
+	componentDidUpdate(prevProps, prevState){
+		// 起出新盘 / 换了盘:告诉「其他」容器重读底栏(存为事盘等按「有没有盘」启停;容器只在这一声时重画底栏)
+		if(prevState && prevState.liureng !== this.state.liureng && typeof this.props.onResultChange === 'function'){ this.props.onResultChange(); }
 		// 没点「确定」的时间草稿:fields 从外面换了(载入别的盘 / 此刻起课)就作废(与六壬同)
 		if(prevProps && timeGeoFieldsChanged(prevProps.fields, this.props.fields)){
 			this.pendingFields = null;
@@ -217,7 +219,7 @@ class JinKouMain extends Component{
 		const phaseTable = jinkouData && jinkouData.phaseTable ? jinkouData.phaseTable : null;
 		const zsRows = ZSList.map((name)=>{
 			const fromEngine = phaseTable ? phaseTable[name] : '';
-			const fallback = ZhangSheng.wxphase[`${this.state.wuxing}_${name}`];
+			const fallback = zhangShengBranchOf(this.state.wuxing, name);
 			return {
 				key: name,
 				value: fromEngine || fallback || '—',

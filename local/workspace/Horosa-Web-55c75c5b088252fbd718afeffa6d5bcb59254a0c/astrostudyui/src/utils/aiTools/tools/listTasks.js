@@ -45,15 +45,20 @@ export function detailOfTask(t, opts){
 	const o = opts || {};
 	const logLines = Math.max(0, Math.min(TASK_LOG_LINES_MAX, Number.isFinite(o.logLines) ? o.logLines : 20));
 	const resultChars = Math.max(200, Math.min(TASK_RESULT_MAX_CHARS, Number.isFinite(o.resultChars) ? o.resultChars : 4000));
-	const full = resultText(t.result);
+	const whole = resultText(t.result);
+	// 结果很长时分段读:resultOffset = 从第几个字符起(回包 resultNextOffset 即下一段的起点,null = 已到末尾)
+	const resultOffset = Math.max(0, Math.min(whole.length, Number.isFinite(o.resultOffset) ? Math.floor(o.resultOffset) : 0));
+	const full = resultOffset ? whole.slice(resultOffset) : whole;
 	const log = (Array.isArray(t.log) ? t.log : []).slice(-logLines).map(logLine);
 	return {
 		...summarizeTask(t),
 		budget: t.budget || null, spent: t.spent || null, missedPolicy: t.missedPolicy, conversationId: t.conversationId || null,
 		instructions: Array.isArray(t.instructions) ? t.instructions.map((x)=>`${typeof x === 'string' ? x : (x && x.text) || ''}`.slice(0, 500)) : [],
 		result: full.length > resultChars ? `${full.slice(0, resultChars)}\n[truncated: 剩余 ${full.length - resultChars} 字符]` : full,
-		resultChars: full.length,
+		resultChars: whole.length,
 		resultTruncated: full.length > resultChars,
+		...(resultOffset ? { resultOffset } : {}),
+		resultNextOffset: full.length > resultChars ? resultOffset + resultChars : null,
 		log,
 		logTotal: Array.isArray(t.log) ? t.log.length : 0,
 	};
@@ -77,7 +82,7 @@ export const listTasksTool = {
 	category: 'tasks',
 	undoKind: 'none',
 	origins: ['in-app', 'mcp'],
-	description: `列出本机后台任务(目标任务 / 定时任务 / 扫描)的摘要:状态、进度、下次 / 上次运行时间,新的在前。status 可填具体状态,或 active(未结束)/ terminal(已结束)。total 是按条件过滤后的条数,翻页用 offset(回包 nextOffset 为下一页起点,null = 没有了)。要看日志与结果用 get_task。${GUIDE}:用户问「后台任务跑得怎么样 / 有哪些任务」时调用。`,
+	description: `列出本机后台任务(目标任务 / 定时任务 / 扫描)的摘要:状态、进度、下次 / 上次运行时间,新的在前。status 可填具体状态,或 active(未结束)/ terminal(已结束)。total 是按条件过滤后的条数,notices:N 顺带回最近 N 条任务中心通知。翻页用 offset(回包 nextOffset 为下一页起点,null = 没有了)。要看日志与结果用 get_task。${GUIDE}:用户问「后台任务跑得怎么样 / 有哪些任务」时调用。`,
 	inputSchema: {
 		type: 'object', additionalProperties: false,
 		properties: {
@@ -85,6 +90,8 @@ export const listTasksTool = {
 			kind: { type: 'string', enum: LIST_TASK_KINDS },
 			limit: { type: 'integer', minimum: 1, maximum: TASK_LIST_MAX, default: 20 },
 			offset: { type: 'integer', minimum: 0, default: 0 },
+			notices: { type: 'integer', minimum: 0, maximum: 50, default: 0, description: '顺带回最近 N 条任务中心通知(任务完成 / 失败 / 需要用户处理等;只读,不改已读状态)' },
+			unreadNoticesOnly: { type: 'boolean', default: false, description: 'notices 只要未读的' },
 		},
 	},
 	outputSchema: {
@@ -94,6 +101,8 @@ export const listTasksTool = {
 			total: { type: 'integer' },
 			offset: { type: 'integer' },
 			nextOffset: { type: ['integer', 'null'] },
+			notices: { type: 'array', items: { type: 'object', required: ['title'] } },
+			unreadNotices: { type: 'integer' },
 		},
 	},
 	async run(args){
@@ -102,7 +111,16 @@ export const listTasksTool = {
 		const offset = args.offset || 0;
 		const items = all.slice(offset, offset + limit).map(summarizeTask);
 		const nextOffset = offset + items.length < all.length ? offset + items.length : null;
-		return { ok: true, data: { items, total: all.length, offset, nextOffset }, summary: `任务 ${items.length}/共 ${all.length}` };
+		// 任务中心的通知(与页面「通知」一栏同一份):只读,不替用户标已读
+		let noticePart = {};
+		if(args.notices > 0){
+			try{
+				const { listNotices, unreadCount } = await import('../../aiAgent/tasks/noticeStore');
+				const rows = await listNotices({ limit: args.notices, unreadOnly: !!args.unreadNoticesOnly });
+				noticePart = { notices: rows.map((n)=>({ id: n.id, level: n.level, title: `${n.title || ''}`.slice(0, 120), body: `${n.body || ''}`.slice(0, 500), at: n.createdAt || null, read: n.read === true, ...(n.taskId ? { taskId: n.taskId } : {}) })), unreadNotices: await unreadCount() };
+			}catch(e){ noticePart = { notices: [], unreadNotices: 0 }; }
+		}
+		return { ok: true, data: { items, total: all.length, offset, nextOffset, ...noticePart }, summary: `任务 ${items.length}/共 ${all.length}${noticePart.notices ? ` · 通知 ${noticePart.notices.length} 条` : ''}` };
 	},
 };
 
@@ -119,6 +137,7 @@ export const getTaskTool = {
 			taskId: { type: 'string', minLength: 1, maxLength: 80 },
 			logLines: { type: 'integer', minimum: 0, maximum: TASK_LOG_LINES_MAX, default: 20 },
 			resultChars: { type: 'integer', minimum: 200, maximum: TASK_RESULT_MAX_CHARS, default: 4000 },
+			resultOffset: { type: 'integer', minimum: 0, default: 0, description: '结果正文从第几个字符起读(长结果分段读:传上一段回包里的 resultNextOffset)' },
 		},
 	},
 	outputSchema: {

@@ -77,6 +77,10 @@ def computeLevel(startSign, startDate: Datetime, levelIdx, stopLevelIdx, zone):
     idx = signidx
     nextDate = startDate
     sublevel = []
+    # 解结(Loosing of the Bond)每一级只做一次:子期转满十二座、下一座本该回到起始座时跳到其对座;
+    # 之后照序续行,再回到起始座就照常进起始座,不再跳(只有摩羯 / 水瓶这类长期的子级、以及长期下的第三级会走到这一步)。
+    # 依据:黄道释放通行讲法 —— 解结只在子期第一次转满时发生,之后回到起始座照常重复。此前每回到起始座都再跳一次。
+    loosed = False
     while cnt < totaldays:
         sublevelSign = const.LIST_SIGNS[idx]
         sublevelObj = computeLevel(sublevelSign, nextDate, levelIdx + 1, stopLevelIdx, zone)
@@ -94,8 +98,9 @@ def computeLevel(startSign, startDate: Datetime, levelIdx, stopLevelIdx, zone):
         cnt = cnt + daydelta
         sublevel.append(sublevelObj)
         idx = (idx + 1) % 12
-        if idx == signidx:
+        if idx == signidx and not loosed:
             idx = (idx + 6) % 12
+            loosed = True
 
     levelInfo['sublevel'] = sublevel
     return levelInfo

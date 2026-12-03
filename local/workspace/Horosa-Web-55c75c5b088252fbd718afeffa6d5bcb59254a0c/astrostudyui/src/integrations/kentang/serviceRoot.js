@@ -61,6 +61,12 @@ export const KENTANG_SERVICE_CONFIG = {
 		queryKeys: ['xuanshiSrv'],
 		defaultLocalPort: 8899,
 	},
+	dianji: {
+		engine: 'dianji_library',
+		path: 'dianji',
+		queryKeys: ['dianjiSrv'],
+		defaultLocalPort: 8899,
+	},
 	shaozi: {
 		engine: 'kinastro-shaozi',
 		path: 'shaozi',

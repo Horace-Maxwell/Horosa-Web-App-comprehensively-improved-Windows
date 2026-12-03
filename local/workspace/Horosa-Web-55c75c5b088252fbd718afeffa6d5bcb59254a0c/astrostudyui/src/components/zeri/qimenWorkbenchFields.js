@@ -21,3 +21,12 @@ export const QIMEN_YUEJIA_QIJU_FIELD = Object.freeze({
 export const QIMEN_SHIFT_PALACE_FIELD = Object.freeze({
 	key: 'shiftPalace', label: '移星', dv: 0, options: YIXING_OPTIONS,
 });
+
+// 数字起局的报数:留空 / 夹了非数字时引擎静默退回节气拆补或丢掉非数字(DunJiaCalc),界面上看不出来 ——
+// 工作台在参数区就标红,「找局 / 择时」禁用并写明原因
+export function shuziReportProblem(value){
+	const raw = `${value === undefined || value === null ? '' : value}`.trim();
+	if(!raw){ return '数字起局要填报数(留空会退回节气拆补起局)'; }
+	if(!/^[0-9]+$/.test(raw)){ return '报数须全是数字(其余字符会被忽略)'; }
+	return '';
+}

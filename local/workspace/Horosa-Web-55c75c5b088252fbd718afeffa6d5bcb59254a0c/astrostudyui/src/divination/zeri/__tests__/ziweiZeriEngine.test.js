@@ -30,7 +30,7 @@ describe('注册表契约+锚盘正反双判', ()=>{
 		});
 		// 与 ziweiLocalParity.ZIWEI_JAVA_COMPAT_OPTS 逐键同(不 import 测试文件防套件连带执行;
 		// 若 parity 侧口径演进,此处字面量+24 例网格例同步红)
-		expect(ZIWEI_ZERI_DEFAULT_COMPAT).toEqual({ yearBoundary: 'lunar_1_1', ziweiLunarBasis: 'calendar', lifeMasterBy: 'year_branch' });
+		expect(ZIWEI_ZERI_DEFAULT_COMPAT).toEqual({ yearBoundary: 'lunar_1_1', ziweiLunarBasis: 'calendar', lifeMasterBy: 'ming_branch' });
 	});
 
 	it('🔴 锚盘真值(命午/木三局/紫微申/乙年四化;此处红=本地引擎口径变,择日强制显影)', ()=>{
@@ -38,7 +38,7 @@ describe('注册表契约+锚盘正反双判', ()=>{
 		expect(ZHI12[p.lifeHouseIndex]).toBe('午');
 		expect(p.wuxingJuText).toBe('木三局');
 		expect(ZHI12[p.ziweiIndex]).toBe('申');
-		expect(p.lifeMaster).toBe('武曲');
+		expect(p.lifeMaster).toBe('破军');   // 命主按命宫支(命午 → 破军;《全书》「安命主」)
 		expect(p.bodyMaster).toBe('天机');
 		expect(p.doujun).toBe('丑');
 		expect(p.birthSihua).toEqual({ 禄: '天机', 权: '天梁', 科: '紫微', 忌: '太阴' });
@@ -67,10 +67,10 @@ describe('注册表契约+锚盘正反双判', ()=>{
 		expect(ev('star_in_gong', { star: '紫微', gongs: [zwGong] }, p).pass).toBe(true);
 		expect(ev('star_in_zhi', { star: '紫微', values: ['申'] }, p).pass).toBe(true);
 		expect(ev('star_in_zhi', { star: '紫微', values: ['子'] }, p).pass).toBe(false);
-		expect(ev('star_in_zhi', { star: '天马', values: ['寅'] }, p).pass).toBe(true);
+		expect(ev('star_in_zhi', { star: '天马', values: ['亥'] }, p).pass).toBe(true);   // 天马按生年支(巳年 → 亥)
 		expect(ev('star_in_zhi', { star: '禄存', values: ['卯'] }, p).pass).toBe(true);	// 乙年禄存在卯
 		expect(ev('star_in_zhi', { star: '禄存', values: ['子'] }, p).pass).toBe(false);
-		// 同宫:禄存卯·天马寅=不同宫(禄马不同乡)
+		// 同宫:禄存卯·天马亥=不同宫(禄马不同乡)
 		expect(ev('star_tong_gong', { starA: '禄存', starB: '天马' }, p).pass).toBe(false);
 		// 四化
 		expect(ev('sihua_star', { hua: '禄', values: ['天机'] }, p).pass).toBe(true);
@@ -86,14 +86,17 @@ describe('注册表契约+锚盘正反双判', ()=>{
 		expect(ev('star_brightness', { star: '破军', values: ['庙'] }, p).pass).toBe(true);
 		expect(ev('star_brightness', { star: '破军', values: ['陷'] }, p).pass).toBe(false);
 		// 主宰
-		expect(ev('life_master', { values: ['武曲'] }, p).pass).toBe(true);
-		expect(ev('life_master', { values: ['破军'] }, p).pass).toBe(false);
+		expect(ev('life_master', { values: ['破军'] }, p).pass).toBe(true);
+		expect(ev('life_master', { values: ['武曲'] }, p).pass).toBe(false);
 		expect(ev('body_master', { values: ['天机'] }, p).pass).toBe(true);
 		expect(ev('doujun_zhi', { values: ['丑'] }, p).pass).toBe(true);
 		expect(ev('doujun_zhi', { values: ['寅'] }, p).pass).toBe(false);
-		// 会照:命午三方四正={午,戌,寅,子};天马寅在内
-		expect(ev('sanfang_has', { gong: '命宫', stars: ['天马'], mode: 'any' }, p).pass).toBe(true);
-		expect(ev('sanfang_has', { gong: '命宫', stars: ['天马'], mode: 'none' }, p).pass).toBe(false);
+		// 会照:命午三方四正={午,戌,寅,子};天马亥不在内、紫微申不在内;禄存卯不在内 —— 换一颗在内的:月马档天马寅
+		expect(ev('sanfang_has', { gong: '命宫', stars: ['天马'], mode: 'any' }, p).pass).toBe(false);
+		expect(ev('sanfang_has', { gong: '命宫', stars: ['天马'], mode: 'none' }, p).pass).toBe(true);
+		const pm = computeZiweiScanPan(GEO, { tianmaBasis: 'month' }, '2026-01-01', '12:30:00');
+		expect(ev('sanfang_has', { gong: '命宫', stars: ['天马'], mode: 'any' }, pm).pass).toBe(true);
+		expect(ev('sanfang_has', { gong: '命宫', stars: ['天马'], mode: 'none' }, pm).pass).toBe(false);
 		// 六吉/六煞计数:现场化(与 ctx 直查一致性)
 		const ctx = makeZiweiZeriEvalCtx(p);
 		const zone = new Set(ctx.sanfang(p.lifeHouseIndex));
@@ -202,8 +205,8 @@ describe('🔴 扫描参数逐键判别(换档必变盘;定案19 三层断言)',
 			return out.sort().join('|') || 'NONE';
 		};
 		const A = anchorPan();
-		expect(at(pan({ tianmaBasis: 'year' }), '天马')).toBe('天马亥');
-		expect(at(A, '天马')).toBe('天马寅');
+		expect(at(pan({ tianmaBasis: 'month' }), '天马')).toBe('天马寅');
+		expect(at(A, '天马')).toBe('天马亥');
 		expect(at(pan({ huoling: 'nanpai' }), '火星')).toBe('火星卯');
 		expect(at(A, '火星')).toBe('火星酉');
 		// 魁钺歌诀:判别年=庚(2020-06-01 庚子);两档确不同
@@ -234,8 +237,8 @@ describe('🔴 扫描参数逐键判别(换档必变盘;定案19 三层断言)',
 		expect(at(pan({ starSet: 'north18' }), '禄存')).toBe('NONE');
 		expect(at(A, '禄存')).toBe('禄存卯');
 		// 命主取法
-		expect(pan({ lifeMasterBy: 'ming_branch' }).lifeMaster).toBe('破军');
-		expect(A.lifeMaster).toBe('武曲');
+		expect(pan({ lifeMasterBy: 'year_branch' }).lifeMaster).toBe('武曲');
+		expect(A.lifeMaster).toBe('破军');
 		// 性别(用事人):长生逆行
 		expect(pan({ gender: 0 }).houses[A.lifeHouseIndex].phase).toBe('死');
 	});

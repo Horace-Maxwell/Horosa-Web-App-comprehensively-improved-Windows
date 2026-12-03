@@ -18,6 +18,7 @@ const SRC = path.resolve(__dirname, '..', '..', '..');
 // 原件收得下 ref 的统一件(名字 → 最小可渲染 props)
 const REF_WRAPPERS = {
 	XQButton: {},
+	XQIconButton: { iconName: 'delete', 'aria-label': '删除' },
 	XQSwitch: {},
 	XQCheckbox: {},
 	'XQCheckbox.Group': { options: ['a'] },

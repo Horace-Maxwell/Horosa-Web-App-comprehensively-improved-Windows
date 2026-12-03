@@ -28,6 +28,7 @@ const LIURENG_SCHOOL = {
 	categorySeed: ['课体', '三传', '发用', '盘式', '四课', '日时', '神煞', '本命'],
 	defaultDraftType: 'ke_name',
 	store: liurengZeriSchemeStore,
+	reloadFromBoard: '用当前命盘的地点覆盖本面板的地点(时区按时间范围起始日求)',	// 「从主盘重载」只换地点(本家参数与命盘无关)
 	disclaimerSubject: '六壬盘面',
 	params: { layout: 'inline', fields: liurengWorkbenchParamFields },
 	natal: { label: '用事人本命(本命·行年)' },

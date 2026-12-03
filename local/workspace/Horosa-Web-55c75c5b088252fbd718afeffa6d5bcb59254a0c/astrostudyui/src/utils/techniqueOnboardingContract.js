@@ -47,5 +47,7 @@ export const TECHNIQUE_ONBOARDING_CONTRACT = {
 	xuanshi: { help: 'registry', aiExport: 'exempt:玄学史=史料浏览模块,非排盘技法', mount: 'exempt:同 aiExport', archive: 'exempt:书签/浏览历史为独立键(已入注册表备份面)', storageKeys: ['horosa.xuanshi.state.v1', 'horosa.xuanshi.bookmarks.v1', 'horosa.xuanshi.history.v1'] },
 	astrochart3D: { help: 'registry', aiExport: 'exempt:3D 视图是 astrochart 的另一种呈现,AI 链随 astrochart', mount: 'exempt:同 aiExport', archive: 'exempt:同 aiExport', storageKeys: 'none' },
 	astrodata: { help: 'registry', aiExport: 'exempt:名人库=数据源页,导出走记录库通道', mount: 'exempt:同 aiExport', archive: 'exempt:入库动作=写入命盘库(chart 通道由记录库承载)', storageKeys: 'none' },
+	dianji: { help: 'registry', aiExport: 'exempt:典籍=古籍书库阅读页,非排盘技法;原文经「引」与只读工具进 AI', mount: 'exempt:同 aiExport', archive: 'exempt:摘句 / 最近读过 / 划线批注 / 我的词表 / 引文用到过的最大编号为独立键(已入注册表备份面,恢复按条目并集、编号取较大者);自己加的书是资料库记录(随 AI 工作区备份,正文可不随全量备份)', storageKeys: ['horosa.dianji.state.v1', 'horosa.dianji.recent.v1', 'horosa.dianji.marks.v1', 'horosa.dianji.notes.v1', 'horosa.dianji.terms.v1', 'horosa.dianji.citeSeq.v1'] },
+	verify: { help: 'registry', aiExport: 'exempt:验证=断语命题检验页,非排盘技法;结果是统计判定,命题文件与凭据另有导出', mount: 'exempt:同 aiExport', archive: 'exempt:断语库为独立键(已入注册表备份面)', storageKeys: ['horosa.verify.claims.v1', 'horosa.verify.drafts.v1', 'horosa.verify.trash.v1', 'horosa.verify.settings.v1'] },
 	zeri: { help: 'registry', aiExport: ['tianxing'], mount: 'viaPresets', archive: 'case:tianxing', storageKeys: ['horosa.zeri.schemes.v1', 'horosa.zeri.tianxing.settings.v1'] },
 };

@@ -11,6 +11,7 @@
 import fs from 'fs';
 import path from 'path';
 import { calcZiwei } from '../ZiweiCalc';
+import { detectPatterns } from '../ziweiPatterns';
 
 const GRID = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ziweiJavaGrid.json'), 'utf8'));
 
@@ -18,11 +19,11 @@ const GRID = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ziweiJ
 // Java 兼容档(2026-07-19 考据定谳,三键消 ①②③ 三类口径差):
 //   · yearBoundary:'lunar_1_1' —— Java 年柱=nongli.year(正月初一换年),非立春;
 //   · ziweiLunarBasis:'calendar' —— Java 安命/安紫微用日历农历日(23:30 不进日;八字四柱仍进=「柱进盘不进」混合口径);
-//   · lifeMasterBy:'year_branch' —— Java 命主按【生年支】查 ziweizu.json(经典法按命宫支)。
+//   · lifeMasterBy:'ming_branch' —— Java 命主按【命宫支】查 ziweizu.json(《全书》「安命主」;生年支为可选档)。
 export const ZIWEI_JAVA_COMPAT_OPTS = Object.freeze({
 	yearBoundary: 'lunar_1_1',
 	ziweiLunarBasis: 'calendar',
-	lifeMasterBy: 'year_branch',
+	lifeMasterBy: 'ming_branch',
 });
 
 function localChartOf(entry){
@@ -52,7 +53,7 @@ const starNames = (list) => (Array.isArray(list) ? list.map((s) => (s && s.name)
 //    全绿才许把 ziweiLocalFirst 切默认。闸未过 → 该开关已改为 opt-in(默认关,Java 现状)。
 describe('🔴 紫微双引擎 24 例网格对拍(转正闸:全绿才许切默认)', () => {
 	test('fixture 在位且成例', () => {
-		expect(GRID.length).toBe(27);   // 24 例网格 + 3 例时辰界骑线(±3 分钟)
+		expect(GRID.length).toBe(31);   // 28 例网格(含闰月十六日以后 4 例) + 3 例时辰界骑线(±3 分钟)
 	});
 
 	test('🔴 闸哨兵:对拍未全绿期间,ziweiLocalFirst 必须是 opt-in(默认关)', () => {
@@ -89,6 +90,12 @@ describe('🔴 紫微双引擎 24 例网格对拍(转正闸:全绿才许切默�
 			expect(`${i}:${starNames(lh.starsMain)}`).toBe(`${i}:${starNames(jh.starsMain)}`);
 			expect(`${i}:${starNames(lh.starsAssist)}`).toBe(`${i}:${starNames(jh.starsAssist)}`);
 			expect(`${i}:${starNames(lh.starsEvil)}`).toBe(`${i}:${starNames(jh.starsEvil)}`);
+			// 杂曜(天刑天姚三台八座等月系星在此):闰月十六日以后出生,月系星随命身归下月,两引擎须同宫
+			expect(`${i}:${starNames(lh.starsOthersGood)}`).toBe(`${i}:${starNames(jh.starsOthersGood)}`);
+			expect(`${i}:${starNames(lh.starsOthersBad)}`).toBe(`${i}:${starNames(jh.starsOthersBad)}`);
 		}
+		// 格局:前后端同一套原语(截空 / 旬空正副两支都算等),命中集合与破格须一致
+		const sig = (ps)=>(ps || []).map((p)=>`${p.name}:${p.broken ? 1 : 0}`).sort().join(',');
+		expect(sig(detectPatterns({ ...java, ...local }))).toBe(sig(g.patterns));
 	});
 });

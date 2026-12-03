@@ -69,8 +69,9 @@ describe('玄学史:天象记录与分面浏览', ()=>{
 	});
 	test('browse_xuanshi:八个目录视图各走各的接口;正文去掉页面渲染用的 HTML 副本;超长截断', async ()=>{
 		const calls = { summary: xs.fetchSummary, dynasties: xs.fetchDynasties, terms: xs.fetchCelestialTerms, facets: xs.fetchFacets, timeline: xs.fetchTimeline, decade_omens: xs.fetchDecadeOmens, microchronology: xs.fetchMicrochronology, daily: xs.fetchDaily, map: xs.fetchMap, persons: xs.fetchPersonsGraph };
-		expect(Object.keys(calls).sort()).toEqual([...XUANSHI_VIEWS].sort());
-		for(const v of XUANSHI_VIEWS.filter((x)=>x !== 'map' && x !== 'persons')){
+		// 收藏视图读本机收藏、不走取数接口(另有专门的用例),不在这张「视图 → 接口」表里
+		expect(Object.keys(calls).sort()).toEqual(XUANSHI_VIEWS.filter((x)=>x !== 'bookmarks').sort());
+		for(const v of XUANSHI_VIEWS.filter((x)=>x !== 'map' && x !== 'persons' && x !== 'bookmarks')){
 			calls[v].mockResolvedValue([{ name: `${v}-行`, body_md: '正文', body_html: '<p>正文</p>' }]);
 			// eslint-disable-next-line no-await-in-loop
 			const r = await browseXuanshiTool.run({ view: v });

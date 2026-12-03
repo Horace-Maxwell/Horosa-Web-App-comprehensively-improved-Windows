@@ -29,7 +29,7 @@ import { TIME_LORD_YEAR_TYPES } from '../../utils/timeLordYears';
 
 const Option = Select.Option;
 const RATE = { persian: 1.0, prophected: 30.0, naibod: 0.9856473, periodic: null };
-export const RATE_LABEL = { persian: '波斯 1°/年', prophected: 'Prophected 30°/年', naibod: 'Naibod 59′08″/年', periodic: '周期律（每星一周期）' };
+export const RATE_LABEL = { persian: '波斯 1°/年', prophected: 'Prophected 30°/年', naibod: 'Naibod 59′08″/年', periodic: '七龄周期律（每星按所配年数走一周）' };
 // 周期律:每星走完一圈的年数。七曜取托勒密《四书》人生七龄的年数(土星段取 30 年),天海冥取恒星周期;与 symbolicdir.PERIODIC_YEARS 同表
 export const PERIODIC_YEARS = {
 	[AstroConst.MOON]: 4, [AstroConst.MERCURY]: 10, [AstroConst.VENUS]: 8, [AstroConst.SUN]: 19, [AstroConst.MARS]: 15,
@@ -139,7 +139,7 @@ export function buildPersianDirectedSnapshotText(chartObj, opts){
 	lines.push('[波斯向运（Persian Directed）]');
 	// 速率/方向按所选写(此前写死 1°/年、每年 +1°)
 	if(rateKey === 'periodic'){
-		lines.push(`周期律：十星各按自身周期${direction === 'converse' ? '逆向(Converse)' : '顺向'}推进(月 4、金 8、水 10、木 12、火 15、日 19、土 30、天 84、海 165、冥 248 年一周),交点与阿拉伯点不向运,本命宫头不动；下表为向运星触及本命的应期。`);
+		lines.push(`七龄周期律：十星各按所配年数走一周${direction === 'converse' ? '逆向(Converse)' : '顺向'}推进(月 4、金 8、水 10、木 12、火 15、日 19、土 30、天 84、海 165、冥 248 年一周;七曜取托勒密人生七龄的年数、土星取小年、三王星取恒星周期),交点与阿拉伯点不向运,本命宫头不动；下表为向运星触及本命的应期。`);
 	}else{
 		lines.push(`黄经象征向运(${RATE_LABEL[rateKey] || rateKey})：所有行星/点按此速率${direction === 'converse' ? '逆向(Converse)' : '顺向'}推进,本命宫头不动；下表为向运星触及本命的应期。`);
 	}
@@ -458,7 +458,7 @@ class AstroPersianDirected extends Component{
 							    矮窗口里右栏整列滚,而不是把下面那张表的下沿裁掉 */}
 							<SideColumn style={{ height: '100%' }} bodyMin={nearbyHits.length ? 460 : 380} head={(
 								<div>
-								<SidePanelHead title={rateKey === 'periodic' ? '周期向运' : '波斯向运'} sub={currentAge != null ? `当前推运 ${currentAge.toFixed(1)} 岁` : ''} desc={rateKey === 'periodic' ? '左侧双盘:内圈本命、外圈向运(宫头固定本命)。十星各按自身周期走完一圈:月 4 年、金 8、水 10、木 12、火 15、日 19、土 30、天 84、海 165、冥 248;七曜的年数即托勒密人生七龄。与本命点成相位即为应期。' : '左侧双盘:内圈本命、外圈向运(宫头固定本命)。向运星按所选速率在黄道上均匀推进,与本命点成相位即为应期;调时间即推运左盘。'} />
+								<SidePanelHead title={rateKey === 'periodic' ? '周期向运' : '波斯向运'} sub={currentAge != null ? `当前推运 ${currentAge.toFixed(1)} 岁` : ''} desc={rateKey === 'periodic' ? '左侧双盘:内圈本命、外圈向运(宫头固定本命)。十星各按所配年数走完一圈:月 4 年、金 8、水 10、木 12、火 15、日 19、土 30、天 84、海 165、冥 248(七曜取托勒密人生七龄的年数,土星取小年 30,三王星取恒星周期)。与本命点成相位即为应期。' : '左侧双盘:内圈本命、外圈向运(宫头固定本命)。向运星按所选速率在黄道上均匀推进,与本命点成相位即为应期;调时间即推运左盘。'} />
 								<Divider orientation="left" className="horosa-prog-side-divider">时间选择<span className="horosa-prog-side-divider-extra">驱动左盘 · 时区随本命</span></Divider>
 								<CompactTimeField
 									inline

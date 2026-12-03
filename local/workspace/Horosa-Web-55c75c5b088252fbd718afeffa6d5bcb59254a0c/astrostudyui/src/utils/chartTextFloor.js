@@ -143,7 +143,7 @@ export function measureChartTextFloor(svg){
 		if(!minFont || f < minFont){ minFont = f; }
 	}
 	if(!n){ return null; }
-	return { minW, minH, layoutW: L, layoutH: H, scale: s, minFont };
+	return { minW, minH, layoutW: L, layoutH: H, scale: s, minFont, count: texts.length };
 }
 
 // 祖先链上 transform 的等比缩放积(到 stop 为止,不含 stop):按矩阵行列式开方 ——
@@ -288,7 +288,14 @@ export function runChartTextFloor(){
 		let L = 0;
 		let H = 0;
 		if(m){
-			need = designBoxMinRenderSize(m.minW, m.minH, m.minFont, z);
+			// 有的盘最小字号随自身尺寸变(紫微:宿主宽过高时设计盒改了横纵比,宫内星列跟着变宽、最小字跟着变大)。
+			// 只按「此刻量到的最小字」反推:加了量字就变大 → 需求跟着变小 → 加量撤回 → 盘缩回去字又变小 → 再加,来回翻
+			//(1.8 档紫微盘约每 800ms 一次,版面一直跳)。同一档位、同一张盘(同一个 svg、字数不变)取见过的最小字号反推,
+			// 不动点停在「加过之后」那一侧;换档、换盘(重画出另一套字)、svg 换了一个就重新量
+			const minFont = (tr.minFont > 0 && tr.z === z && tr.sig === m.count) ? Math.min(tr.minFont, m.minFont) : m.minFont;
+			tr.minFont = minFont;
+			tr.sig = m.count;
+			need = designBoxMinRenderSize(m.minW, m.minH, minFont, z);
 			L = m.layoutW;
 			H = m.layoutH;
 		}else if(tr.need && tr.z === z && svg.getAttribute('data-horosa-design-box') !== '1' && !(svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width > 0)){

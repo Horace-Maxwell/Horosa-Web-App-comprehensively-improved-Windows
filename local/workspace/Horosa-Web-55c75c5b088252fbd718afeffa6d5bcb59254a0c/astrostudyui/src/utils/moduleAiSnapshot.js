@@ -66,6 +66,32 @@ function createPendingToken(moduleName, contentFactory, meta){
 	return token;
 }
 
+// 各技法盘面「此刻显示的是哪一刻」的轻量登记(只记 meta 里的 date / time,不物化快照正文):
+// 本盘动作栏据此判断页面上这一课还是不是载入的那条事盘;变了广播一次,订阅方自己比对要不要重画
+export const MODULE_SNAPSHOT_META_EVENT = 'horosa:module-snapshot-meta';
+const LAST_CAST_META = new Map();
+const SNAPSHOT_VERSION = new Map();
+function noteCastMeta(moduleName, meta){
+	if(!moduleName){ return; }
+	// 每写一次快照,这一法的快照版本 +1(盘面可能换了:重新起课 / 重摇 / 改设置);订阅方按版本缓存比对结果,不每次重算
+	SNAPSHOT_VERSION.set(moduleName, (SNAPSHOT_VERSION.get(moduleName) || 0) + 1);
+	if(!meta || typeof meta !== 'object' || !meta.date || !meta.time){
+		// 这一次没写起课时刻(载入事盘时原样回写快照、随机起的卦 / 牌等):清掉旧的那条,不拿上一课的时刻去比
+		LAST_CAST_META.delete(moduleName);
+	}else{
+		LAST_CAST_META.set(moduleName, { date: `${meta.date}`, time: `${meta.time}` });
+	}
+	try{ if(typeof window !== 'undefined'){ window.dispatchEvent(new CustomEvent(MODULE_SNAPSHOT_META_EVENT, { detail: { module: moduleName } })); } }catch(e){ /* 无窗口不广播 */ }
+}
+// 这一法的快照写过几次(本次会话;0 = 还没写过)
+export function moduleSnapshotVersion(moduleName){
+	return SNAPSHOT_VERSION.get(moduleName) || 0;
+}
+// 这一法盘面最近一次写下的起课时刻(本次会话里没起过 = null)
+export function moduleCastMeta(moduleName){
+	return LAST_CAST_META.get(moduleName) || null;
+}
+
 // 惰性版 save:contentFactory 在空闲/读取时才执行。排盘完成的关键路径上只做 Map.set,
 // 不再同步遍历整盘拼文本(改设置/改时间「卡一下」的主要来源之一)。
 export function saveModuleAISnapshotLazy(moduleName, contentFactory, meta){
@@ -78,6 +104,7 @@ export function saveModuleAISnapshotLazy(moduleName, contentFactory, meta){
 	}
 	const token = createPendingToken(moduleName, contentFactory, meta);
 	PENDING_BUILDS.set(moduleName, token);
+	noteCastMeta(moduleName, meta);
 	if(typeof window !== 'undefined' && window.localStorage){
 		scheduleStorageWrite(snapshotKey(moduleName), ()=>{
 			const payload = token.materialize();
@@ -132,6 +159,12 @@ function loadFromMemoryAndGlobal(moduleName){
 }
 
 export function saveModuleAISnapshot(moduleName, content, meta){
+	// 传进来的是整份快照对象(事盘里存的 payload.snapshot 原样回写时就是这样):取它的正文与 meta。
+	// 此前直接拿对象当正文 → .trim() 抛错,兜底分支把正文存成了字面量「[object Object]」
+	if(content && typeof content === 'object'){
+		if(meta === undefined && content.meta && typeof content.meta === 'object'){ meta = content.meta; }
+		content = typeof content.content === 'string' ? content.content : '';
+	}
 	try{
 		if(!moduleName){
 			return null;
@@ -142,6 +175,7 @@ export function saveModuleAISnapshot(moduleName, content, meta){
 		if(!text){
 			return null;
 		}
+		noteCastMeta(moduleName, meta);
 		const payload = {
 			module: moduleName,
 			version: 1,
@@ -192,6 +226,7 @@ export function clearModuleAISnapshot(moduleName){
 		if(pendingToken){ pendingToken.cancelled = true; }
 		PENDING_BUILDS.delete(moduleName);
 		MODULE_SNAPSHOT_MEMORY.delete(moduleName);
+		noteCastMeta(moduleName, null);   // 清槽也算盘面变了:起课时刻作废、版本 +1
 		const globalMap = getGlobalSnapshotMap();
 		if(globalMap && globalMap[moduleName]){ delete globalMap[moduleName]; }
 		// 删键连同队列里还没落盘的那份一起丢:只删存储不丢待写,空闲刷盘会把清掉的旧快照写回去

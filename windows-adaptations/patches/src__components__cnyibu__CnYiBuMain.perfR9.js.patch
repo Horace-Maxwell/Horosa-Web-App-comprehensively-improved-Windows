@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/cnyibu/CnYiBuMain.js b/astrostudyui/src/components/cnyibu/CnYiBuMain.js
-index 979987f0..45da48ad 100644
+index fc921dd8..e20c7e3d 100644
 --- a/astrostudyui/src/components/cnyibu/CnYiBuMain.js
 +++ b/astrostudyui/src/components/cnyibu/CnYiBuMain.js
 @@ -3,32 +3,48 @@ import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
@@ -95,7 +95,7 @@ index 979987f0..45da48ad 100644
  	}
  
  	componentDidUpdate(prevProps){
-@@ -288,180 +323,219 @@ class CnYiBuMain extends Component{
+@@ -289,187 +324,226 @@ class CnYiBuMain extends Component{
  					style={{ height: '100%', minHeight: 0 }}
  				>
  					<TabPane tab="宿盘" key="suzhan">
@@ -133,6 +133,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="金口诀" key="jinkou">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<JinKouMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('jinkou')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -146,6 +147,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'jinkou'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<JinKouMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('jinkou')}
 +									value={this.props.chart}
 +									height={contentHeight}
@@ -185,6 +187,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="皇极经世" key="huangji">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<HuangJiMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('huangji')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -198,6 +201,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'huangji'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<HuangJiMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('huangji')}
 +									value={this.props.chart}
 +									height={contentHeight}
@@ -212,6 +216,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="五兆" key="wuzhao">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<WuZhaoMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('wuzhao')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -225,6 +230,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'wuzhao'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<WuZhaoMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('wuzhao')}
 +									value={this.props.chart}
 +									height={contentHeight}
@@ -239,6 +245,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="太玄" key="taixuan">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<TaiXuanMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('taixuan')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -252,6 +259,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'taixuan'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<TaiXuanMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('taixuan')}
 +									value={this.props.chart}
 +									height={contentHeight}
@@ -382,6 +390,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="荆诀" key="jingjue">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<JingJueMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('jingjue')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -395,6 +404,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'jingjue'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<JingJueMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('jingjue')}
 +									value={this.props.chart}
 +									height={contentHeight}
@@ -409,6 +419,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="神易数" key="shenyishu">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<ShenYiShuMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('shenyishu')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -422,6 +433,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'shenyishu'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<ShenYiShuMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('shenyishu')}
 +									value={this.props.chart}
 +									height={contentHeight}
@@ -437,6 +449,7 @@ index 979987f0..45da48ad 100644
  					<TabPane tab="地占" key="geomancy">
 -						<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 -							<GeomancyMain
+-								onResultChange={this.refreshDock}
 -								ref={this.attachChildRef('geomancy')}
 -								value={this.props.chart}
 -								height={contentHeight}
@@ -450,6 +463,7 @@ index 979987f0..45da48ad 100644
 +						<FreezeSubTab active={tab === 'geomancy'}>{() => (
 +							<Suspense fallback={<div className="horosa-guice-loading"><XQSpin size="small" /> 载入中</div>}>
 +								<GeomancyMain
++									onResultChange={this.refreshDock}
 +									ref={this.attachChildRef('geomancy')}
 +									value={this.props.chart}
 +									height={contentHeight}

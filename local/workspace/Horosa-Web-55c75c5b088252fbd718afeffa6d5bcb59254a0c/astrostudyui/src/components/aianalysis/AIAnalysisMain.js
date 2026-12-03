@@ -25,6 +25,12 @@ import { useChatAssist, ChatAssistOverlays } from './chat';
 import { useSubjectFacts } from './chat';   // 命主实况:挂载预览卡与「发送 / 不发送」
 import { useChatModels } from './chat/useChatModels';
 import { AI_ANALYSIS_STORES, deleteStoreRecord, clearStore, countStoreRecords, listConversationMessages, listStoreRecords, loadUiPrefs, putStoreRecord, saveUiPrefs, getAiStoreHealth } from '../../utils/aiAnalysisStore';
+import { registerWorkspaceUi } from '../../utils/aiTools/workspaceBridge';
+import { citeIndexFromMaterials } from '../../utils/dianjiCiteLinks';
+import useDianjiLink from './main/useDianjiLink';
+import DianJiPeek from '../dianji/DianJiPeek';
+import DianJiCiteCard from '../dianji/DianJiCiteCard';
+import { ensureScriptConverter, scriptQueryVariants } from '../../utils/scriptMode';
 import { highlightCodeUnder } from '../../utils/aiMarkdownRender';
 import { listAnalysisSources, listAnalysisTechniqueOptions, mountDraftContextFor } from '../../utils/aiAnalysisContext';
 import { applyTechniqueDraftChange } from '../../utils/techniqueMountSettings';
@@ -80,6 +86,7 @@ function AIAnalysisMain(props){
 	const [sources, setSources] = React.useState([]);
 	const [providerProfiles, setProviderProfiles] = React.useState([]);
 	const [materials, setMaterials] = React.useState([]);
+	const [scriptConvReady, setScriptConvReady] = React.useState(false);   // 典籍书名链接要认繁 / 简两种写法:转换器载入后再展开
 	const [materialFolders, setMaterialFolders] = React.useState([]);
 	const [tagGroups, setTagGroups] = React.useState([]);
 	const [templateVersions, setTemplateVersions] = React.useState([]);
@@ -126,15 +133,20 @@ function AIAnalysisMain(props){
 	const [pendingImages, setPendingImages] = React.useState([]);
 	// 「未挂载案例 · 选择案例」此前打开的是**挂载抽屉**,而抽屉里根本没有案例选择器
 	// (全页唯一的选择器在顶栏)—— 用户点完一脸茫然。改成直接把顶栏那个下拉打开并聚焦。
-	// 注:顶栏那个下拉是 XQSelect(函数组件,未 forwardRef)——挂 ref 只会换来一条 React 警告且拿不到实例,
-	// 所以这里只驱动受控的 open(实测足以把下拉展开)。
+	// 展开的同时把焦点放进下拉(XQSelect 已 forwardRef):键盘上下键、回车、Esc 才作用在它上面
+	// (只展开不聚焦时焦点还停在链接上,方向键与回车都选不中、Esc 也关不掉 —— WAI-ARIA APG「Combobox」:弹出时焦点在组合框上)
+	const sourceSelectRef = React.useRef(null);
+	const modelSelectRef = React.useRef(null);
+	const focusSelect = (ref)=>{ setTimeout(()=>{ try{ if(ref.current && ref.current.focus){ ref.current.focus(); } }catch(e){ /* noop */ } }, 0); };
 	const [sourceSelectOpen, setSourceSelectOpen] = React.useState(false);
 	function focusSourceSelect(){
 		try{ setSources(listAnalysisSources()); }catch(e){ /* noop */ }
 		setSourceSelectOpen(true);
+		focusSelect(sourceSelectRef);
 	}
-	// 空态输入框顶行的「模型」入口:与「案例」同一做法 —— 直接把顶栏那个模型下拉展开(受控 open)
-	const [modelSelectOpen, setModelSelectOpen] = React.useState(false);
+	// 空态输入框顶行的「模型」入口:与「案例」同一做法 —— 直接把顶栏那个模型下拉展开(受控 open)并聚焦
+	const [modelSelectOpen, setModelSelectOpenRaw] = React.useState(false);
+	const setModelSelectOpen = (open)=>{ setModelSelectOpenRaw(open); if(open){ focusSelect(modelSelectRef); } };
 	// 空态下状态胶囊缺省收起(多数还是「—」),点「状态」展开;有消息后照旧常驻
 	const [landingStatusOpen, setLandingStatusOpen] = React.useState(false);
 	const imageInputRef = React.useRef(null);
@@ -463,6 +475,43 @@ function AIAnalysisMain(props){
 	// [chat-assist] 对话交互增强唯一插座:缺省全部空路径(mainline 原样/promptLayerExtras {}/checkpoint undefined)=现状
 	// 按任务用模型:六槽全空时 pickRound/afterRound 皆零路径(请求字节不变)
 	const chatModels = useChatModels({ providerProfiles });
+	// 别的页(典籍)把一段引文存进资料库后,让它出现在本页并挂进当前对话的参考:重读资料清单 + 追加参考项(去重)。
+	// 本页还没开过时没有这份登记,对方改写界面偏好里的参考项,本页首次打开照常读到。
+	React.useEffect(()=>{
+		let dead = false;
+		Promise.resolve().then(()=>ensureScriptConverter()).then(()=>{ if(dead){ return; } setScriptConvReady(true); }).catch(()=>{});
+		return ()=>{ dead = true; };
+	}, []);
+	// 回答里可点回典籍原文的书名:用户引过的那几本(每本落到最近引的那一处),书名的繁 / 简写法都认
+	const dianjiCiteTitles = React.useMemo(()=>{
+		const out = [];
+		citeIndexFromMaterials(materials).forEach((c)=>{
+			out.push(c);
+			if(!scriptConvReady){ return; }
+			let alts = [];
+			try{ alts = scriptQueryVariants(c.title, { anyScript: true }) || []; }catch(e){ alts = []; }
+			alts.filter((t)=>t && t !== c.title).forEach((t)=>out.push({ title: t, key: c.key }));
+		});
+		return out;
+	}, [materials, scriptConvReady]);
+	// 与典籍双向打通:引文芯片〔典N〕、右侧典籍抽屉、书上「问 AI」的问题、回答存回书上的批注(实现在 ./main/useDianjiLink.js)
+	const dianjiLink = useDianjiLink({ materials, referenceIds, setPrompt });
+	const chatRefSeq = React.useRef(0);   // 连着引几段:资料清单只认最后一次读回来的
+	React.useEffect(()=>registerWorkspaceUi({
+		addChatReference: async (refId)=>{
+			const ref = `${refId || ''}`;
+			if(!ref){ return; }
+			// 参考项先加上(同步);资料清单随后读一次,好让新建的这条在界面上有名字
+			setReferenceIds((prev)=>((prev || []).indexOf(ref) >= 0 ? prev : (prev || []).concat(ref)));
+			const mySeq = (chatRefSeq.current += 1);
+			try{
+				const list = await listStoreRecords(AI_ANALYSIS_STORES.materials);
+				if(mySeq !== chatRefSeq.current){ return; }
+				setMaterials((list || []).slice().sort((x, y)=>`${(y && y.updatedAt) || ''}`.localeCompare(`${(x && x.updatedAt) || ''}`)));
+			}catch(e){ /* 清单读不到:参考项已加,下次载入工作区时对上 */ }
+		},
+		removeChatReference: (refId)=>{ const ref = `${refId || ''}`; if(ref){ setReferenceIds((prev)=>(prev || []).filter((x)=>x !== ref)); } },
+	}), []);
 	const chatAssist = useChatAssist({
 		prompt, setPrompt, sending, messages, visibleMessages, setMessages, activeConversation, activeConversationId, conversations, setConversations,
 		activeSource, sources, setSources, materials, bundles, templates, referenceIds, setReferenceIds, selectedTechniqueKeys, setSelectedTechniqueKeys,
@@ -951,7 +1000,7 @@ function AIAnalysisMain(props){
 		notifySaveResult(await downloadTextFile(fileName, text, mime), '已导出提取文本');
 	}
 
-	function dedupeMaterials(...args){ return dedupeMaterialsImpl({ materials, deleteMaterial }, ...args); }   // 实现在 ./main/materialActions.js
+	function dedupeMaterials(...args){ return dedupeMaterialsImpl({ materials, deleteMaterial, setMaterials }, ...args); }   // 实现在 ./main/materialActions.js
 
 	function openTemplateEditor(...args){ return openTemplateEditorImpl({ setEditingTemplate, templateForm, setTemplateModalOpen }, ...args); }   // 实现在 ./main/templateProviderActions.js
 
@@ -1170,8 +1219,7 @@ function AIAnalysisMain(props){
 	}, ...args); }   // 实现在 ./main/analysisView.js
 
 	function renderComposerContextRow(...args){ return renderComposerContextRowImpl({
-		modelSelection, activeProviderProfile, activeTechniqueKeys, referenceIds, partnerSource,
-		activeSource, focusSourceSelect, modelOptions, openProviderEditor, setModelSelectOpen,
+		activeTechniqueKeys, referenceIds, partnerSource, activeSource,
 		setMountDrawerOpen, chatAssist, landingStatusOpen, setLandingStatusOpen,
 	}, ...args); }   // 实现在 ./main/analysisView.js
 
@@ -1184,7 +1232,7 @@ function AIAnalysisMain(props){
 	}, ...args); }   // 实现在 ./main/analysisView.js
 
 	function renderAnalysisPane(...args){ return renderAnalysisPaneImpl({
-		modelSelection, modelSelectOpen, setModelSelectOpen, setModelSelection, modelOptions,
+		modelSelection, modelSelectOpen, setModelSelectOpen, setModelSelection, modelOptions, sourceSelectRef, modelSelectRef,
 		activeProviderProfile, openProviderEditor, fetchModelsAndEmbeddings, setProviderSwitchModalOpen,
 		setInnerTab, embeddingSelection, setEmbeddingSelection, embeddingOptions, thinkingLevel,
 		setThinkingLevel, paramPopover, chatTemperature, setChatTemperature, chatTopP, setChatTopP,
@@ -1196,7 +1244,7 @@ function AIAnalysisMain(props){
 		visibleMessages, renderLandingSetup, renderComposer, renderLandingExamples, autoFollow, chatLogRef,
 		setAutoFollow, setChatLogEl, activeConversation, exportConversation, handleEditMessageAndBranch,
 		sending, chatAssist, handleBranchFromMessage, setMessages, handleRegenerateMessage,
-		handleCopyMessage, renderContextBanner,
+		handleCopyMessage, renderContextBanner, dianjiCiteTitles, dianjiLink,
 	}, ...args); }   // 实现在 ./main/analysisView.js
 
 	function renderHistoryPane(...args){ return renderHistoryPaneImpl({
@@ -1239,6 +1287,8 @@ function AIAnalysisMain(props){
 
 	return (
 		<div className={`${styles.root} horosa-aianalysis-page`}>
+			<DianJiPeek open={!!dianjiLink.peek} at={dianjiLink.peek} onClose={()=>dianjiLink.setPeek(null)} onOpenFull={dianjiLink.openFull} onAt={dianjiLink.setPeek} onInsertQuote={dianjiLink.insertQuote} />
+			<DianJiCiteCard />
 			{storeHealth && storeHealth.degraded ? (
 				<Alert
 					data-ai-store-degraded={storeHealth.reason || 'open-failed'}

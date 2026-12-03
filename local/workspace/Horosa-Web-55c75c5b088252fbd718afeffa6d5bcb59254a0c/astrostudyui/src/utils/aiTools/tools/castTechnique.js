@@ -1,5 +1,5 @@
 import { ANALYSIS_CHART_TECHNIQUES, ANALYSIS_CASE_TECHNIQUES, listAnalysisTechniqueOptions, getAnalysisTechniqueContexts, clipContentToBudget, analysisTechniqueLabelMap } from '../../aiAnalysisContext';
-import { resolveEffectiveTechniqueOptions, getTechniqueSettingsSchema, effectiveMountBaseline, isMountFieldVisible, mountContextLabel } from '../../techniqueMountSettings';
+import { resolveEffectiveTechniqueOptions, getTechniqueSettingsSchema, effectiveMountBaseline, isMountFieldVisible, mountContextLabel, linkExplicitTechniqueValues } from '../../techniqueMountSettings';
 import { hasOwnKey, visibilityContext, visibilityControllers } from '../mountVisibility';   // 与对话页挂载卡同一「生效设置」解析
 import { splitContentSections } from '../../aiExport';
 import { findAnalysisSourceById } from '../../aiAnalysisSources';
@@ -17,8 +17,13 @@ import { containsNeutral } from '../../scriptNeutralMatch';
 import { castInputKeysIn, castInputRejectMessage } from '../castInputKeys';
 import { datePartOf } from '../../dateStrSafe';
 import { pageOnlyTechniqueNote } from './listTechniques';
+import { applyIndiaObjectOptions } from '../indiaObjectOptions';
 import DateTime from '../../../components/comp/DateTime';
 import { isEntropySeed } from '../../trueRandom';
+
+// 逐星容许度可给的星体键与缺省度数(与星盘页「容许度」面板同一张表;测试锁两边一致)
+export const CAST_ORB_BODIES = { Sun: 15, Moon: 12, Mercury: 7, Venus: 8, Mars: 8, Jupiter: 9, Saturn: 9, Uranus: 5, Neptune: 5, Pluto: 5, 'North Node': 12 };
+const ORB_PROPS = Object.keys(CAST_ORB_BODIES).reduce((o, k)=>{ o[k] = { type: 'number', minimum: 0, maximum: 30, description: `缺省 ${CAST_ORB_BODIES[k]}` }; return o; }, {});
 
 function techniqueEnum(){
 	const set = new Set(ANALYSIS_CHART_TECHNIQUES.concat(ANALYSIS_CASE_TECHNIQUES));
@@ -190,6 +195,7 @@ export default {
 			content: { type: 'string' }, truncated: { type: 'boolean' }, totalChars: { type: 'integer' },
 			sections: { type: 'array', items: { type: 'string' } }, pickedChars: { type: 'integer' }, sectionAligned: { type: 'boolean' }, omittedSections: { type: 'array', items: { type: 'string' } },
 			// options 里没有生效的键(如实列出,起盘照常):unknown 齿轮里没有 / invalid 取值不在档内(未下发)/ hidden 此刻不显示(controlledBy = 决定它显隐的项)
+			appliedObjectOptions: { type: 'object', description: '这一次起盘实际用上的对象型设置(印占分盘算法 / 大运流派开关,合并后的全量)' },
 			ignoredOptions: { type: 'array', items: { type: 'object', required: ['key', 'reason', 'message'], properties: { key: { type: 'string' }, reason: { type: 'string', enum: ['unknown', 'invalid', 'hidden'] }, controlledBy: { type: 'array', items: { type: 'string' } }, message: { type: 'string' } } } },
 		},
 	},
@@ -201,7 +207,8 @@ export default {
 		properties: {
 			technique: { type: 'string', enum: techniqueEnum(), description: '技法键(technique key)。每个键的中文名、适用哪种来源、现算或读已存结果,用 list_techniques 查;如 astrochart=西洋星盘 / bazi=八字 / ziwei=紫微斗数 / liureng=大六壬 / qimen=奇门遁甲' },
 			source: SOURCE_SCHEMA,
-			options: { type: 'object', additionalProperties: true, description: '该技法挂载设置覆盖,键/值域以 describe_settings(facet=mount) 为准;没生效的键(齿轮里没有 / 取值不在档内 / 此刻不显示)回包 ignoredOptions 逐项列出;起卦输入(种子 / 报数 / 起例模式 / 卦象等)写具体值一律拒;写回「自动」那一档(如金口诀地分 auto)= 不覆盖,照常放行' },
+			options: { type: 'object', additionalProperties: true, description: '该技法挂载设置覆盖,键/值域以 describe_settings(facet=mount) 为准;没生效的键(齿轮里没有 / 取值不在档内 / 此刻不显示)回包 ignoredOptions 逐项列出;起卦输入(种子 / 报数 / 起例模式 / 卦象等)写具体值一律拒;写回「自动」那一档(如金口诀地分 auto)= 不覆盖,照常放行。印占(indiachart)另认两项对象:indiaVargaVariant 分盘算法(如 d2 → parivritti、d30 → equal)与 indiaDashaVariants 大运流派开关(如 charaDirection → ninth_foot)(档位见 describe_settings facet=mount technique=indiachart 的 castObjectOptions),只对这一次起盘生效、不改存档' },
+			orbs: { type: 'object', additionalProperties: false, properties: ORB_PROPS, description: '逐星容许度(度),只对这一次、不保存;只给要改的星,其余用缺省。只有西洋星盘一族(设置里有「沿用本盘自定义容许度」的技法)读它,别的技法给了会列进 ignoredOptions' },
 			maxChars: { type: 'integer', minimum: 500, maximum: 60000, description: '缺省:外部客户端 20000、应用内 7000(< 运行时回喂预算 8000,避免二次截断)' },
 			sections: { type: 'array', items: { type: 'string' }, maxItems: 12, description: '只取这些段(按段名子串匹配,如「行星」「宫位总览」);缺省不纳入的大段(如六壬「取象」、奇门「八宫克应」、太玄「太玄经全文」)点名即可取;不传=全文按 maxChars 段对齐截断。分析只需要某几段时先按段取,省一大截上下文' },
 		},
@@ -285,7 +292,7 @@ async function runCast(args, report, origin){
 		if(report){ report(1, 4, '解析时间与地点'); }
 		const built = await buildSourceFromArgs(args.source);
 		if(built.error){ return built.error; }
-		const source = built.source;
+		let source = built.source;
 		const allowed = listAnalysisTechniqueOptions(source).map((o)=>o.value);
 		const tName = techniqueNameText(args.technique);
 		if(allowed.indexOf(args.technique) < 0){
@@ -300,10 +307,33 @@ async function runCast(args, report, origin){
 		// 此前工具只认显式 options:用户在挂载卡里设过同类默认,AI 用 cast_technique 起出来的快照口径与页面不同。
 		const baseOptions = (resolveEffectiveTechniqueOptions([args.technique], { record: source.record || null }) || {})[args.technique] || null;
 		// 显式 options 先分拣:齿轮里没有的 / 取值不在档内的不下发(取值不在档内的那项,同类默认里有就照旧用同类默认的)
-		const sorted = classifyCastOptions(args.technique, args.options, source.record || null);
+		// 印占的两项对象型设置(分盘算法 / 大运流派开关):齿轮表不认,单独校验后合并进这次用的档案副本(只对这一次)
+		const io = applyIndiaObjectOptions(args.technique, args.options, source.record || null);
+		if(io.record && io.record !== (source.record || null)){ source = { ...source, record: io.record }; }
+		const sorted = classifyCastOptions(args.technique, io.rest, source.record || null);
+		sorted.ignored.push(...io.ignored);
 		const explicitOptions = sorted.options;
+		// 逐星容许度:只对这一次。读它的技法 = 设置里有「沿用本盘自定义容许度」的那几门;做法 = 在这次用的档案副本上放这张表并打开那一项
+		// (不动存档;档案上原有的自定义容许度这一次被整张替换)。别的技法给了 → 如实列进没生效的项。
+		const orbKeys = args.orbs && typeof args.orbs === 'object' ? Object.keys(args.orbs).filter((k)=>Number.isFinite(Number(args.orbs[k]))) : [];
+		if(orbKeys.length){
+			const sch = getTechniqueSettingsSchema(args.technique);
+			const reads = !!(sch && Array.isArray(sch.fields) && sch.fields.some((f)=>f.name === 'useStoredOrbs') && source.record);
+			if(reads){
+				const table = {};
+				orbKeys.forEach((k)=>{ table[k] = Number(args.orbs[k]); });
+				source = { ...source, record: { ...source.record, orbs: table, useStoredOrbs: 1 } };
+				explicitOptions.useStoredOrbs = 1;
+			}else{
+				sorted.ignored.push({ key: 'orbs', reason: 'unknown', message: '这门技法不读逐星容许度(只有西洋星盘一族读)' });
+			}
+		}
+		// 显式给的项按「亲手改」套联动(奇门起局换成阴盘·时间起局 → 盘式 / 寄宫 / 八神 / 隐干一并换),与页面左栏、挂载齿轮同一规则;
+		// 底稿 = 盘现状基线叠同类默认;显式给的键仍以给的为准。联动补进的键不算「显式」(不参与下面的显隐提示)
+		const linkBase = { ...effectiveMountBaseline(args.technique, source.record || {}), ...(baseOptions || {}) };
+		const withLinked = linkExplicitTechniqueValues(args.technique, linkBase, explicitOptions).values;
 		const mergedOptions = (baseOptions || Object.keys(explicitOptions).length)
-			? { ...(baseOptions || {}), ...explicitOptions }
+			? { ...(baseOptions || {}), ...withLinked }
 			: null;
 		const ignoredOptions = sorted.ignored.concat(hiddenCastOptions(args.technique, Object.keys(explicitOptions), mergedOptions, source.record || null));
 		const opts = mergedOptions && Object.keys(mergedOptions).length ? { techniqueOptions: { [args.technique]: mergedOptions } } : {};
@@ -363,7 +393,7 @@ async function runCast(args, report, origin){
 			data: { key: c.key || args.technique, title: c.title, module: c.module, status: c.status || 'ready', content: outContent, truncated, totalChars: content.length,
 				...(wanted.length ? { sections: wanted, pickedChars: picked.length } : {}),
 				...(sectionAligned ? { sectionAligned: true, omittedSections: clip.omittedTitles } : {}),
-				...(ignoredOptions.length ? { ignoredOptions } : {}) },
+				...(ignoredOptions.length ? { ignoredOptions } : {}), ...(Object.keys(io.applied).length ? { appliedObjectOptions: io.applied } : {}) },
 			assumptions: ignoredOptions.length ? built.assumptions.concat([ignoredOptionsNote(ignoredOptions)]) : built.assumptions,
 			summary: `起盘 ${c.title || args.technique}`,
 		};

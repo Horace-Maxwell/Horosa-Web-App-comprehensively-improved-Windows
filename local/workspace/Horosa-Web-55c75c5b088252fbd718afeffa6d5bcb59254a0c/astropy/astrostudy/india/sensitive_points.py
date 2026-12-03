@@ -189,7 +189,7 @@ def death_indicator_points(lagna_lon, moon_lon):
 # ── Mrityu Bhaga 可插拔空表(🔴 待录入,绝不臆造)──────────────────────────
 # 形状:{body: {sign: degree_float}} —— body ∈ {'Lagna', 9 曜 const id},sign ∈ 12 座
 # const,degree 为该座内 0–30 的「致命度」。来源须为所选经典原表(BPHS 或 Jataka
-# Parijata,两籍逐格有出入,录入时注明所采版本并对拍 JHora)。空表 ⇒ mrityu_bhaga_hits
+# Parijata,两籍逐格有出入,录入时注明所采版本)。空表 ⇒ mrityu_bhaga_hits
 # 恒返回 None ⇒ 显示层整块不渲染。
 MRITYU_BHAGA = {}
 

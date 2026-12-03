@@ -25,6 +25,12 @@ const TABLED = [...SEVEN, HOUSE_SYSTEM_SECTION];
 const EMPTY_CELL = '—';
 
 const baseline = JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf-8'));
+// 基线之后的已知改名:比对前把 v1 一侧逐字换成现名(基线文件本身不动、不重生成)。
+//   Lot of Spirit 全站统一叫「精神点」(此前星盘文字口径叫「灵点」)。
+const RENAMES_SINCE_BASELINE = [['灵点', '精神点']];
+const renameV1 = (s)=>RENAMES_SINCE_BASELINE.reduce((t, [a, b])=>t.split(a).join(b), `${s}`);
+baseline.sections = Object.fromEntries(Object.entries(baseline.sections || {}).map(([k, v])=>[k, Array.isArray(v) ? v.map(renameV1) : v]));
+if(typeof baseline.fullContentV1 === 'string'){ baseline.fullContentV1 = renameV1(baseline.fullContentV1); }
 // 深拷贝隔离:builder 内部会给对象挂派生键(如 __name),不许污染跨用例共享的基线对象。
 const v2Content = buildAstroSnapshotContent(JSON.parse(JSON.stringify(baseline.chartObj)), null);
 

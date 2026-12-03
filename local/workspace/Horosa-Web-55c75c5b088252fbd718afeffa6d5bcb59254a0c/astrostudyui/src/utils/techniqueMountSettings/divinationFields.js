@@ -1,6 +1,6 @@
 // 卜类技法的挂载字段组(奇门 / 太乙 / 六壬 / 金口诀 / 六爻 / 卜卦 / 择日 / 三式合一等)与扁平键读取
 // 从 techniqueMountSettings.js 按职责拆出(门面保留原导入路径与对外导出;读源码的检查读「子模块 + 门面」全集,见 scripts/source-sets.json)。
-import { PAIPAN_OPTIONS as QIMEN_PAIPAN_OPTIONS, TUIYAN_VIEW_OPTIONS as QIMEN_TUIYAN_VIEW_OPTIONS, TUIYAN_GONG_OPTIONS as QIMEN_TUIYAN_GONG_OPTIONS, QIJU_METHOD_OPTIONS as QIMEN_QIJU_METHOD_OPTIONS, qijuMethodOptionsFor, qijuMethodSelectValue, SCHOOL_OPTIONS as QIMEN_SCHOOL_OPTIONS, ZHIRUN_LEAP_OPTIONS as QIMEN_ZHIRUN_LEAP_OPTIONS, qijuMethodUsesJieqiFa, ZHISHI_OPTIONS as QIMEN_ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS as QIMEN_YUEJIA_QIJU_OPTIONS, KONG_MODE_OPTIONS as QIMEN_KONG_MODE_OPTIONS, MA_MODE_OPTIONS as QIMEN_MA_MODE_OPTIONS, CHART_CATEGORY_OPTIONS as QIMEN_CHART_CATEGORY_OPTIONS, SEX_OPTIONS as QIMEN_SEX_OPTIONS, YIXING_OPTIONS as QIMEN_YIXING_OPTIONS, GODS_PRESET_OPTIONS as QIMEN_GODS_PRESET_OPTIONS, ANGAN_MODE_OPTIONS as QIMEN_ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS as QIMEN_JIGONG_MODE_OPTIONS, FEI_MEN_ZHONG_CAN_LABELS as QIMEN_FEI_MEN_ZHONG_CAN_LABELS, mixLayerDefaultLabel as qimenMixLayerDefaultLabel, MIX_LAYER_LABELS as QIMEN_MIX_LAYER_LABELS, SHIFT_ZHIFU_OPTIONS as QIMEN_SHIFT_ZHIFU_OPTIONS, YEARJIA_JU_OPTIONS as QIMEN_YEARJIA_JU_OPTIONS, DAYJIA_JU_OPTIONS as QIMEN_DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS as QIMEN_KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS as QIMEN_JINHAN_MENPAI_OPTIONS } from '../../components/dunjia/DunJiaCalc';
+import { PAIPAN_OPTIONS as QIMEN_PAIPAN_OPTIONS, TUIYAN_VIEW_OPTIONS as QIMEN_TUIYAN_VIEW_OPTIONS, TUIYAN_GONG_OPTIONS as QIMEN_TUIYAN_GONG_OPTIONS, QIJU_METHOD_SHIJIA_OPTIONS as QIMEN_QIJU_METHOD_SHIJIA_OPTIONS, qijuMethodOptionsFor, qijuMethodSelectValue, SCHOOL_OPTIONS as QIMEN_SCHOOL_OPTIONS, ZHIRUN_LEAP_OPTIONS as QIMEN_ZHIRUN_LEAP_OPTIONS, qijuMethodUsesJieqiFa, ZHISHI_OPTIONS as QIMEN_ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS as QIMEN_YUEJIA_QIJU_OPTIONS, KONG_MODE_OPTIONS as QIMEN_KONG_MODE_OPTIONS, MA_MODE_OPTIONS as QIMEN_MA_MODE_OPTIONS, CHART_CATEGORY_OPTIONS as QIMEN_CHART_CATEGORY_OPTIONS, SEX_OPTIONS as QIMEN_SEX_OPTIONS, YIXING_OPTIONS as QIMEN_YIXING_OPTIONS, GODS_PRESET_OPTIONS as QIMEN_GODS_PRESET_OPTIONS, godsPresetApplies as qimenGodsPresetApplies, ANGAN_MODE_OPTIONS as QIMEN_ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS as QIMEN_JIGONG_MODE_OPTIONS, FEI_MEN_ZHONG_CAN_LABELS as QIMEN_FEI_MEN_ZHONG_CAN_LABELS, mixLayerDefaultLabel as qimenMixLayerDefaultLabel, MIX_LAYER_LABELS as QIMEN_MIX_LAYER_LABELS, SHIFT_ZHIFU_OPTIONS as QIMEN_SHIFT_ZHIFU_OPTIONS, YEARJIA_JU_OPTIONS as QIMEN_YEARJIA_JU_OPTIONS, DAYJIA_JU_OPTIONS as QIMEN_DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS as QIMEN_KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS as QIMEN_JINHAN_MENPAI_OPTIONS } from '../../components/dunjia/DunJiaCalc';
 import { STYLE_OPTIONS as TAIYI_STYLE_OPTIONS, METHOD_OPTIONS as TAIYI_METHOD_OPTIONS, TIME_BASIS_OPTIONS as TAIYI_TIME_BASIS_OPTIONS, GAME_THEORY_OPTIONS as TAIYI_GAME_THEORY_OPTIONS } from '../../components/taiyi/TaiYiCalc';
 // 太乙流派六轴(纯 core 叶子;regenerateTaiyiSnapshot 组装 school_* → applyTaiyiSchool 几何重算)。
 import { TAIYI_SCHOOL_OPTIONS } from '../../components/taiyi/core/taiyiSchool';
@@ -24,6 +24,14 @@ import { ON_OFF, TIME_FIELDS, dayBoundaryLabelled, DAY_BOUNDARY_FIELDS, DIZHI_12
 // 金口诀合占(所问类别/问事时段):JinKouCalc 处在与 aiAnalysisContext 的循环导入链上,
 // 以 aiAnalysisContext 为入口时其常量在本模块 init 期为 undefined(文件头同款告诫)→
 // 内联镜像其 key/label,techniqueMountSettings.test 断言 === 源常量防漂移(LIUREN_QI_METHODS 范式)。
+// 六壬 / 金口诀「十二长生」档位(与两页下拉同名同序):五行长生 + 十干长生(《三命通会》阳顺阴逆)
+const LR_ZHANGSHENG_GANS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+const LR_ZHANGSHENG_OPTIONS = [
+	{ value: 'auto', label: '自动（随日干五行）' },
+	...LR_WUXING.map((w)=>({ value: w.elem, label: `${w.elem}·${w.ganzi}` })),
+	{ value: 'auto_gan', label: '自动（随日干·十干长生）' },
+	...LR_ZHANGSHENG_GANS.map((g, i)=>({ value: g, label: `十干·${g}（${i % 2 === 0 ? '阳顺' : '阴逆'}）` })),
+];
 const JINKOU_ASK_OPTIONS_M = [
 	{ value: 'qiucai', label: '财' }, { value: 'guantu', label: '官' }, { value: 'guansi', label: '官司' },
 	{ value: 'xueye', label: '功名' }, { value: 'jibing', label: '病' }, { value: 'hunyue', label: '婚' },
@@ -93,7 +101,7 @@ const HORARY_CATEGORIES = [
 	{ value: 'enemy', label: '私敌 · 囚禁（十二宫）' },
 ];
 
-// 镜像 ElectionMain.ELECTION_TOPICS（26 类，value/label 一致）。
+// 镜像 ElectionMain.ELECTION_TOPICS（value/label 逐条一致;techniqueMountSettings.test 锁两边相等）。
 const ELECTION_TOPICS = [
 	{ value: 'marriage', label: '结婚 / 订婚' },
 	{ value: 'business', label: '创业 / 开业 / 开市' },
@@ -103,18 +111,27 @@ const ELECTION_TOPICS = [
 	{ value: 'buy_land', label: '购地' },
 	{ value: 'renovation', label: '整修 / 动土 / 破土' },
 	{ value: 'trade', label: '买卖交易' },
-	{ value: 'buy_car', label: '购车 / 交车' },
+	// 原先六个「A / B」合并档只跑 A 的规则(后半是另一个用事);拆开后各跑各的规则包。旧存档的值就是 A,含义不变
+	{ value: 'buy_car', label: '购车（签约付订）' },
+	{ value: 'deliver_car', label: '交车（驶离）' },
 	{ value: 'contract', label: '签约 / 承诺' },
-	{ value: 'registration', label: '登记 / 申请' },
-	{ value: 'diet', label: '节食 / 戒习惯' },
-	{ value: 'pursue_love', label: '追求爱情 / 求职' },
+	{ value: 'registration', label: '登记' },
+	{ value: 'application', label: '申请' },
+	{ value: 'diet', label: '节食 / 减肥' },
+	{ value: 'quit_habit', label: '戒烟 / 戒毒' },
+	{ value: 'pursue_love', label: '追求爱情' },
+	{ value: 'job_hunt', label: '求职' },
 	{ value: 'team_departure', label: '队伍出发 / 比赛' },
 	{ value: 'surgery', label: '手术' },
 	{ value: 'medication', label: '用药 / 服药' },   // 引擎早有用药判据(月落主病星座+吉相),此前页面不可达
-	{ value: 'banquet', label: '宴会 / 就职典礼' },
+	{ value: 'banquet', label: '宴会 / 盛会' },
+	{ value: 'inauguration', label: '就职典礼' },
 	{ value: 'travel', label: '出行' },
-	{ value: 'blessing', label: '祈福 / 安香 / 法会' },
+	{ value: 'blessing', label: '祈福' },
+	{ value: 'altar', label: '安香 / 安神位' },
+	{ value: 'ritual', label: '法会 / 建醮' },
 	{ value: 'general_day', label: '大众吉日' },
+	// 后补的六个分科
 	{ value: 'planting', label: '播种 / 种植 / 农耕' },
 	{ value: 'sailing', label: '海行 / 航海' },
 	{ value: 'litigation', label: '诉讼 / 战阵 / 竞争' },
@@ -138,7 +155,7 @@ const qmFeiOrMix = (d)=>d.school === '飞盘' || d.school === '混合';
 export const QIMEN_FIELDS = [
 	{ name: 'paiPanType', label: '排盘', type: 'select', default: 3, group: '排盘', options: QIMEN_PAIPAN_OPTIONS },
 	// 档位随排盘体例(与奇门页 / 三式合一页同一判据 qijuMethodOptionsFor):非时家刻家只有「本家默认 / 阴盘」,节气四法回显为本家默认
-	{ name: 'qijuMethod', label: '起局', type: 'select', default: 'zhirun', group: '排盘', options: QIMEN_QIJU_METHOD_OPTIONS,
+	{ name: 'qijuMethod', label: '起局', type: 'select', default: 'zhirun', group: '排盘', options: QIMEN_QIJU_METHOD_SHIJIA_OPTIONS,
 		optionsFor: (d)=>qijuMethodOptionsFor(qmPaiPan(d)), displayValue: (v, d)=>qijuMethodSelectValue(qmPaiPan(d), v) },
 	{ name: 'school', label: '盘式', type: 'select', default: '转盘', group: '排盘', options: QIMEN_SCHOOL_OPTIONS },
 	{ name: 'shuziReportNumber', label: '报数', type: 'text', default: '', group: '排盘', showWhen: (d)=>d.qijuMethod === 'shuzi' },
@@ -158,7 +175,8 @@ export const QIMEN_FIELDS = [
 	// 标签与页面同(「封局」未封局 / 已封局);此前写成「法奇门叠加层」,那是另一项功能,关它像是关掉法奇门分析
 	{ name: 'fengJu', label: '封局', type: 'select', options: [{ value: false, label: '未封局' }, { value: true, label: '已封局' }], default: false, group: '排盘', normalize: (v)=>(v === true || v === 1 || v === '1') },
 	// 八神取神/暗干族
-	{ name: 'godsPreset', label: '八神取神', type: 'select', default: 'baihu_xuanwu', group: '排盘', options: QIMEN_GODS_PRESET_OPTIONS },
+	// 只在神层是转盘八神时出(转盘;混合盘九神层取「转」);飞盘 / 神层取飞的九神不受它管
+	{ name: 'godsPreset', label: '八神取神', type: 'select', default: 'baihu_xuanwu', group: '排盘', options: QIMEN_GODS_PRESET_OPTIONS, showWhen: (d)=>qimenGodsPresetApplies(d) },
 	{ name: 'anGanMode', label: '暗干', type: 'select', default: 'off', group: '排盘', options: QIMEN_ANGAN_MODE_OPTIONS },
 	{ name: 'jiGongMode', label: '中宫寄宫', type: 'select', default: 'kun', group: '排盘', options: QIMEN_JIGONG_MODE_OPTIONS },
 	{ name: 'feiXingShun', label: '九星飞法', type: 'select', default: 0, group: '排盘', options: [{ value: 0, label: '阳顺阴逆(默认)' }, { value: 1, label: '两遁皆顺飞' }], normalize: BOOL01, showWhen: qmFeiOrMix },
@@ -379,11 +397,9 @@ export const LIURENG_FIELDS = [
 	] },
 	// 页面缺省随日干五行(起课回包按日干切,用户手选后才钉住):缺省 'auto' 剪掉不下发 → 重算按本课日干现算,与页面同源
 	// (此前无头兜底写死「土」,日干非土时「起课时间」挂载与页面两张十二长生表;金口诀早已同样改过)。
-	// 存档事盘恒带页面当时已解析的五行,基线即存档值。档名取六壬页原文(LRConst.WuXing 同序)。
-	{ name: 'wuxing', label: '十二长生', type: 'select', default: 'auto', group: '取神', options: [
-		{ value: 'auto', label: '自动（随日干五行）' },
-		...LR_WUXING.map((w)=>({ value: w.elem, label: `十二长生：${w.elem}--${w.ganzi}` })),
-	] },
+	// 存档事盘:手选的带具体五行(基线即存档值),「自动」档存 'auto'(基线显示自动)。档名取六壬页原文(LRConst.WuXing 同序;与金口诀同一写法);
+	// 栏名与六壬页、金口诀同为「十二长生」;档位同页面:五行长生 + 十干长生(自动随日干 / 十干逐一)
+	{ name: 'wuxing', label: '十二长生', type: 'select', default: 'auto', group: '取神', options: LR_ZHANGSHENG_OPTIONS },
 ];
 
 // 金口诀：regenerateJinkouSnapshot / generateCaseTechniqueSnapshot 读 payload.{diFen,guireng,wuxing}（顶层）。
@@ -408,10 +424,7 @@ export const JINKOU_FIELDS = [
 	// 页面真实缺省是「随日干五行」(state.wuxingAuto=true),此处此前写死「土（默认）」
 	// → 日干非土时,「起课时间」挂载出来的十二长生段与页面两张表。改 'auto' 为缺省(prune 丢弃 →
 	// regen 按课的日干现算,与页面同源);存档事盘恒带页面当时已解析的 wuxing,走不到此档。
-	{ name: 'wuxing', label: '十二长生五行', type: 'select', default: 'auto', group: '取神', options: [
-		{ value: 'auto', label: '自动（随日干五行）' },
-		...LR_WUXING.map((w)=>({ value: w.elem, label: `${w.elem}·${w.ganzi}` })),   // 档名与金口诀页同
-	] },
+	{ name: 'wuxing', label: '十二长生', type: 'select', default: 'auto', group: '取神', options: LR_ZHANGSHENG_OPTIONS },   // 档名与金口诀页同
 	// 月将 / 占时：regen 透传给 buildJinKouData（已加 opt.yueJiang/opt.zhanShi 覆盖逻辑）→ 改将神/贵神落位，真改快照。
 	// 默认 'auto'（按节气取月将 / 按时支取占时）=== JinKouMain state，缺省经 prune 丢弃 → 字节级一致。
 	{ name: 'yueJiang', label: '月将', type: 'select', default: 'auto', group: '课式', options: [
@@ -548,7 +561,7 @@ export const SIXYAO_FIELDS = [
 ];
 
 // 卜卦盘 / 择日盘：类别 topicId。regenerate 透传 options.topicId（缺省=现状）。
-// 复用各自主页面权威常量（HORARY_CATEGORIES 20 类 / ELECTION_TOPICS 26 类），杜绝手写错值——
+// 复用各自主页面权威常量（HORARY_CATEGORIES 20 类 / ELECTION_TOPICS 33 类），杜绝手写错值——
 // 原 schema 仅列 8/6 类且含不存在的假值（horary 'lost' 实为 'theft'；election 'construction/medical' 实为 'renovation/surgery'）。
 // 判读参数(卜卦专属,HORARY_PARAM_SPEC scope='horary' 单源自动扩):齿轮扁平键 hp_<key>,
 // 默认 '' = 随流派(prune 剪掉,四层优先级回落流派/全局/内建 = 现状);switch 型以 1/0 显式覆盖。
@@ -556,6 +569,11 @@ export const SIXYAO_FIELDS = [
 // 判读参数自带的「空串」档(问者性别「不指定」、同主一星「不特别处置」)与齿轮的「随流派」哨兵撞值:齿轮里改用这个值表达它,
 // 解码时映射回空串;存档里显式存的空串展平成它(flattenHoraryStored)。开关型存档是布尔,齿轮归一成 1/0
 export const HORARY_JUDGE_EMPTY = '__none';
+
+// 择日本命合参的「不合参」显式值:齿轮这一项是文本框,空 = 随存档,要表达「这次不合参」(存档存过本命盘也不用)就填这三个字。
+// 与上面的空串档同理:显式值与「随存档」分开,重算(runElectionForRecord)见到它按不合参处理;繁体写法一并认
+export const ELECTION_NATAL_NONE = '不合参';
+export function isElectionNatalNone(v){ return /^\s*不合[参參]\s*$/.test(`${v === undefined || v === null ? '' : v}`); }
 
 const HORARY_SWITCH_NORMALIZE = (v)=>(v === '' || v === undefined || v === null ? '' : ((v === true || v === 1 || v === '1' || v === 'true') ? 1 : 0));
 
@@ -684,6 +702,28 @@ export function flattenOptionsStored(payload){
 	return out;
 }
 
+// 世俗盘:存档层(世俗盘页「存为事盘」与 AI 按页面形状建档都存在盘壳 extra 里)→ 齿轮字段名。
+// 年份按盘种各存一个键(入宫 ingressYear / 恒星派入境 solunarYear / 吠陀世运 vedicYear),齿轮只有一个「年份」;
+// 地区「本盘时间地点即建置」存 null。齿轮写过的顶层同名键压存档(覆盖层)。挂载重算与齿轮基线同用这一份展平。
+export const MUNDANE_GEAR_KEYS = ['mundaneType', 'ingressTerm', 'ingressYear', 'regionKey', 'regionCandidate', 'regionTargetYear', 'solunarType', 'vedicEvent', 'mhKind', 'mundaneRuleset'];
+const MUNDANE_STORED_EXTRA_KEYS = ['mundaneType', 'ingressTerm', 'regionKey', 'solunarType', 'mhKind', 'mundaneRuleset'];
+export function mundaneStoredYearKey(type){
+	if(type === 'solunar'){ return 'solunarYear'; }
+	if(type === 'vedicmundane'){ return 'vedicYear'; }
+	return (type === undefined || type === null || type === '' || type === 'ingress') ? 'ingressYear' : null;
+}
+export function flattenMundaneStored(payload){
+	const p = payload && typeof payload === 'object' ? payload : {};
+	const ex = p.extra && typeof p.extra === 'object' ? p.extra : {};
+	const has = (v)=>v !== undefined && v !== null && v !== '';
+	const out = {};
+	MUNDANE_STORED_EXTRA_KEYS.forEach((k)=>{ if(has(ex[k])){ out[k] = ex[k]; } });
+	const yk = mundaneStoredYearKey(has(p.mundaneType) ? p.mundaneType : out.mundaneType);
+	if(yk && has(ex[yk])){ out.ingressYear = ex[yk]; }
+	MUNDANE_GEAR_KEYS.forEach((k)=>{ if(has(p[k])){ out[k] = p[k]; } });
+	return out;
+}
+
 // 只读上下文键的说明(AI 工具报「此刻不显示,由谁决定」时用;键名本身不给人看)
 const MOUNT_CONTEXT_LABELS = {
 	__tarotCorrespondenceOn: '本盘存档的「显示进阶对应」关着',
@@ -729,6 +769,8 @@ export function flattenElectionStored(payload){
 	Object.assign(out, divinationChartParamsStored(p));
 	// 存档危象日参照(extra.crisisBase = { date, moonLon })→ 齿轮 crisisDate 显示存档日期;选同一天 = 不覆盖
 	if(ex.crisisBase && typeof ex.crisisBase === 'object' && ex.crisisBase.date){ out.crisisDate = `${ex.crisisBase.date}`; }
+	// 存档里的本命盘(页面「选本命盘」存成 extra.natalRecordId)→ 齿轮显示这一张(挂载重算在齿轮空时也按它合参,显示与实际同口径)
+	if(ex.natalRecordId !== undefined && ex.natalRecordId !== null && `${ex.natalRecordId}` !== ''){ out.natalRecordId = `${ex.natalRecordId}`; }
 	Object.keys(p).forEach((k)=>{ if(['westSchool', 'tradeSide', 'talismanStar', 'surgeryPart', 'surgeryPartOpposite', 'crisisDate', 'natalRecordId'].indexOf(k) >= 0 || k.indexOf('ep_') === 0){ if(p[k] !== undefined && p[k] !== null){ out[k] = p[k]; } } });
 	return out;
 }
@@ -764,8 +806,9 @@ export const ELECTION_FIELDS = [
 	// crisisBase(危象日基准)= 病始日期排盘派生对象(需取盘),属逐案数据非口径 → 不入齿轮,随存档 extra 回放。
 	// 危象日参照(页面「病始日期」;手术 / 用药两类才有):给了日期 = 同地点当日正午取月黄经算危象日;空 = 随存档
 	{ name: 'crisisDate', label: '病始日期(危象日参照,空=随存档)', type: 'date', default: '', blankFollowsBaseline: true, group: '事类专项', showWhen: (d)=>d.topicId === 'surgery' || d.topicId === 'medication' },
-	// 本命合参(页面「选本命盘」):命盘档案 id;按择日盘同一口径起本命盘出「本命合参」段;空 = 不合参
-	{ name: 'natalRecordId', label: '本命合参·命盘档案 id(空=不合参)', type: 'text', default: '', blankFollowsBaseline: true, group: '合参', placeholder: '命盘的记录 id(list_records 查)' },
+	// 本命合参(页面「选本命盘」):命盘档案 id;按择日盘同一口径起本命盘出「本命合参」段;
+	// 空 = 随存档(存档存过本命盘就照它合参,没存 = 不合参);填 ELECTION_NATAL_NONE(「不合参」)= 显式不合参
+	{ name: 'natalRecordId', label: '本命合参·命盘档案 id(空=随存档;填「不合参」=这次不用本命盘)', type: 'text', default: '', blankFollowsBaseline: true, group: '合参', placeholder: '命盘的记录 id(list_records 查)' },
 	...DIVINATION_CHART_PARAM_FIELDS,
 ];
 

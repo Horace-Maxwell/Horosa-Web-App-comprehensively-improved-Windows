@@ -29,12 +29,25 @@ describe('量化盘 汉堡学派快照段(WP-8)', () => {
 		expect(lines.some((l) => l.includes('差值表'))).toBe(true);
 	});
 
-	// 门控补全:classic 派开映点/中点列表/行星图/和点/差距等用户主动开关 → 应附汉堡段(此前漏触发)。
-	it('门控:classic 开 映点/中点列表/行星图/和点/差距 任一 → 出[汉堡学派要素]', () => {
-		const triggers = ['showAntiscia', 'showMidpointList', 'showPlanetPicture', 'showSumPoints', 'showArcOpenings'];
-		triggers.forEach((key) => {
+	// 门控只认与本段内容有关的介入:严格因子集 / 东点 / 宿命点(口径行写它们)、已选合盘叠加对象(组合 / 戴维森段)
+	it('门控:classic 开 严格因子集 / 东点 / 宿命点 任一 → 出[汉堡学派要素]', () => {
+		['strictFactors', 'showEastPoint', 'showVertex'].forEach((key) => {
 			const lines = buildHamburgLines({ ...BASE, [key]: true }, [], {}, 1);
-			expect(lines[0]).toBe('[汉堡学派要素]');
+			expect(`${key}:${lines[0]}`).toBe(`${key}:[汉堡学派要素]`);
+		});
+	});
+	// 组合盘 / 戴维森盘两层要先选合盘叠加对象才有内容:单开不出本段(此前单开就出一个只有段头与流派行的空段);选了对象照出
+	it('门控:组合盘 / 戴维森盘单开(没选合盘叠加对象)→ 不出;选了对象 → 出', () => {
+		['showComposite', 'showDavison'].forEach((key) => {
+			expect(`${key}:${buildHamburgLines({ ...BASE, [key]: true }, [], {}, 1).length}`).toBe(`${key}:0`);
+			const withPeer = buildHamburgLines({ ...BASE, [key]: true, synastryPeople: [{ name: '乙' }] }, [], {}, 1);
+			expect(`${key}:${withPeer[0]}`).toBe(`${key}:[汉堡学派要素]`);
+		});
+	});
+	// 页面上的映点 / 中点列表 / 行星图 / 和点 / 差距 / 十字指针 / 扩展映点轴与本段内容无关(那几段正文自己成段):拨了不再顺带打开本段
+	it('门控:classic 只开映点 / 中点列表 / 行星图 / 和点 / 差距 / 十字指针 / 扩展映点轴 → 不出[汉堡学派要素]', () => {
+		['showAntiscia', 'showMidpointList', 'showPlanetPicture', 'showSumPoints', 'showArcOpenings', 'crossPointer', 'extendedAxes'].forEach((key) => {
+			expect(`${key}:${buildHamburgLines({ ...BASE, [key]: true }, [], {}, 1).length}`).toBe(`${key}:0`);
 		});
 	});
 

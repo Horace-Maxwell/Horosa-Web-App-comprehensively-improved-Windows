@@ -94,13 +94,14 @@ public class ZiWeiChart {
 		}
 
 		this.starsHouseIndex = new HashMap<String, Integer>();
-		this.lifeMaster = ZiWeiHelper.StarsLifeMaster.get(this.yearZi);
 		this.bodyMaster = ZiWeiHelper.StarsBodyMaster.get(this.yearZi);
-		this.zidou = ZiWeiHelper.getDouJun(this.nongli.month, this.timeZi);
+		this.zidou = ZiWeiHelper.getDouJun(starMonthName(), this.timeZi);
 		int douidx = (StemBranch.BranchIndex.get(this.zidou) + StemBranch.BranchIndex.get(this.yearZi)) % 12;
 		this.doujun = StemBranch.Branches[douidx];
 
 		setup();
+		// 命主按命宫地支取(《紫微斗数全书》卷二「安命主」:「假如午宫安命寻破军星……子宫安命寻贪狼星」);身主按生年支
+		this.lifeMaster = ZiWeiHelper.StarsLifeMaster.get(this.houses[this.lifeHouseIndex].ganzi.substring(1));
 
 		OnlyFourColumns bz = new OnlyFourColumns(ad, birth, zone, lon, lat, after23NewDay, gender, useTimeAlg, adjustJieqi, lateZiHourUseNextDay);
 		this.bazi = bz.getNongli();
@@ -211,11 +212,24 @@ public class ZiWeiChart {
 		}
 	}
 	
-	private void setupLifeBodyHouse() {
+	// 闰月归月(十五分界):闰月初一至十五归本月,十六起归下月。归月后的月份同时用于定命身、五行局、按月布的星(月系星)与斗君
+	// —— 此前只有命身用了归月后的月份,月系星与斗君仍按本月,闰月十六日以后出生者两者分叉(与本地引擎默认档、说明书不一致)。
+	private static final String[] MONTH_NAMES = {"正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"};
+
+	private int resolvedMonth() {
 		int month = this.nongli.monthInt;
 		if(this.nongli.leap && this.nongli.dayInt >= 16) {
 			month++;
 		}
+		return month;
+	}
+
+	private String starMonthName() {
+		return MONTH_NAMES[(resolvedMonth() - 1) % 12];
+	}
+
+	private void setupLifeBodyHouse() {
+		int month = resolvedMonth();
 		int loc = StemBranch.BranchIndex.get(StemBranch.BRANCH_YIN) + month - 1;
 		int tmIdx = StemBranch.BranchIndex.get(this.nongli.time.substring(1));
 		
@@ -377,6 +391,9 @@ public class ZiWeiChart {
 		
 		for(Map.Entry<String, Map<String, Object>> entry : ZiWeiHelper.StarsYearZi.entrySet()) {
 			String starname = entry.getKey();
+			if(YEAR_HORSE.equals(starname)) {
+				continue;   // 「年马」与按生年支起的天马逐支同位、本是同一颗星:只出天马(见 setupStarsByMonth 之后)
+			}
 			Map<String, Object> map = entry.getValue();
 			int type = (int) map.get("type");
 			Map<String, String> pos = (Map<String, String>) map.get("pos");
@@ -389,18 +406,36 @@ public class ZiWeiChart {
 		}
 	}
 	
+	private static final String HORSE = "天马";
+	private static final String YEAR_HORSE = "年马";
+
 	private void setupStarsByMonth() {
 		for(Map.Entry<String, Map<String, Object>> entry : ZiWeiHelper.StarsMonth.entrySet()) {
 			String starname = entry.getKey();
+			if(HORSE.equals(starname)) {
+				continue;   // 天马按生年支起(下),不按生月
+			}
 			Map<String, Object> map = entry.getValue();
 			int type = (int) map.get("type");
 			Map<String, String> pos = (Map<String, String>) map.get("pos");
-			String zi = pos.get(this.nongli.month);
+			String zi = pos.get(starMonthName());
 			int idx = StemBranch.BranchIndex.get(zi);
 			String housezi = this.houses[idx].ganzi.substring(1);
 			ZiWeiStar star = new ZiWeiStar(starname, this.yearGan, housezi, this.mySihua, this.mySihuaGan);
 			this.houses[idx].addStar(star, type);
 			this.starsHouseIndex.put(starname, idx);
+		}
+		// 天马按生年支起(《紫微斗数全书》卷二「安天马星诀 论本生年支」:「寅午戌人马居申,申子辰人马居寅,巳酉丑人马居亥,亥卯未人马居巳」),
+		// 位置表即年支系「年马」那一行
+		Map<String, Object> horse = ZiWeiHelper.StarsYearZi.get(YEAR_HORSE);
+		if(horse != null) {
+			Map<String, String> hpos = (Map<String, String>) horse.get("pos");
+			String hzi = hpos.get(this.yearZi);
+			int hidx = StemBranch.BranchIndex.get(hzi);
+			String hhousezi = this.houses[hidx].ganzi.substring(1);
+			ZiWeiStar hstar = new ZiWeiStar(HORSE, this.yearGan, hhousezi, this.mySihua, this.mySihuaGan);
+			this.houses[hidx].addStar(hstar, (int) horse.get("type"));
+			this.starsHouseIndex.put(HORSE, hidx);
 		}
 	}
 	

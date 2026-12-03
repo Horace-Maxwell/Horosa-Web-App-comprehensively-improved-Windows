@@ -321,7 +321,7 @@ const RAW_ASTRO_REFERENCE = `## 星：
 
 反世俗、小人、牢狱、死亡、通灵、巫术、不可知、混乱、解脱`;
 
-const RAW_ASTRO_LOTS_REFERENCE = `●幸运点（Lot of Fortune）
+const RAW_ASTRO_LOTS_REFERENCE = `●福点（Lot of Fortune）
 **链接行星**：月亮
 **计算方式**：日间盘测量太阳到月亮的距离，再从上升点投射出相同的距离；夜间盘测量月亮到太阳的距离，再从上升点投射出相同的距离。
 **意义**：代表身体、生计、财产、名誉和特权。
@@ -338,12 +338,12 @@ const RAW_ASTRO_LOTS_REFERENCE = `●幸运点（Lot of Fortune）
 
 ●必要点（Lot of Necessity）- 包路斯版本
 **链接行星**：水星
-**计算方式**：日间盘测量水星到幸运点的距离，再从上升点量出相同的距离；夜间盘测量幸运点到水星的距离，再从上升点量出相同的距离。
+**计算方式**：日间盘测量水星到福点的距离，再从上升点量出相同的距离；夜间盘测量福点到水星的距离，再从上升点量出相同的距离。
 **意义**：象征着约束、从属、战役、战争、敌意、仇恨、谴责和所有其他受到约束的情况。
 
 ●勇气点（Lot of Courage）
 **链接行星**：火星
-**计算方式**：日间盘测量火星到幸运点的距离，再从上升点量出相同的距离；夜间盘测量幸运点到火星的距离，再从上升点量出相同的距离。
+**计算方式**：日间盘测量火星到福点的距离，再从上升点量出相同的距离；夜间盘测量福点到火星的距离，再从上升点量出相同的距离。
 **意义**：象征着大胆、背叛、力量和一切恶行。
 
 ●胜利点（Lot of Victory）
@@ -353,7 +353,7 @@ const RAW_ASTRO_LOTS_REFERENCE = `●幸运点（Lot of Fortune）
 
 ●复仇点（Lot of Nemesis）
 **链接行星**：土星
-**计算方式**：日间盘测量土星到幸运点的距离，再从上升点量出相同的距离；夜间盘测量幸运点到土星的距离，再从上升点量出相同的距离。
+**计算方式**：日间盘测量土星到福点的距离，再从上升点量出相同的距离；夜间盘测量福点到土星的距离，再从上升点量出相同的距离。
 **意义**：象征着冥界的幽魂、隐藏的事物、暴露、软弱、放逐、破坏、悲伤和临终的品质。
 
 *(注：以下点位原文未明确使用“链接”一词，但根据计算逻辑或上下文可推断其核心关联星体)*
@@ -382,13 +382,13 @@ const RAW_ASTRO_LOTS_REFERENCE = `●幸运点（Lot of Fortune）
 **核心关联**：土星/火星（凶星）
 **计算方式**：日间盘测量土星到火星的距离，再从上升点加上此距离；夜间盘测量火星到土星的距离，再从上升点加上此距离。
 
-●旺点（Lot of Exaltation）
+●擢升点（Lot of Exaltation）
 **核心关联**：太阳（日间）/ 月亮（夜间）及其入旺星座
-**计算方式**：日间盘测量太阳到白羊座的距离，再从上升点量出相同的距离；夜间盘测量月亮到金牛座的距离，再从上升点量出相同的距离。
+**计算方式**：日间盘测量太阳到白羊座 19°（太阳入旺度）的距离，再从上升点量出相同的距离；夜间盘测量月亮到金牛座 3°（月亮入旺度）的距离，再从上升点量出相同的距离。
 
-●基础点（Lot of Foundation）
-**核心关联**：幸运点与精神点
-**计算方式**：日间盘测量幸运点到精神点的最短距离，再从上升点投射出这段距离；夜间盘测量精神点到幸运点的最短距离，再从上升点投射出这段距离。`;
+●根基点（Lot of Foundation）
+**核心关联**：福点与精神点
+**计算方式**：日间盘测量福点到精神点的最短距离，再从上升点投射出这段距离；夜间盘测量精神点到福点的最短距离，再从上升点投射出这段距离。`;
 
 function extractBetween(source, startMarker, endMarker){
 	const s = source.indexOf(startMarker);
@@ -489,7 +489,7 @@ const HOUSE_BLOCK_MARKERS = [
 const LOT_NOTE_PREFIX = '*(注：以下点位原文未明确使用“链接”一词，但根据计算逻辑或上下文可推断其核心关联星体)*';
 
 const LOT_BLOCK_MARKERS = [
-	[AstroConst.PARS_FORTUNA, '●幸运点（Lot of Fortune）', '●精神点（Lot of Spirit）'],
+	[AstroConst.PARS_FORTUNA, '●福点（Lot of Fortune）', '●精神点（Lot of Spirit）'],
 	[AstroConst.PARS_SPIRIT, '●精神点（Lot of Spirit）', '●爱情点（Lot of Eros）- 包路斯版本'],
 	[AstroConst.PARS_VENUS, '●爱情点（Lot of Eros）- 包路斯版本', '●必要点（Lot of Necessity）- 包路斯版本'],
 	[AstroConst.PARS_MERCURY, '●必要点（Lot of Necessity）- 包路斯版本', '●勇气点（Lot of Courage）'],
@@ -502,9 +502,11 @@ const LOT_BLOCK_MARKERS = [
 	[AstroConst.PARS_WEDDING_MALE, '●婚姻点（Lot of Marriage）', '●孩童点 （Lot of Children）', [LOT_NOTE_PREFIX]],
 	[AstroConst.PARS_WEDDING_FEMALE, '●婚姻点（Lot of Marriage）', '●孩童点 （Lot of Children）', [LOT_NOTE_PREFIX]],
 	[AstroConst.PARS_SONS, '●孩童点 （Lot of Children）', '●疾病点（Lot of Illness）', [LOT_NOTE_PREFIX]],
-	[AstroConst.PARS_DISEASES, '●疾病点（Lot of Illness）', '●旺点（Lot of Exaltation）', [LOT_NOTE_PREFIX]],
-	[AstroConst.PARS_LIFE, '●旺点（Lot of Exaltation）', '●基础点（Lot of Foundation）', [LOT_NOTE_PREFIX]],
-	[AstroConst.PARS_RADIX, '●基础点（Lot of Foundation）', null, [LOT_NOTE_PREFIX]],
+	[AstroConst.PARS_DISEASES, '●疾病点（Lot of Illness）', '●擢升点（Lot of Exaltation）', [LOT_NOTE_PREFIX]],
+	// 这两段讲的是擢升点(昼 太阳→19°白羊、夜 月亮→3°金牛,自上升投出)与根基点(福点↔精神点较短弧加于上升),
+	// 与排盘的 Pars Exaltation / Pars Basis 同式;此前挂在生命点(Pars Life,上升+月−朔望)与光耀点(Pars Radix)上,释义张冠李戴
+	[AstroConst.PARS_EXALTATION, '●擢升点（Lot of Exaltation）', '●根基点（Lot of Foundation）', [LOT_NOTE_PREFIX]],
+	[AstroConst.PARS_BASIS, '●根基点（Lot of Foundation）', null, [LOT_NOTE_PREFIX]],
 ];
 
 function buildMeaningMap(markers, source = RAW_ASTRO_REFERENCE){

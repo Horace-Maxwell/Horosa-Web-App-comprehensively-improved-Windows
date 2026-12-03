@@ -41,6 +41,7 @@ import { listDivinationCastsTool, castDivinationCaseTool } from './tools/castDiv
 import { proposeRecordEditTool, proposeRecordArchiveTool, proposeRecordUnlinkTool, proposeRecordRestoreTool, listProposalsTool } from './tools/proposeRecord';
 // 各流派择日搜索(黄历 / 八字 / 紫微 / 六壬 / 太乙 / 奇门 / 七政 / 印度)
 import { listZeriConditionsTool, searchZeriTool, explainZeriTool } from './tools/searchZeri';
+import { saveZeriCaseTool } from './tools/saveZeriCase';
 // 名人库(离线 Astro-Databank 出生资料 + 维基简介):检索 / 分类 / 详情 / 存成命盘
 import { searchCelebritiesTool, listCelebrityCategoriesTool, getCelebrityTool, createCelebrityChartTool } from './tools/celebrities';
 // 技法清单(键 / 中文名 / 适用来源 / 现算还是只读已存):cast_technique 的 technique 只有键,外部模型靠它发现
@@ -73,9 +74,12 @@ import checkNewVersion from './tools/checkNewVersion';
 import scanElectionMoments from './tools/scanElectionMoments';
 import getLunarMonth from './tools/getLunarMonth';
 import { listRecordRevisionsTool, copyRecordTool, findDuplicateRecordsTool } from './tools/recordCopies';
-import listZeriSchemes from './tools/listZeriSchemes';
+import listZeriSchemes, { saveZeriSchemeTool } from './tools/listZeriSchemes';
+import { listClassicsTool, searchClassicsTool, readClassicTool } from './tools/classics';
+import { saveCustomCalibreTool } from './tools/saveCustomCalibre';
 // 模型清单 / 在已有对话里续问(落库带来源标记,私人内容门控)
-import { listModelsTool, chatInConversationTool } from './tools/chatTools';
+import { listModelsTool, chatInConversationTool, startConversationTool } from './tools/chatTools';
+import { listAssistantConfigTool } from './tools/listAssistantConfig';
 
 export const BUILTIN_TOOL_DEFS = [
 	resolvePlace, listRecords, getCurrentContext, describeSettings, getSettingsTool,
@@ -89,7 +93,9 @@ export const BUILTIN_TOOL_DEFS = [
 	proposeRecordEditTool, proposeRecordArchiveTool, proposeRecordUnlinkTool, proposeRecordRestoreTool, listProposalsTool,
 	listZeriConditionsTool, searchZeriTool, explainZeriTool,
 	searchCelebritiesTool, listCelebrityCategoriesTool, getCelebrityTool, createCelebrityChartTool,
-	listTechniques, browseXuanshiTool, searchRizi, castFengshui, getDiagnostics, getReference, skyAt, castAcg, rectifyIndia, controlTask, addMaterialNoteTool, proposeMemoryTool, listMemoriesTool, proposeTemplateTool, proposeSkillPackTool, proposePersonaTextTool, saveDocument, castRandomCase, listModelsTool, chatInConversationTool, checkNewVersion, scanElectionMoments, getLunarMonth, listRecordRevisionsTool, copyRecordTool, findDuplicateRecordsTool, listZeriSchemes,
+	listTechniques, browseXuanshiTool, searchRizi, castFengshui, getDiagnostics, getReference, skyAt, castAcg, rectifyIndia, controlTask, addMaterialNoteTool, proposeMemoryTool, listMemoriesTool, proposeTemplateTool, proposeSkillPackTool, proposePersonaTextTool, saveDocument, castRandomCase, listModelsTool, chatInConversationTool, checkNewVersion, scanElectionMoments, getLunarMonth, listRecordRevisionsTool, copyRecordTool, findDuplicateRecordsTool, listZeriSchemes, startConversationTool, listAssistantConfigTool, saveZeriSchemeTool,
+	listClassicsTool, searchClassicsTool, readClassicTool, saveCustomCalibreTool,
+	saveZeriCaseTool,
 ];
 
 export function registerBuiltinTools(){

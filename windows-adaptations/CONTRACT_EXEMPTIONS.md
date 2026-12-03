@@ -43,6 +43,8 @@
 | p5-observation | `shusuan` | dynamic:src/components/kinastro/KinAstroMain.js —— 数算 9 个子技法共用一个宿主组件,归属键经 `this.config.moduleKey` 动态给出('shusuan');打字面量会退化成 serviceKey 类错键(PERF-R9 实测恒零样本的根因) |
 | p5-observation | `mingother` | dynamic:src/components/kinastro/KinAstroMain.js —— 与 shusuan 同宿主:策天/一掌经的 `moduleKey: 'mingother'`、演禽为伪页签 'yanqin',全部经 config 动态分发,同一文件同一机制 |
 | p5-observation | `astrodata` | 名人库是 iframe 装载的离线独立页(public/astrodata/index.html,sql.js 浏览器内查询):宿主侧 perfMark 无法进入其文档,且 iframe 内交互不触发宿主捕获期 pointerdown ⇒ 起点/终点两头都不存在,结构上不可测;其加载性能由「首次点开才挂载 + 38MB 不入启动」策略单独治理 |
+| p5-observation | `dianji` | 典籍是书库 / 阅读型页(v3.16.0 新页):主交互是选书、翻页、全文检索与做笔记,数据经本机计算服务 /dianji/* 按需取文本,不存在「改选项 → 重算盘面 → 画完」这条被观测的链;首屏可开性由 jsdom 首屏挂载 + 真机逐页打开冒烟覆盖(#119) |
+| p5-observation | `verify` | 验证页(v3.16.0 新页)是「编辑断语 → 显式点运行 → 后台逐例判定(带进度、可取消)」型:运行耗时随样本量线性变化且由页内进度条如实呈现,不是单次交互到画完的延迟;首屏可开性同上由两层冒烟覆盖(#119) |
 
 ## P6 预取覆盖层(`check_prefetch_registry_coverage`)—— 动态登记映射与豁免
 
@@ -68,6 +70,8 @@
 | p6-prefetch | `astrodata` | iframe 装载的离线名人库(sql.js 浏览器内查询 38MB 本地库),零后端端点、无时间步进语义,预取注册表对它没有任何可做的事 |
 | p6-prefetch | `xuanshi` | 浏览/查询型(朝代/人物/事件树),交互是导航不是时间步进;首点由 PY-13 服务端预热覆盖 |
 | p6-prefetch | `zeri` | 天星择日·征象搜索是「时间范围区间扫描」型技法(v3.7.0 新增):主交互=编排条件后显式点搜索,结果是区间集合,无「下一步时刻」可预算;中栏 /chart 底盘由内建 chartTasks 覆盖,electionscan 端点(scan/explain/conditiontypes)由上游 cachedKentangFetch 三层缓存承载(确定性同参命中),投机预取一次全区间扫描属重计算、判弊大于利(上游 perfCoverageManifest 同判) |
+| p6-prefetch | `dianji` | 书库 / 阅读型页,不读 fields、没有时间步进主轴 —— 预取注册表对它没有可预算的「下一步」(#119) |
+| p6-prefetch | `verify` | 断语验证页,不读 fields、没有时间步进主轴;运行是用户显式发起的批量判定,预取 = 替用户白跑整批(#119) |
 
 ## 与 apply.sh 的耦合(改一处必须同时改另一处)
 

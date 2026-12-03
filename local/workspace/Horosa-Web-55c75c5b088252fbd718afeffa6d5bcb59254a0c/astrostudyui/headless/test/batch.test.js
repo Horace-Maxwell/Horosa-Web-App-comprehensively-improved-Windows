@@ -194,6 +194,31 @@ describe('② 端到端:一行一例 · 坏行 · 续跑 · 半行 · 补技法 
 		assert.equal(s.thisRun.skippedByResume, 10);
 		assert.equal(fs.readFileSync(out, 'utf8'), before0, '输出原样');
 	});
+	it('🔴 续跑的参数与上次不同 → 退 2 并逐项列出,输出原样;照上次的参数才接着跑(一份输出里不混两种口径)', async ()=>{
+		const before0 = fs.readFileSync(out, 'utf8');
+		const r = await runBatch([input, '-t', 'bazi', '-o', out, '--resume', '--no-progress', '--now', '2026-01-01 00:00', '--tz', 'Asia/Shanghai'], home);
+		assert.equal(r.code, 2, r.err);
+		assert.match(r.err, /续跑的参数与上次不同/); assert.match(r.err, /钉住的时刻 --now:上次 \(没有\),这次 2025-12-31T16:00:00\.000Z/);
+		assert.match(r.err, /--overwrite/);
+		assert.equal(fs.readFileSync(out, 'utf8'), before0, '被拦下时输出原样');
+		const r2 = await runBatch([input, '-t', 'bazi', '-o', out, '--resume', '--no-progress', '--max-chars', '9000', '--options', '{"bazi":{"x":1}}'], home);
+		assert.equal(r2.code, 2, r2.err);
+		assert.match(r2.err, /正文上限 --max-chars/); assert.match(r2.err, /设置覆盖 --options\(bazi\)/);
+		assert.equal(fs.readFileSync(out, 'utf8'), before0);
+	});
+	it('续跑参数比对(纯函数):只比会改变结果内容的几项;技法增减不算;上次没记的字段不比;没有上次的汇总不拦', ()=>{
+		const prev = { kind: 'natal', clock: { now: '2026-01-01T00:00:00.000Z', tz: 'Asia/Shanghai' }, settingsFrom: '/a/localStorage.json', maxChars: 1000, splitSections: false,
+			techniques: ['bazi', 'ziwei'], options: { bazi: { a: 1, b: 2 } }, sections: null };
+		const same = { kind: 'natal', clock: { now: '2026-01-01T00:00:00.000Z', tz: 'Asia/Shanghai' }, settingsFrom: '/另一台机器/localStorage.json', maxChars: 1000, splitSections: false,
+			options: { bazi: { b: 2, a: 1 }, qimen: { c: 3 } }, sections: undefined };
+		assert.deepEqual(B.resumeConflicts(prev, same, ['bazi', 'qimen']), [], '键的先后、新加技法的设置、设置文件换了位置都不算不同');
+		const diff = B.resumeConflicts(prev, { ...same, clock: null, settingsFrom: null, splitSections: true, options: { bazi: { a: 2 } }, sections: { ziwei: ['命宫'] } }, ['bazi', 'ziwei']);
+		assert.equal(diff.length, 6);
+		['钉住的时刻 --now', '时区 --tz', '带本机技法设置', '分段 --split-sections', '设置覆盖 --options(bazi)', '取段 --sections(ziwei)'].forEach((k)=>assert.ok(diff.some((x)=>x.indexOf(k) === 0), k));
+		assert.deepEqual(B.resumeConflicts(prev, { ...same, kind: 'timepoint' }, ['bazi']).length, 1);
+		assert.deepEqual(B.resumeConflicts({ techniques: ['bazi'] }, { kind: 'natal', clock: null, maxChars: 5 }, ['bazi']), [], '早先的汇总没记这些字段:不比');
+		assert.deepEqual(B.resumeConflicts(null, same, ['bazi']), []);
+	});
 	it('🔴 末尾半行(写到一半被断)截掉、只重算那一例;--retry-failed 重算失败行;一例仍只一行', async ()=>{
 		const txt = fs.readFileSync(out, 'utf8');
 		const lines = txt.split('\n').filter(Boolean);
@@ -625,9 +650,80 @@ describe('⑪ 起盘途中有计算服务请求失败而工具仍回报成功:�
 	it('🔴 接线:每个技法开算前清台账、算完后过一遍;--python-only 就地回的 503 不进台账;只盯发给计算服务的请求', ()=>{
 		const src = fs.readFileSync(BATCH, 'utf8');
 		assert.match(src, /if\(ledger\)\{ ledger\.reset\(\); \}/);
-		assert.match(src, /if\(ledger\)\{ r = guardPartial\(r, ledger\.unrecovered\(\)\); \}/);
+		// 先等在途的回包判完、再按台账改判(两步紧挨着、次序不能反)
+		assert.match(src, /if\(ledger\)\{ await ledger\.settle\(\); \}\n\s*if\(ledger\)\{ r = guardPartial\(r, ledger\.unrecovered\(\)\); \}/);
 		assert.match(src, /return which \? tracked\(url, opts, orig\(input, opts\)\) : orig\(input, opts\);/);
 		const py = src.slice(src.indexOf("if(which === 'java' && init.pythonOnly){"), src.indexOf('// 时钟钉住时,把这一刻随请求带给计算服务'));
 		assert.doesNotMatch(py, /tracked\(/, '就地回的 503 不经台账');
+	});
+	it('🔴 HTTP 200 但带着非零的业务返回码也算失败:响应头或正文里的 ResultCode ≠ 0;正文要读完才知道,取台账前先等它', async ()=>{
+		assert.equal(B.resultCodeOfHeaders({ headers: new Headers({ ResultCode: '1001' }) }), 1001);
+		assert.equal(B.resultCodeOfHeaders({ headers: new Headers() }), 0);
+		assert.equal(B.resultCodeOfHeaders({ headers: new Headers({ ResultCode: '0' }) }), 0);
+		assert.equal(B.resultCodeOfHeaders(null), 0);
+		assert.equal(B.resultCodeOfBody('{"ResultCode":0,"Result":{"a":1}}'), 0);
+		assert.equal(B.resultCodeOfBody('{"ResultCode": 500,"Result":"参数错误"}'), 500);
+		assert.equal(B.resultCodeOfBody(`{"Result":"${'x'.repeat(5000)}","ResultCode":"7"}`), 7, '返回码在正文末尾也认');
+		assert.equal(B.resultCodeOfBody(`{"Result":{"note":"${'x'.repeat(5000)}"}}`), 0, '没有返回码 = 0');
+		assert.equal(B.resultCodeOfBody(''), 0);
+		const L = B.createBackendLedger();
+		L.reset();
+		const at = L.begin();
+		L.wait(at, new Promise((r)=>setTimeout(()=>{ L.fail(at, 'k1', 'http://127.0.0.1:9999/chart?x=1', '返回码 500'); r(); }, 15)));
+		L.wait(at, new Promise((r)=>setTimeout(()=>{ L.ok(at, 'k2'); r(); }, 5)));
+		L.wait(at, Promise.reject(new Error('读正文出错')));          // 读不出来不拖住、也不抛
+		assert.deepEqual(L.unrecovered(), [], '正文还没读完时台账是空的 —— 所以取之前必须等');
+		await L.settle();
+		assert.deepEqual(L.unrecovered(), [{ path: '/chart', why: '返回码 500' }]);
+		L.reset();
+		L.wait(at, new Promise((r)=>setTimeout(r, 5)));              // 上一技法留下的等待不算到这一技法头上
+		await L.settle();
+		assert.deepEqual(L.unrecovered(), []);
+		const src = fs.readFileSync(BATCH, 'utf8');
+		assert.match(src, /const hc = resultCodeOfHeaders\(resp\);/);
+		assert.match(src, /ledger\.wait\(at, body\.then\(/);
+	});
+});
+
+describe('⑫ 起停脚本认得出端口上是谁(不把别的网页服务当成计算服务)', ()=>{
+	const SH = path.join(__dirname, '..', '..', '..', '..', 'scripts', 'linux', 'backends.sh');
+	const runSh = (args, env)=>new Promise((resolve)=>{
+		const c = spawn('bash', [SH, ...args], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+		CHILDREN.add(c);
+		let out = ''; let err = '';
+		c.stdout.on('data', (b)=>{ out += b; }); c.stderr.on('data', (b)=>{ err += b; });
+		c.on('exit', (code)=>{ CHILDREN.delete(c); resolve({ code, out, err }); });
+	});
+	const serve = (handler)=>new Promise((resolve)=>{ const s = http.createServer(handler); s.listen(0, '127.0.0.1', ()=>resolve(s)); });
+	it('🔴 端口被别的程序占着:start 报错不复用(退 1),status 说明被占;是排盘服务才复用', async (t)=>{
+		if(!fs.existsSync(SH)){ t.skip('这份检出里没有起停脚本'); return; }
+		const state = tmp('horosa-backends-test-');
+		const other = await serve((req, res)=>{ res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<html>别的网页服务</html>'); });
+		const chart = await serve((req, res)=>{ res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' }); res.end('{"ok": true, "service": "chart", "pdSyncRev": "x"}'); });
+		try{
+			const javaClosed = await freePort();
+			const envOther = { HOROSA_CHART_PORT: `${other.address().port}`, HOROSA_SERVER_PORT: `${javaClosed}`, HOROSA_BACKENDS_DIR: state };
+			const st = await runSh(['status'], envOther);
+			assert.equal(st.code, 0, st.err);
+			assert.match(st.out, /Python 排盘服务 :\d+ 不在\(端口被别的程序占着\)/); assert.match(st.out, /Java 后端 :\d+ 不在\n/);
+			const r = await runSh(['start', '--python-only'], envOther);
+			assert.equal(r.code, 1, r.out + r.err);
+			assert.match(r.err, /有别的程序在听\(不是星阙的 Python 排盘服务\)/);
+			assert.deepEqual(fs.readdirSync(state).filter((f)=>/\.pid$/.test(f)), [], '没有起任何进程');
+			const envChart = { ...envOther, HOROSA_CHART_PORT: `${chart.address().port}` };
+			const ok = await runSh(['start', '--python-only'], envChart);
+			assert.equal(ok.code, 0, ok.out + ok.err); assert.match(ok.out, /Python 排盘服务已在 :\d+\(复用\)/);
+			assert.match((await runSh(['status'], envChart)).out, /Python 排盘服务 :\d+ 在\n/);
+		}finally{ other.close(); chart.close(); }
+	});
+	it('接线:上次起的进程还活着就接着等,不再起第二个(否则 pid 文件指向抢不到端口退出的新进程,留下的那个 stop 停不掉)', ()=>{
+		if(!fs.existsSync(SH)){ return; }
+		const src = fs.readFileSync(SH, 'utf8');
+		const py = src.slice(src.indexOf('start_python(){'), src.indexOf('start_java(){'));
+		const java = src.slice(src.indexOf('start_java(){'), src.indexOf('stop_one(){'));
+		[[py, /pid_is "\$\{p\}" 'webchartsrv'; then\n\s+echo "Python 排盘服务上次起的进程还在/], [java, /pid_is "\$\{p\}" "\$\(java_pat\)"; then\n\s+echo "Java 后端上次起的进程还在/]].forEach(([body, re])=>{
+			assert.match(body, re);
+			assert.ok(body.search(re) < body.indexOf('spawn_bg'), '先认上次的进程,再决定起不起新的');
+		});
 	});
 });

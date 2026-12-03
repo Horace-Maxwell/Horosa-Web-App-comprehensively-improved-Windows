@@ -8,6 +8,8 @@ import { loadFreshModuleAISnapshot } from '../../../utils/moduleSnapshotRefresh'
 import { getKentangSavedCasePayload, getKentangSavedCaseFieldsPatch, caseFieldSnapshot } from '../../../utils/kentangCaseSave';
 import { sendScopedFields } from '../../../utils/scopedFieldsSink';
 import { buildBirthFields, getSolarYearFromField, resolveDisplayRunYear } from './birthRunYear';
+import * as LRConst from '../../liureng/LRConst';
+import { resolveZhangShengKey } from '../../liureng/LRZhangSheng';
 import { LIURENG_PAGE_SETTINGS } from './castLayout';
 import { serializeBirthDraft, deserializeBirthDraft, getAppliedBirth, liurengCaseGender, liurengBenmingXingnian } from './panData';
 import { buildLiuRengSnapshotText } from './snapshot';
@@ -114,8 +116,21 @@ export const caseStateMethods = {
 		});
 		// 事盘里没有的口径键回出厂值,不沿用本机保存的偏好(见 pageSettingsStore.fillMissing 注)
 		Object.assign(next, LIURENG_PAGE_SETTINGS.fillMissing(next));
-		// 存档带 wuxing → 视同用户已选,载回后不被下一次起课按日干冲掉。
-		if(next.wuxing !== undefined){ next.wuxingUserSet = true; }
+		// 存档带具体五行 → 视同用户已选,载回后不被下一次起课按日干冲掉。
+		// 「自动」档('auto',AI 按起课时间建档与挂载齿轮的写法)或没带五行 = 随日干(与挂载 resolveZhangshengElem 同口径):
+		// 回到自动,不沿用本页上一次手选的五行;五行按存下的课的日干当场回算(与起课 requests、onWuXingChange 同一取法),
+		// 不留着载入前的那一行 —— 否则右栏十二长生表与之后重存的快照用旧五行,挂载却按课的日干取,页面与 AI 不是同一张表
+		// 「自动·十干」('auto_gan')同理:随存下的课的日干取十干长生
+		const wuxingAutoGan = next.wuxing === 'auto_gan';
+		const wuxingAuto = next.wuxing === 'auto' || next.wuxing === undefined || wuxingAutoGan;
+		if(wuxingAuto){
+			const choice = wuxingAutoGan ? 'auto_gan' : 'auto';
+			delete next.wuxing;
+			const dayGan = `${(p.liureng && p.liureng.nongli && p.liureng.nongli.dayGanZi) || ''}`.substr(0, 1);
+			if(LRConst.GanZiWuXing[dayGan]){ next.wuxing = resolveZhangShengKey(choice, dayGan); }
+		}
+		next.wuxingUserSet = !wuxingAuto;
+		next.wuxingAutoGan = wuxingAutoGan;
 		if(p.liureng){
 			next.liureng = p.liureng;
 			this._godsReqSeq = (this._godsReqSeq || 0) + 1;   // 在途的起课作废:课由存档复原
@@ -170,11 +185,15 @@ export const caseStateMethods = {
 		// 先请本页按此刻所见重存再读(择日宿主刚出的择时结果经 composeAiSnapshot 并入;直读槽 = 扫描前的旧文)
 		const snapshot = loadFreshModuleAISnapshot(lrScope);
 		const payload = {
+			// 宿主附加负载(择日宿主的工作台态 zeri)先铺底,本页的键恒后置覆盖(与奇门同律)
+			...(typeof this.props.casePayloadExtra === 'function' ? (this.props.casePayloadExtra() || {}) : {}),
 			module: lrScope,
 			snapshot: snapshot,
 			liureng: this.state.liureng,
 			runyear: displayRunYear,
-			wuxing: this.state.wuxing,
+			// 十二长生:手选的存具体五行;「自动」档存 'auto'(载回仍是自动,改起课时间照随日干;挂载 resolveZhangshengElem
+			// 按存下的课的日干取,结果与此刻页面同)。此前存的是已按日干解析出的五行 —— 载回就成了手选、不再随日干
+			wuxing: this.state.wuxingUserSet ? this.state.wuxing : (this.state.wuxingAutoGan ? 'auto_gan' : 'auto'),
 			timeAlg: this.state.timeAlg,
 			guireng: this.state.guireng,
 			castMethod: this.state.castMethod,

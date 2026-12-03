@@ -432,7 +432,7 @@ export const rightPanelMethods = {
 								['起盘方式', pan ? (pan.qimenModeLabel || pan.options.paiPanLabel || '—') : '—'],
 								['盘式', pan ? (pan.options.schoolLabel || '—') : '—'],
 								['定局法', pan ? (pan.options.dingFaLabel || pan.options.qijuMethodLabel || '—') : '—'],
-								pan && pan.shuziInfo ? ['报数', `${pan.shuziInfo.digits}（和 ${pan.shuziInfo.sum} → 用神宫 ${pan.shuziInfo.gong}·${pan.shuziInfo.gua}${pan.shuziInfo.direction}）`] : null,
+								pan && pan.shuziInfo ? ['报数', `${pan.shuziInfo.digits}（和 ${pan.shuziInfo.sum} → 用神宫 ${pan.shuziInfo.gong}·${pan.shuziInfo.gua}${pan.shuziInfo.direction}；以余数定用神宫，出处未查到）`] : null,
 								['移星', pan ? (pan.options.shiftLabel || '原宫') : '原宫'],
 								['换日', pan ? (pan.options.daySwitchLabel || '23点算第二天') : (opt.after23NewDay === 1 ? '23点算第二天' : '24点算第二天')],
 								['时间算法', pan ? (pan.options.timeAlgLabel || getTimeAlgLabel(opt.timeAlg)) : getTimeAlgLabel(opt.timeAlg)],

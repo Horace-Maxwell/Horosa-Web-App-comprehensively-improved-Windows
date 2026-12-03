@@ -4,6 +4,14 @@ import { runElection } from '../electionEngine';
 import { buildFacts } from '../../engine/chartFacts';
 import { buildMockResult } from './electionFixture';
 
+const OWN_ORB = { sun: 15, moon: 12, mercury: 7, venus: 8, mars: 8, jupiter: 9, saturn: 9 };
+// 按定义另算 kenodromia(不调被测函数):七政静止,月亮前方 30° 内有任一托勒密主相位精确点 → 不空
+function kenoVoid(facts){
+	const n = (x) => ((x % 360) + 360) % 360;
+	const m = facts.planets.moon;
+	return !['sun', 'mercury', 'venus', 'mars', 'jupiter', 'saturn'].some((k) => { const p = facts.planets[k]; if(!p) return false;
+		return [0, 60, 90, 120, 180].some((a) => [n(p.lon - a), n(p.lon + a)].some((pt) => { const x = n(pt - m.lon); return x > 1e-9 && x <= 30 + 1e-9; })); });
+}
 function mkFacts(patch){
 	const r = buildMockResult();
 	if(patch) patch(r);
@@ -56,13 +64,13 @@ describe('判定随口径/盘面变化', () => {
 	});
 	// classic 不再读后端 isVOC 旗(按全局口径算),改为按同一张相位表自算;
 	// 两档的真差别落在目标星集:classic 看表内全部星,kenodromia 只看七政(±三王)。
-	it('空亡条随 vocMode 口径:月只对非七政点入相 → kenodromia 命中、classic 不命中', () => {
+	it('空亡条随 vocMode 口径:月只对上升入相 → 1647 命中(四轴不是解空者);kenodromia 按前方 30° 几何前推另判', () => {
 		const facts = mkFacts((r) => {
 			r.aspects.normalAsp.Moon.Applicative = [{ id: 'Asc', asp: 60, orb: 1.2 }];
 			r.aspects.normalAsp.Moon.Exact = [];
 		});
-		expect(lillyConsiderations(facts, null).find((x) => x.key === 'moon_voc').hit).toBe(false);
-		expect(lillyConsiderations(facts, { vocMode: 'kenodromia' }).find((x) => x.key === 'moon_voc').hit).toBe(true);
+		expect(lillyConsiderations(facts, null).find((x) => x.key === 'moon_voc').hit).toBe(true);
+		expect(lillyConsiderations(facts, { vocMode: 'kenodromia' }).find((x) => x.key === 'moon_voc').hit).toBe(kenoVoid(facts));
 	});
 	it('空亡条:月对任何星都无入相 → classic 自己也命中(旧实现读旗,旗 false 就不命中)', () => {
 		const facts = mkFacts((r) => {

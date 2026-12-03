@@ -6,6 +6,7 @@ import { GUOLAO_CHART_STYLE_MOIRA, GUOLAO_CHART_STYLE_PICK, setStoredGuolaoElect
 import { fetchQizhengElection } from '../../../services/qizheng';
 import { getMagneticDeclination } from '../electionGeomag';
 import { paramsWithMoiraTransit } from './params';
+import { guolaoNodeModeFromFields } from './aspectsNodeMode';
 import { toSlashDate, parseDateParts } from '../../../utils/dateStrSafe';
 import { guolaoSunriseMode } from './params';
 
@@ -63,6 +64,8 @@ export const electionMethods = {
 			// 择日里内嵌的盘 = 工作台口径)。此前七政页这里直读本机值,载入「盘上 ≠ 本机」的命盘时择时盘与主盘两套取法
 			nodeType: tp.guolaoNodeType === 'true' ? 'true' : 'mean',
 			lilithType: tp.guolaoLilithType === 'true' ? 'true' : 'mean',
+			// 罗计南北与主盘同档(后端按它把升交点标成计或罗;缺省北计南罗)
+			nodeMode: guolaoNodeModeFromFields(fields),
 			ayanamsaDeg: 0,
 			extraBodies,
 		};
@@ -70,7 +73,8 @@ export const electionMethods = {
 			if(this.unmounted || seq !== this.electionReqSeq){
 				return;
 			}
-			this.setState({ electionData: res, electionLoading: false });
+			// 双轮数据到了 → 重存快照(快照末尾的 [天星择日双轮] 随之更新)
+			this.setState({ electionData: res, electionLoading: false }, ()=>{ if(typeof this.saveGuolaoAISnapshot === 'function'){ this.saveGuolaoAISnapshot(); } });
 		}).catch(()=>{
 			if(this.unmounted || seq !== this.electionReqSeq){
 				return;

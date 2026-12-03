@@ -7,6 +7,9 @@ import { safeJsonParseFromStorage, safeJsonStringifyToStorage } from '../../util
 import { parseQuickDigitsForFormat, pickerDigitsLength, QUICK_DIGITS_ERROR_PREFIX } from '../../utils/quickDateTimeDigits';
 import { pointerLocalRatio } from '../../utils/zoomDomain';
 import { pressable } from '../../utils/pressable';
+export { XQPopconfirm } from './XQPopconfirm';
+export { XQDropdown } from './XQDropdown';
+export { XQPopover } from './XQPopover';
 
 // 统一件一律转 ref(原件收得下 ref 的):页面往统一件上挂 ref(量宽度、聚焦…)不会静默失效。合同:xqRefForwarding.test.js
 export const XQButton = React.forwardRef(function XQButton({children, iconName, className = '', variant = 'default', ...rest}, ref){
@@ -24,10 +27,12 @@ export const XQButton = React.forwardRef(function XQButton({children, iconName, 
 	);
 });
 
-export function XQIconButton({label, iconName, tooltip, className = '', ...rest}){
+// 转 ref:页面要拿这颗按钮交回焦点(下拉菜单开过弹窗 / 抽屉后)、确认气泡要认它是触发控件 —— 按 ref 拿,不按读屏名查(繁体下会就地改写)
+export const XQIconButton = React.forwardRef(function XQIconButton({label, iconName, tooltip, className = '', ...rest}, ref){
 	const btn = (
 		<Button
 			{...rest}
+			ref={ref}
 			className={`xq-icon-button ${className}`.trim()}
 			icon={<XQIcon name={iconName} />}
 			aria-label={rest['aria-label'] || label || tooltip || iconName}
@@ -36,7 +41,7 @@ export function XQIconButton({label, iconName, tooltip, className = '', ...rest}
 		</Button>
 	);
 	return tooltip ? <Tooltip title={tooltip}>{btn}</Tooltip> : btn;
-}
+});
 
 export function XQToggle({active, children, iconName, className = '', ...rest}){
 	return (
@@ -327,7 +332,12 @@ export function useSegmentedWrap(containerRef, deps = []){
 	return wrapped;
 }
 
-export function XQSegmented({value, options, onChange, className = '', size = 'small', disabled, style}){
+export function XQSegmented({value, options, onChange, className = '', size = 'small', disabled, style, name, ...rest}){
+	// 可选:name(同名的单选框成一组:整组一个 Tab 停顿、方向键换项)与 aria-label / aria-labelledby(组名,读屏先念题目);
+	// 给了组名就标 role="radiogroup"(W3C APG Radio Group 模式)。不给 = 与原先一样
+	const ariaProps = {};
+	Object.keys(rest).forEach((k)=>{ if(/^(aria-|data-)/.test(k)){ ariaProps[k] = rest[k]; } });
+	if(ariaProps['aria-label'] || ariaProps['aria-labelledby']){ ariaProps.role = 'radiogroup'; }
 	// 星阙金 W1:内部滑块 —— Radio.Group DOM 与 {value,options,onChange(e.target.value)} API 零变,
 	// 仅组内新增绝对定位 thumb(aria-hidden);测量不可用时无 -sliding 类,CSS 落回选中项实底。
 	const groupRef = React.useRef(null);
@@ -346,6 +356,8 @@ export function XQSegmented({value, options, onChange, className = '', size = 's
 			onChange={onChange}
 			disabled={disabled}
 			style={style}
+			name={name}
+			{...ariaProps}
 			className={`xq-segmented ${sliding ? 'xq-segmented-sliding' : ''} ${disabled ? 'xq-segmented-disabled' : ''} ${segmentedLevelClass(wrapped)} ${className}`.trim().replace(/\s+/g, ' ')}
 		>
 			{sliding ? (
@@ -463,20 +475,32 @@ export function XQSettingGroup({title, hint, extra, children, className = '', ..
 	);
 }
 
+// 设置行:标签(与说明)经 aria-labelledby / aria-describedby 挂到控件上 —— 否则读屏只念「开关,关」,不知道是哪一项。
+// 控件自己已有可访问名称(aria-label / aria-labelledby)的不覆盖;React 17 没有 useId,用模块级计数生成稳定 id
+let xqSettingRowSeq = 0;
 export function XQSettingRow({label, hint, badge, control, children, disabled = false, stacked = false, className = '', ...rest}){
+	const idRef = React.useRef(null);
+	if(!idRef.current){ xqSettingRowSeq += 1; idRef.current = `xq-setting-row-${xqSettingRowSeq}`; }
+	const labelId = `${idRef.current}-label`;
+	const hintId = `${idRef.current}-hint`;
+	const ctrl = control || children;
+	const named = React.isValidElement(ctrl) && ctrl.props && (ctrl.props['aria-label'] || ctrl.props['aria-labelledby']);
+	const ctrlEl = (React.isValidElement(ctrl) && !named && label)
+		? React.cloneElement(ctrl, { 'aria-labelledby': labelId, ...(hint && !ctrl.props['aria-describedby'] ? { 'aria-describedby': hintId } : {}) })
+		: ctrl;
 	return (
 		<div
 			{...rest}
 			className={`xq-setting-row ${stacked ? 'xq-setting-row-stacked' : ''} ${disabled ? 'xq-setting-row-disabled' : ''} ${className}`.trim()}
 		>
 			<div className="xq-setting-row-text">
-				<span className="xq-setting-row-label">
+				<span className="xq-setting-row-label" id={labelId}>
 					{label}
 					{badge ? <span className="xq-setting-row-badge">{badge}</span> : null}
 				</span>
-				{hint ? <span className="xq-setting-row-hint">{hint}</span> : null}
+				{hint ? <span className="xq-setting-row-hint" id={hintId}>{hint}</span> : null}
 			</div>
-			{(control || children) ? <div className="xq-setting-row-control">{control || children}</div> : null}
+			{ctrl ? <div className="xq-setting-row-control">{ctrlEl}</div> : null}
 		</div>
 	);
 }
@@ -520,11 +544,30 @@ export const XQTextArea = React.forwardRef(function XQTextArea({className = '', 
 	);
 });
 
+// 搜索钮的读屏名写中文:antd 的搜索钮只有图标,读屏念的是图标自带的英文名「search」。
+// 钮上补 aria-label「搜索」(调用方给了 enterButton 文字的不动),图标藏起来不重复念
 export const XQSearch = React.forwardRef(function XQSearch({className = '', ...rest}, ref){
+	const inner = React.useRef(null);
+	const setRef = React.useCallback((node)=>{
+		inner.current = node;
+		if(typeof ref === 'function'){ ref(node); }else if(ref && typeof ref === 'object'){ ref.current = node; }
+	}, [ref]);
+	React.useEffect(()=>{
+		const input = inner.current && inner.current.input;
+		const wrap = input && input.closest ? input.closest('.ant-input-search') : null;
+		const btn = wrap ? wrap.querySelector('.ant-input-search-button') : null;
+		// 只有图标的钮(没给 enterButton 文字)才补名;按入参判,不读页面上的字
+		const iconOnly = rest.enterButton === undefined || rest.enterButton === null || typeof rest.enterButton === 'boolean';
+		if(btn && iconOnly && !btn.hasAttribute('aria-label')){
+			btn.setAttribute('aria-label', '搜索');
+			const icon = btn.querySelector('[role="img"]');
+			if(icon){ icon.setAttribute('aria-hidden', 'true'); }
+		}
+	});
 	return (
 		<Input.Search
 			{...rest}
-			ref={ref}
+			ref={setRef}
 			className={`xq-input xq-search ${className}`.trim()}
 		/>
 	);
@@ -792,6 +835,9 @@ function XQTabRailBar({ tabs, activeKey, onSelect, tabsId, extra, style }){
 	const navRef = React.useRef(null);
 	useRailPin(navRef);
 	const [more, setMore] = React.useState('none');
+	// 上 / 下各还有几个页签整个或大半看不见:页签条底(顶)出一枚「还有 N 项」小钮 —— 只有渐隐时用户不知道这里能往下滑
+	//   (可用性启发式第 6 条「识别而非回忆」:可滚的地方要看得出来;系统滚动条默认不常显,不能靠它)
+	const [hidden, setHidden] = React.useState({ up: 0, down: 0 });
 	const sync = React.useCallback(()=>{
 		const el = wrapRef.current;
 		if(!el){ return; }
@@ -799,7 +845,19 @@ function XQTabRailBar({ tabs, activeKey, onSelect, tabsId, extra, style }){
 		const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
 		const next = top && bottom ? 'both' : (top ? 'top' : (bottom ? 'bottom' : 'none'));
 		setMore((prev)=>(prev === next ? prev : next));
+		// 只比矩形与矩形(同一缩放域),不拿它们去写滚动量
+		const box = el.getBoundingClientRect();
+		let up = 0; let down = 0;
+		Array.from(el.querySelectorAll('.ant-tabs-tab')).forEach((t)=>{ const r = t.getBoundingClientRect(); const mid = (r.top + r.bottom) / 2; if(mid > box.bottom - 6){ down += 1; }else if(mid < box.top + 6){ up += 1; } });
+		setHidden((prev)=>(prev.up === up && prev.down === down ? prev : { up, down }));
 	}, []);
+	// 点「还有 N 项」:往那个方向翻大半屏(滚动量按页签条自己的布局高度算,不读矩形)
+	const page = (dir)=>{
+		const el = wrapRef.current;
+		if(!el){ return; }
+		const step = Math.max(40, el.clientHeight * 0.75) * dir;
+		if(typeof el.scrollBy === 'function'){ el.scrollBy({ top: step, behavior: 'smooth' }); }else{ el.scrollTop += step; }
+	};
 	// 选中项滚入视野:只动页签条自己的滚动位置(不用 scrollIntoView —— 它会连带滚动祖先,整页跟着跳)。
 	const reveal = React.useCallback(()=>{
 		const el = wrapRef.current;
@@ -836,10 +894,10 @@ function XQTabRailBar({ tabs, activeKey, onSelect, tabsId, extra, style }){
 	const pick = (tab)=>(e)=>{
 		if(tab.disabled){ return; }
 		if(e.type === 'keydown'){
-			if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+			if(e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End'){
 				const btns = wrapRef.current ? Array.from(wrapRef.current.querySelectorAll('.ant-tabs-tab:not(.ant-tabs-tab-disabled) .ant-tabs-tab-btn')) : [];
 				const at = btns.indexOf(e.currentTarget);
-				const to = btns[at + (e.key === 'ArrowDown' ? 1 : -1)];
+				const to = e.key === 'Home' ? btns[0] : (e.key === 'End' ? btns[btns.length - 1] : btns[at + (e.key === 'ArrowDown' ? 1 : -1)]);
 				if(to){ e.preventDefault(); to.focus(); }
 				return;
 			}
@@ -848,6 +906,8 @@ function XQTabRailBar({ tabs, activeKey, onSelect, tabsId, extra, style }){
 		}
 		onSelect(tab.key, e);
 	};
+	// 停点落在当前页签;当前页签不在列 / 被停用时落在第一个可用页签(总得有一个停点,键盘才进得来)
+	const stopKey = (tabs.find((t)=>t.key === activeKey && !t.disabled) || tabs.find((t)=>!t.disabled) || {}).key;
 	return (
 		<div ref={navRef} className="ant-tabs-nav xq-tab-rail" role="tablist" aria-orientation="vertical" style={style}>
 			<div className="ant-tabs-nav-wrap xq-tab-rail-wrap" data-more={more} ref={wrapRef} onScroll={sync}>
@@ -859,7 +919,9 @@ function XQTabRailBar({ tabs, activeKey, onSelect, tabsId, extra, style }){
 							// (此前外层也是 role=button 可聚焦:每个页签按两次 Tab,tablist 里还套着 button)
 							<div key={tab.key} data-node-key={tab.key} className={`ant-tabs-tab${active ? ' ant-tabs-tab-active' : ''}${tab.disabled ? ' ant-tabs-tab-disabled' : ''}`} {...pressable(pick(tab), { role: 'presentation', tabIndex: false })}>
 								<div
-									className="ant-tabs-tab-btn" role="tab" tabIndex={tab.disabled ? -1 : 0}
+									// 页签列只占一个 Tab 停点(当前页签;WAI-ARIA APG《Tabs》):其余页签用 ↑ ↓ / Home / End 走到、回车或空格切换。
+									// 此前每个页签都是停点,整页包在右侧页签里的页面(星运 33 个页签)要按几十下 Tab 才进得了内容
+									className="ant-tabs-tab-btn" role="tab" tabIndex={!tab.disabled && tab.key === stopKey ? 0 : -1}
 									aria-selected={active} aria-disabled={tab.disabled || undefined}
 									id={tabsId ? `${tabsId}-tab-${tab.key}` : undefined}
 									aria-controls={tabsId ? `${tabsId}-panel-${tab.key}` : undefined}
@@ -871,6 +933,8 @@ function XQTabRailBar({ tabs, activeKey, onSelect, tabsId, extra, style }){
 				</div>
 			</div>
 			{extra ? <div className="ant-tabs-extra-content">{extra}</div> : null}
+			{hidden.up > 0 ? <button type="button" className="xq-tab-rail-more is-up" tabIndex={-1} aria-hidden="true" onClick={()=>page(-1)}>还有 {hidden.up} 项</button> : null}
+			{hidden.down > 0 ? <button type="button" className="xq-tab-rail-more is-down" tabIndex={-1} aria-hidden="true" onClick={()=>page(1)}>还有 {hidden.down} 项</button> : null}
 		</div>
 	);
 }

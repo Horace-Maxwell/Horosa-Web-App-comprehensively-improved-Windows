@@ -14,16 +14,16 @@ import { paramsWithMoiraTransit } from './params';
 import { stemBranchForYear, yearFromParams, baziStemBranch, baziText, lunarText, buildQuickPlanetRows, buildGodRowsFromChart, normalizeGodRows } from './snapshot';
 
 // 骨架是模块级组件:中栏盘面的 memo 边界(门面里的 GuoLaoChartStage)与下面的同名方法共用这一份。
-export function GuoLaoChartSkeleton(){
-	return (
-		<div className="horosa-guolao-chart-skeleton" aria-busy="true">
-			<div className="horosa-guolao-chart-skeleton-ring" />
-			<div className="horosa-guolao-chart-skeleton-ring is-mid" />
-			<div className="horosa-guolao-chart-skeleton-ring is-core" />
-			<div className="horosa-guolao-chart-skeleton-hint">排盘中…</div>
-		</div>
-	);
-}
+// 写成箭头常量而非 function 声明:全仓「函数组件体内无 this.props」扫描按「顶层 function 大写名 → 下一个顶层声明」切块,
+// function 声明会把下面整个 quickPanelMethods(mixin,this = 页面实例)算进它的函数体(#119)。
+export const GuoLaoChartSkeleton = ()=>(
+	<div className="horosa-guolao-chart-skeleton" aria-busy="true">
+		<div className="horosa-guolao-chart-skeleton-ring" />
+		<div className="horosa-guolao-chart-skeleton-ring is-mid" />
+		<div className="horosa-guolao-chart-skeleton-ring is-core" />
+		<div className="horosa-guolao-chart-skeleton-hint">排盘中…</div>
+	</div>
+);
 
 export const quickPanelMethods = {
 	renderMoiraSection(title, children, extraClass = ''){
@@ -580,7 +580,7 @@ export const quickPanelMethods = {
 					page="guolao"
 					className="horosa-guolao-quick-dock horosa-qizheng-kin-quick-dock"
 					hasResult={!!this.shownQizhengKinPan()}
-					dispatch={this.props.dispatch}
+					note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch}
 				/>
 			);
 		}
@@ -589,7 +589,7 @@ export const quickPanelMethods = {
 				page="guolao"
 				className="horosa-guolao-quick-dock"
 				hasResult={!!this.state.chartObj}
-				dispatch={this.props.dispatch}
+				note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch}
 			/>
 		);
 	},

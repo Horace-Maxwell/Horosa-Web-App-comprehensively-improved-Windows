@@ -260,6 +260,23 @@ def _altaz_from_equatorial(jd, pos, ra, decl, height=150.0, press=1000.0, temp=2
     }
 
 
+def _apply_moon_topocentric(bodies, perchart, height=150.0):
+    """月亮的高度 / 方位按站心坐标算:月亮离地近,地心与站心差一个视差(最多约 1°,在地平附近最大)。
+    其余天体视差可略(太阳约 9 角秒)。用瑞士星历 set_topo + FLG_TOPOCTR 取站心赤经赤纬,再换地平坐标;算不出就保留地心值。"""
+    try:
+        jd = perchart.dateTime.jd
+        pos = perchart.pos
+        for item in bodies:
+            if item.get("id") != const.MOON:
+                continue
+            swisseph.set_topo(pos.lon, pos.lat, height)
+            xx = swisseph.calc_ut(jd, swisseph.MOON, swisseph.FLG_SWIEPH | swisseph.FLG_TOPOCTR | swisseph.FLG_EQUATORIAL)[0]
+            item.update(_altaz_from_equatorial(jd, pos, xx[0], xx[1], height=height))
+            item["topocentric"] = True
+    except Exception:
+        traceback.print_exc()
+
+
 def _altaz_from_ecliptic(jd, pos, lon, lat=0.0, height=150.0, press=1000.0, temp=20.0):
     za = swisseph.azalt(
         jd,
@@ -786,6 +803,7 @@ class PlanetariumSrv:
             base_catalog = _base_star_catalog() if include_catalog else None
 
             bodies = [_plain_obj(item) for item in _chart_objects(perchart)]
+            _apply_moon_topocentric(bodies, perchart)
             sun_body = next((item for item in bodies if item.get("id") == const.SUN), None)
             sun_altitude = sun_body.get("altitudeAppa") if sun_body else None
             for item in bodies:

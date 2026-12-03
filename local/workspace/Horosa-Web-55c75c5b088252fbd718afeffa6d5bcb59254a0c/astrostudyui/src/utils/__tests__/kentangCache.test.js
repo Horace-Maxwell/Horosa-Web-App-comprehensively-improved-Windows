@@ -112,6 +112,24 @@ describe('kentangCache', ()=>{
 		expect(__ktCacheStateForTest().l1.size).toBe(0);
 	});
 
+	test('cfg.noStore:已登记模块的状态 / 写入 / 图片类请求直通,返回原 Response,不读不写缓存、重试参数照传', async ()=>{
+		const raw = okResp(OK_TEXT);
+		fetchChartWithRetry.mockResolvedValue(raw);
+		const url = 'http://127.0.0.1:8899/dianji/figures_status';
+		const cfg = { retries: 0, noStore: true };
+		const r1 = await cachedKentangFetch(url, post({}), cfg);
+		const r2 = await cachedKentangFetch(url, post({}), cfg);
+		expect(r1).toBe(raw);
+		expect(r2).toBe(raw);
+		expect(fetchChartWithRetry).toHaveBeenCalledTimes(2);
+		expect(fetchChartWithRetry.mock.calls[0][2]).toBe(cfg);
+		expect(__ktCacheStateForTest().l1.size).toBe(0);
+		expect(idbGet).not.toHaveBeenCalled();
+		// 不带 noStore 的同一请求照常进缓存(开关只管这一次)
+		await cachedKentangFetch(url, post({}), { retries: 0 });
+		expect(__ktCacheStateForTest().l1.size).toBe(1);
+	});
+
 	test('未知模块路径:直通不缓存(新模块必须先登记矩阵)', async ()=>{
 		const raw = okResp(OK_TEXT);
 		fetchChartWithRetry.mockResolvedValue(raw);

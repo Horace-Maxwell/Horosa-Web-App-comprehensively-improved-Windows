@@ -60,10 +60,10 @@ describe('引擎键转发行为哨兵(全走 calcZiwei 入口,防「转了没用
 		// daxianSpan:direction 跨度变
 		const ju = calcZiwei(BIRTH, { daxianSpan: 'ju' });
 		expect(ju.houses[ju.lifeHouseIndex].direction[1] - ju.houses[ju.lifeHouseIndex].direction[0] + 1).toBe(ju.wuxingJu);
-		// tianmaBasis:年马消失
-		const ym = calcZiwei(BIRTH, { tianmaBasis: 'year' });
-		expect(findHouseOf(base, '年马')).toBeGreaterThanOrEqual(0);
-		expect(findHouseOf(ym, '年马')).toBe(-1);
+		// tianmaBasis:缺省按生年支只出天马;月马档年马与月系天马并存
+		const mm = calcZiwei(BIRTH, { tianmaBasis: 'month' });
+		expect(findHouseOf(base, '年马')).toBe(-1);
+		expect(findHouseOf(mm, '年马')).toBeGreaterThanOrEqual(0);
 		// starSet:精简后杂曜清空
 		const n18 = calcZiwei(BIRTH, { starSet: 'north18' });
 		expect(n18.houses.reduce((a, h) => a + h.starsOthersGood.length, 0)).toBe(0);

@@ -47,6 +47,7 @@ import FreezeInactive from '../comp/FreezeInactive';
 import { classicalBackendOverridesFromFields, chartOrbOverridesFromFields, chartOrbSignature, classicalGlobalValue, setClassicalChartGlobal } from '../../utils/classicalChartGlobals';
 import { scheduleOptionDispatch } from '../../utils/optionDispatchScheduler';
 import { buildPrimaryDirectSnapshotText, buildFirdariaSnapshotText } from './main/snapshot';
+import QuickDockBar from '../common/QuickDockBar';
 import { normalizePdYears, buildPrimaryDirectionFetchFields, unwrapPredictiveResponse, isPrimaryDirectionTabKey } from './main/fetchFields';
 export { buildPrimaryDirectSnapshotText, buildFirdariaSnapshotText } from './main/snapshot';
 export { buildPrimaryDirectionFetchFields } from './main/fetchFields';
@@ -211,10 +212,8 @@ class AstroDirectMain extends Component{
 					hook[this.state.currentTab].fun(chartobj);
 				}
 			};
-			// PERF-R9 Ship 7:星运页默认子页(主限 primarydirect)的 /predict/pd 与主 /chart
-			// 互不依赖(pd 的构参只吃 fields + 盘上的 pd 配置)—— 在 /chart 返回【之前】并行发出,
-			// latency 从「网络 + 技法」变「max(网络, 技法)」。silent、丢结果、绝不 setState。
-			// 闸:horosa.perf.prewarmRequests(模型层判定,关=此函数不被调用,逐字节旧序)。
+			// PERF-R9 Ship 7:主限 /predict/pd 不依赖主 /chart,在其返回前并行发出(silent、丢结果、不 setState);
+			// 闸 horosa.perf.prewarmRequests(模型层判定,关=不调用,逐字节旧序)。
 			this.props.hook.prewarmRequests = (flds)=>{
 				if(this.unmounted){
 					return;
@@ -234,8 +233,7 @@ class AstroDirectMain extends Component{
 					if(this.unmounted || !isPrimaryDirectionTabKey(this.state.currentTab)){
 						return [];
 					}
-					// 只有 date/time 随步进走;pd 配置(方法/年数/顺逆)取当前盘面 —— 与用户
-					// 真点下一步时发出的 body 逐字节同键。
+					// 只有 date/time 随步进走;pd 配置取当前盘面 —— 与真点下一步时的 body 逐字节同键。
 					if(!buildPrimaryDirectionRequestPure(this.props.chartObj, steppedFields, {})){
 						return [];
 					}
@@ -710,8 +708,7 @@ class AstroDirectMain extends Component{
 		this.syncCurrentSubTab();
 		this.ensurePrimaryDirectionReady();
 		this.saveDirectionSnapshot();
-		// (原 horosa_pdsphere_lazy_v1 的空闲预热已退役:上游 v3.6.2 的 idleWarm 是超集 ——
-		//  它在 componentWillUnmount 里 cancel,我方那版没有。见本文件顶部 idleWarm 调用。)
+		// (原 horosa_pdsphere_lazy_v1 空闲预热已退役:上游 idleWarm 是超集,卸载时会 cancel;见本文件顶部。)
 		// 底部空白根治:静态 props.height-20 比实际工作区矮(链上全满仅本模块 inline 高偏矮)→ Tabs/表格
 		// 皆按偏矮值设死高度,页底留空白(用户实告 主限法 页底空条)。改测根容器真高驱动各页签高度。
 		this.measureRootHeight();
@@ -991,7 +988,7 @@ class AstroDirectMain extends Component{
 		const appliedPdExt = this.getDesiredPdConfig(this.props.chartObj);
 
 		return (
-			<div className="horosa-direction-page xq-chart-renderer xq-chart-renderer-direction" ref={(el)=>{ this.rootEl = el; }} style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
+			<div className={`horosa-direction-page xq-chart-renderer xq-chart-renderer-direction${this.props.quickDock ? ' horosa-direction-with-dock' : ''}`} ref={(el)=>{ this.rootEl = el; }} style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
 				{/* 🔴 Tabs 必须铺满页根(100%),不能写成 containerH 的 px:
 				    此前 Tabs 高 = containerH、子页高也 = containerH,而页签面板 = Tabs − holder 上下边框 2px,
 				    子页恒比面板高 2px → 外层滚动条常驻;若再按面板重量,Tabs 跟着缩 2px,面板又比子页矮 2px,
@@ -1483,6 +1480,12 @@ class AstroDirectMain extends Component{
 						</TabPane>
 
 					</Tabs>
+				{/* 本盘动作栏(只在主星运页挂):① 同盘看(可直接落到别的推运页签)③ 笔记 · 命主实况 · AI助手 */}
+				{this.props.quickDock ? (
+					<QuickDockBar page="direction" kind="ming" className="horosa-direction-quick-dock" hasResult={!!this.props.chartObj}
+						note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }}
+						dispatch={this.props.dispatch} />
+				) : null}
 			</div>
 		);
 	}

@@ -4,11 +4,11 @@
 import ZeriWorkbenchShell from './ZeriWorkbenchShell';
 import QimenMiniBoardPopup from './QimenMiniBoardPopup';
 import {
-	PAIPAN_OPTIONS, QIJU_METHOD_OPTIONS, SCHOOL_OPTIONS, ZHISHI_OPTIONS,
+	PAIPAN_OPTIONS, QIJU_METHOD_SHIJIA_OPTIONS, SCHOOL_OPTIONS, ZHISHI_OPTIONS,
 	KONG_MODE_OPTIONS, MA_MODE_OPTIONS, TIME_ALG_OPTIONS, DAY_SWITCH_OPTIONS,
 	qijuMethodOptionsFor, qijuMethodSelectValue,
 } from '../dunjia/DunJiaCalc';
-import { QIMEN_ZHIRUN_LEAP_FIELD, QIMEN_YUEJIA_QIJU_FIELD, QIMEN_SHIFT_PALACE_FIELD } from './qimenWorkbenchFields';
+import { QIMEN_ZHIRUN_LEAP_FIELD, QIMEN_YUEJIA_QIJU_FIELD, QIMEN_SHIFT_PALACE_FIELD, shuziReportProblem } from './qimenWorkbenchFields';
 import {
 	QIMEN_CONDITION_TYPES, newQimenLeaf, newQimenGroup, qimenLeafSummary,
 } from '../../divination/zeri/qimenConditionTypes';
@@ -27,10 +27,10 @@ const LATE_ZI_OPTIONS = [
 // 死开关裁剪:性别/盘类/封局/相关人员与扫描判定无关,不入本区。
 export const QIMEN_WORKBENCH_PARAM_FIELDS = [
 	{ key: 'paiPanType', label: '排盘', options: PAIPAN_OPTIONS },
-	{ key: 'qijuMethod', label: '起局', options: QIJU_METHOD_OPTIONS, optionsFor: (o)=>qijuMethodOptionsFor(paiPanOf(o)), selectValue: (o)=>qijuMethodSelectValue(paiPanOf(o), o.qijuMethod) },
+	{ key: 'qijuMethod', label: '起局', options: QIJU_METHOD_SHIJIA_OPTIONS, optionsFor: (o)=>qijuMethodOptionsFor(paiPanOf(o)), selectValue: (o)=>qijuMethodSelectValue(paiPanOf(o), o.qijuMethod) },
 	// 置闰天数 / 月家起局:与三式择日工作台同一份描述(qimenWorkbenchFields)
 	QIMEN_ZHIRUN_LEAP_FIELD,
-	{ key: 'shuziReportNumber', label: '报数', kind: 'input', when: (o)=>o.qijuMethod === 'shuzi' },
+	{ key: 'shuziReportNumber', label: '报数', kind: 'input', when: (o)=>o.qijuMethod === 'shuzi', problem: (o) => shuziReportProblem(o.shuziReportNumber) },
 	{ key: 'school', label: '盘式', options: SCHOOL_OPTIONS },
 	{ key: 'zhiShiType', label: '值使', options: ZHISHI_OPTIONS, disabled: (o)=>o.school !== '转盘' },
 	QIMEN_YUEJIA_QIJU_FIELD,
@@ -54,7 +54,7 @@ const QIMEN_SCHOOL = {
 		chipKeys: ['paiPanType', 'qijuMethod', 'school', 'kongMode', 'yimaMode', 'timeAlg', 'after23NewDay'],
 		chipPrefix: { kongMode: '空亡', yimaMode: '驿马' },
 	},
-	reloadFromBoard: true,	// 「从主盘重载」:用左栏「起盘选项」当前值覆盖本面板的地点与参数
+	reloadFromBoard: '用左栏「起盘选项」当前值覆盖本面板的地点与参数',	// 「从主盘重载」的提示
 	natal: null,
 	badge: { header: '局', width: 118, text: (row) => row.juText },
 	vocab: { action: '找局', staleWhat: '条件/参数/时间范围' },

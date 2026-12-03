@@ -376,6 +376,12 @@ def _build_palace_marks(pan):
 def _normalize_result(raw, data, style, tn, sex):
     if isinstance(raw, dict) and "年號" in raw:
         raw["年號"] = _sanitize_reign_year(raw.get("年號", ""))
+    # 太乙落宫恒由太乙数派生(与前端 TaiYiCore 同一口径):引擎的落宫表只有一张、不分阴阳遁,
+    # 阴遁 72 局全部落错宫(太乙数 8 = 坎 / 子,却标成午宫;主客定算其实按坎算出来的)。阳遁两者逐局相同,零回归。
+    if isinstance(raw, dict):
+        _ty_num = _to_int(raw.get("太乙落宮"), 0)
+        if _ty_num in NUM_TO_GONG and _ty_num != 5:
+            raw["太乙"] = NUM_TO_GONG[_ty_num]
     kook_src = raw.get("局式") if isinstance(raw.get("局式"), dict) else raw.get("命局")
     kook = kook_src if isinstance(kook_src, dict) else {}
     ganzhi_src = raw.get("干支") if isinstance(raw.get("干支"), list) else raw.get("出生干支")

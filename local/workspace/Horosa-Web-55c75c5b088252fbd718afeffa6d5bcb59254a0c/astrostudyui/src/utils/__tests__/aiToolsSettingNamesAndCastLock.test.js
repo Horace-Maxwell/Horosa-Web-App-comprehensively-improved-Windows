@@ -281,11 +281,11 @@ describe('④ 起卦输入锁只拦写具体值', ()=>{
 		expect(castInputRejectMessage('sixyao', ['gua'])).toContain('cast_divination_case');
 		expect(castInputRejectMessage('lingqi', ['counts'])).toContain('cast_divination_case');
 		expect(castInputRejectMessage('jinkou', ['diFen'])).toContain('cast_divination_case');
-		// 报出的起课输入(六壬 / 奇门 / 太玄 / 五兆)与地占报数也能按结果建事盘 → 同样指过去;塔罗(随机抽牌)与印度问事(只挂命盘)不能
-		['liureng', 'qimen', 'taixuan', 'wuzhao', 'geomancy'].forEach((t)=>{
+		// 报出的起课输入(六壬 / 奇门 / 太玄 / 五兆)、地占报数与塔罗报牌面(实体牌)也能按结果建事盘 → 同样指过去;印度问事(只挂命盘)不能
+		['liureng', 'qimen', 'taixuan', 'wuzhao', 'geomancy', 'tarot'].forEach((t)=>{
 			expect(`${t}:${castInputRejectMessage(t, [CAST_INPUT_KEYS[t][0]]).indexOf('cast_divination_case') >= 0}`).toBe(`${t}:true`);
 		});
-		['tarot', 'indiachart'].forEach((t)=>{
+		['indiachart'].forEach((t)=>{
 			expect(`${t}:${castInputRejectMessage(t, [CAST_INPUT_KEYS[t][0]]).indexOf('cast_divination_case') >= 0}`).toBe(`${t}:false`);
 		});
 		expect(castInputRejectMessage('wuzhao', ['mode'], { facet: 'page', label: '五兆' })).toMatch(/^「五兆\(wuzhao\)」.*技法页亲手选.*mode 写 "ganzhi"/);

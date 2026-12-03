@@ -31,6 +31,8 @@ const TabPane = Tabs.TabPane;
 // 合法子页签集合的单一真值源在 constants/SubTabRegistry(导航层同源,防「切回来被打回首档」)。
 const AUX_TABS = AUX_SUBTABS;
 
+const AUX_NOT_NATAL_TABS = ['horary', 'election', 'mundane', 'otherbu'];
+
 class AuxChartMain extends Component{
 	// 渲染守卫:宿主无关 dispatch 不再全树重渲(nextState 引用变照常放行;
 	// 开关 horosa.perf.chartSCU,语义详 chartUpdateGuard.wrapperPropsEqual)。
@@ -181,13 +183,15 @@ class AuxChartMain extends Component{
 	}
 
 	// 快捷栏契约:原 11 键=右侧 Tabs 的静态镜像(目录化),全部撤除;辅盘无独立起盘/保存,只留 AI。
+	//   卜卦 / 择日 / 世俗 / 骰子这几页按此刻(或自选时刻)起盘,不是当前命盘:底栏不出「当前盘 ▾」
 	renderQuickDock(){
 		return (
 			<QuickDockBar
 				page="auxchart"
 				className="horosa-aux-quick-dock"
 				hasResult={!!this.props.chart}
-				dispatch={this.props.dispatch}
+				chip={AUX_NOT_NATAL_TABS.indexOf(this.state.currentTab) < 0}
+				note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch}
 			/>
 		);
 	}

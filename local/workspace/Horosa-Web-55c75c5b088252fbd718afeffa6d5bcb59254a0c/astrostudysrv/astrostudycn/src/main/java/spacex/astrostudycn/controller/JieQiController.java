@@ -11,9 +11,12 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import boundless.exception.ErrorCodeException;
 import boundless.spring.help.interceptor.TransData;
 import boundless.utility.ConvertUtility;
+import boundless.utility.DateTimeUtility;
 import boundless.utility.ObjectUtility;
 import spacex.astrostudy.constants.PhaseType;
 import spacex.astrostudy.helper.AstroHelper;
+import spacex.astrostudy.helper.JdnHelper;
+import spacex.astrostudy.model.FourColumns;
 import spacex.astrostudy.helper.ParamHashCacheHelper;
 import spacex.astrostudy.model.godrule.GodRule;
 import spacex.astrostudycn.constants.BaZiGender;
@@ -28,7 +31,8 @@ public class JieQiController {
 	// v7:经纬度串按「度 + 分 / 60」解析(真太阳时 / 平太阳时偏移随之改正)、日柱不再重复减一天。
 	// v8:时刻串秒数进位(不再出 :60)、四柱附带农历随时间算法、交节时刻改为精确黄经、海外农历按北京时间编算的农历表查。
 	// v9:农历置闰按日期定冬至所在月(2033 年闰十一月等)。
-	private static final String JieQiYearCacheRev = "jieqi_year_bazi_v9";
+	// v10:节气卡交节那一刻的年 / 月柱按钟表时刻取(真太阳时只校正日 / 时柱):均时差为负的八个节此前落回上一个月。
+	private static final String JieQiYearCacheRev = "jieqi_year_bazi_v10";
 
 	@ResponseBody
 	@RequestMapping("/year")
@@ -109,8 +113,24 @@ public class JieQiController {
 			bz.setSouthMonthFlip(true);   // 节气页:南纬月柱同步对冲(页内帮助文档写明)
 			// 二十四节气页这里只需要四柱，不需要额外的神煞/预测链路。
 			bz.calculateFourColumn(phaseType);
+			FourColumns cols = bz.getFourColums();
+			// 节气卡写的就是交节那一瞬:年 / 月柱以太阳到达该节黄经的那一刻为界(定义上那一刻即入新月),按钟表时刻取。
+			// 时间算法(真太阳时)的校正只用于日 / 时柱 —— 此前整盘按真太阳时平移,均时差为负的那几节(小寒 / 立春 / 惊蛰 / 清明 / 芒种 /
+			// 小暑 / 立秋 / 白露)交节那一刻被挪到交节之前,年 / 月柱落回上一个月。取交节后 1 秒,免得秒位取整把它算到节前。
+			if(cols != null && timealg != TimeZiAlg.DirectTime) {
+				double jdn = DateTimeUtility.getDateNum(tmstr, zone) + 1.0 / 86400.0;
+				String after = JdnHelper.getDateFromJdn(jdn, zone);
+				BaZi direct = new BaZi(ad, after, zone, lon, lat, TimeZiAlg.DirectTime, zodiacalLon, godKeyPos, false);
+				direct.setSouthMonthFlip(true);
+				direct.calculateFourColumn(phaseType);
+				FourColumns dc = direct.getFourColums();
+				if(dc != null) {
+					cols.year = dc.year;
+					cols.month = dc.month;
+				}
+			}
 			Map<String, Object> bazi = new HashMap<String, Object>();
-			bazi.put("fourColumns", ObjectUtility.toMap(bz.getFourColums()));
+			bazi.put("fourColumns", ObjectUtility.toMap(cols));
 			map.put("bazi", bazi);
 		}
 	}

@@ -384,6 +384,9 @@ def dateSolarReturn(datetime, lon, zodiacal=const.TROPICAL):
         jd = jd - delta / 0.9833  # Sun mean motion
         sun = swe.sweObjectLon(const.SUN, jd, flags)
         delta = helper.distance(sun, lon)
+    # 收敛后把剩下那点残差也补上(再走一步牛顿修正):此前停在残差 ≤ 0.0003° 处不再修,
+    # 返照时刻最多早 / 晚约 26 秒(上升、中天跟着差约 6′)
+    jd = jd - delta / 0.9833
     return Datetime.fromJD(jd, datetime.utcoffset)
 
 
@@ -399,6 +402,7 @@ def dateLunarReturn(datetime, lon, zodiacal=const.TROPICAL):
         jd = jd - delta / 13.17638889  # Moon mean motion
         moon = swe.sweObjectLon(const.MOON, jd, flags)
         delta = helper.distance(moon, lon)
+    jd = jd - delta / 13.17638889   # 同上:补上收敛后剩下的残差(月亮约 2 秒)
     return Datetime.fromJD(jd, datetime.utcoffset)
 
 

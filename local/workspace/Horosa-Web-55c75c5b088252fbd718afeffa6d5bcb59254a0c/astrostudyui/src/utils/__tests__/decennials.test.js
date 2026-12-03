@@ -174,6 +174,23 @@ describe('decennials timing', ()=>{
 		);
 	});
 
+	test('Hephaistio 整日表(卷二第 29 章列表)与书中速算法的差异固定为两格(土星→水星、太阳→月亮);照书中列表不改', ()=>{
+		// 速算法:「月主日数 ÷ 129 取近似乘数 × 各星小年的月数」,土 ×7、木 ×2⅚、火 ×3½、日 ×4⅓(Valens 古代增补同);金、水、月三行不比
+		const MULT = { [AstroConst.SATURN]: 7, [AstroConst.JUPITER]: 17 / 6, [AstroConst.MARS]: 7 / 2, [AstroConst.SUN]: 13 / 3 };
+		const off = [];
+		Object.keys(MULT).forEach((lord)=>{
+			Object.keys(DECENNIAL_HEPHAISTIO_DAY_TABLE[lord]).forEach((sub)=>{
+				const calc = MULT[lord] * DECENNIAL_PLANET_BASE_MONTHS[sub];
+				const diff = DECENNIAL_HEPHAISTIO_DAY_TABLE[lord][sub] - calc;
+				if(Math.abs(diff) > 1 + 1e-9){ off.push(`${lord}→${sub}:${DECENNIAL_HEPHAISTIO_DAY_TABLE[lord][sub]}/${Math.round(calc * 100) / 100}`); }
+			});
+		});
+		expect(off.sort()).toEqual([
+			`${AstroConst.SATURN}→${AstroConst.MERCURY}:150/140`,
+			`${AstroConst.SUN}→${AstroConst.MOON}:118/108.33`,
+		].sort());
+	});
+
 	test('exports the full Hephaistio day table exactly as documented', ()=>{
 		expect(DECENNIAL_HEPHAISTIO_DAY_TABLE).toEqual({
 			[AstroConst.SATURN]: {
@@ -182,7 +199,7 @@ describe('decennials timing', ()=>{
 				[AstroConst.MARS]: 105,
 				[AstroConst.SUN]: 133,
 				[AstroConst.VENUS]: 56,
-				[AstroConst.MERCURY]: 150,
+				[AstroConst.MERCURY]: 150,   // 照传本:土星月主一行合计 913 日(比 900 多 13),原表即如此,不按「小年 × 7」改
 				[AstroConst.MOON]: 175,
 			},
 			[AstroConst.JUPITER]: {

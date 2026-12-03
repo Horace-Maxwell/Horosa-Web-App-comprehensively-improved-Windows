@@ -1,4 +1,5 @@
-import { createLocalRecordStore, nowStr, normalizeGroup, normalizePayload, TRASH_CAP } from './localRecordStore';
+import { parseDateTimeParts } from './dateTimeParse';
+import { createLocalRecordStore, nowStr, normalizeGroup, normalizePayload, TRASH_CAP, recordChangeAffectsCast, recordChangedFields } from './localRecordStore';
 import { emitAutomationEvent } from './aiAgent/automation/events';
 import { isCaseDivTimeText } from './caseDivTime';
 
@@ -24,7 +25,7 @@ export const CASE_TYPE_OPTIONS = [
 	{ value: 'jingjue', label: '荆诀', subTab: 'jingjue', tab: 'cnyibu', module: 'jingjue' },
 	{ value: 'shenyishu', label: '神易数', subTab: 'shenyishu', tab: 'cnyibu', module: 'shenyishu' },
 	{ value: 'geomancy', label: '天文地占', subTab: 'geomancy', tab: 'cnyibu', module: 'geomancy' },
-	{ value: 'tarot', label: '塔罗', subTab: 'tarot', tab: 'cnyibu', module: 'tarot' },
+	{ value: 'tarot', label: '塔罗', subTab: null, tab: 'tarot', module: 'tarot' },   // 塔罗已是主导航一页(不再在「其他」里):载入事盘直接回塔罗页
 	{ value: 'lingqi', label: '灵棋经', subTab: 'lingqi', tab: 'cnyibu', module: 'lingqi' },
 	{ value: 'sanshiunited', label: '三式合一', subTab: null, tab: 'sanshiunited', module: 'sanshiunited' },
 	{ value: 'horary', label: '卜卦', subTab: 'horary', tab: 'auxchart', module: 'horary' },
@@ -210,10 +211,41 @@ export function buildLocalCaseRecord(values){
 	return record;
 }
 
-export function upsertLocalCase(values){
-	const __saved = store.upsert(values);
-	// 自动化事件:存档后广播(引擎默认关;emit 永不抛错、不阻塞保存)
-	try{ emitAutomationEvent('record.saved', { kind: 'case', cid: __saved && __saved.cid ? __saved.cid : (values && values.cid) }); }catch(e){ /* noop */ }
+// 起课时刻 / 时区:写法不同但是同一刻 = 没改
+function sameCastValue(key, a, b){
+	if(key === 'divTime'){
+		const pa = parseDateTimeParts(`${a == null ? '' : a}`); const pb = parseDateTimeParts(`${b == null ? '' : b}`);
+		return !!(pa && pb) && ['year', 'month', 'day', 'hour', 'minute'].every((x)=>pa[x] === pb[x]);
+	}
+	if(key === 'zone'){
+		const off = (v)=>{ const m = /^([+-])(\d{1,2}):?(\d{2})?$/.exec(`${v == null ? '' : v}`.trim()); return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : `${v}`; };
+		return off(a) === off(b);
+	}
+	return false;
+}
+
+export function upsertLocalCase(valuesIn){
+	// maintenanceWrite(调用控制标志,不落库):应用自己的维护性改写(开机补整形等)—— 不当成用户「存了事盘」广播给自动化规则
+	const maintenance = !!(valuesIn && valuesIn.maintenanceWrite === true);
+	let values = valuesIn;
+	if(valuesIn && Object.prototype.hasOwnProperty.call(valuesIn, 'maintenanceWrite')){ values = { ...valuesIn }; delete values.maintenanceWrite; }
+	const prev = values && values.cid ? store.getByCid(values.cid) : null;
+	let __saved = store.upsert(values);
+	// 结果回填之后又改了起课(时间 / 地点 / 卦盘 / 随盘设置…):永久标 castEditedAfterOutcome —— 这一条不再算「先断后验」
+	// (按规整后的前后两版逐键比,只看影响起盘的键;改问事、标签、断语与结果本身不算)
+	try{
+		const answered = prev && prev.outcome && typeof prev.outcome === 'object' && (prev.outcome.firstAt || (prev.outcome.status && prev.outcome.status !== 'pending'));
+		// 同一时刻换种写法(补秒、时区写法不同)不算改:起课时刻比到分钟、时区比偏移量(编辑表单整表提交会把它们重新格式化)
+		// 拿库里合并后的那一行比(upsert 的返回值只带它认识的键与这次传进来的键:库里另有、这次没传的键在返回值里缺席,
+		// 会被当成「改了」—— 只补一句结果说明也会误标起课改过)
+		const after = __saved && __saved.cid ? (store.getByCid(__saved.cid) || __saved) : __saved;
+		const changed = recordChangedFields(prev, after).filter((k)=>!sameCastValue(k, prev[k], after[k]));
+		if(__saved && answered && prev.castEditedAfterOutcome !== true && recordChangeAffectsCast(changed)){
+			__saved = store.upsert({ cid: __saved.cid, castEditedAfterOutcome: true, preserveUpdateTime: true, updateTime: __saved.updateTime }) || __saved;
+		}
+	}catch(e){ /* 标记写不进不影响已完成的保存 */ }
+	// 自动化事件:存档后广播(引擎默认关;emit 永不抛错、不阻塞保存);维护性改写不广播(没有人存了事盘)
+	if(!maintenance){ try{ emitAutomationEvent('record.saved', { kind: 'case', cid: __saved && __saved.cid ? __saved.cid : (values && values.cid) }); }catch(e){ /* noop */ } }
 	return __saved;
 }
 

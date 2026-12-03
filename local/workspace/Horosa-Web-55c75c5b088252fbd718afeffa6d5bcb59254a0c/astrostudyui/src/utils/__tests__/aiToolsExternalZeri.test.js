@@ -152,3 +152,18 @@ describe('后端两家(七政)', ()=>{
 		expect(r.code).toBe('E_CAST_BACKEND_FAILED');
 	});
 });
+
+test('🔴 紫微择日:本命按这一次合并后的口径排;只改晚子时则安命农历日口径随之推出(与紫微择日页同一条规则)', async ()=>{
+	const { loadZeriSchool } = require('../aiTools/zeriSchools');
+	const sch = await loadZeriSchool('ziwei');
+	expect(sch.natalUsesOptions).toBe(true);
+	expect(sch.afterOptions({ lateZi: 'nextday', ziweiLunarBasis: 'calendar' }, { lateZi: 'nextday' }).ziweiLunarBasis).toBe('ziwei');
+	expect(sch.afterOptions({ lateZi: 'global', ziweiLunarBasis: 'ziwei' }, { lateZi: 'global' }).ziweiLunarBasis).toBe('calendar');
+	expect(sch.afterOptions({ lateZi: 'nextday', ziweiLunarBasis: 'calendar' }, { lateZi: 'nextday', ziweiLunarBasis: 'calendar' }).ziweiLunarBasis).toBe('calendar');   // 显式给了就照给的
+	expect(sch.afterOptions({ yearBoundary: 'x' }, { yearBoundary: 'x' })).toEqual({ yearBoundary: 'x' });
+	const a = sch.resolveNatal({ date: '1990-06-15', time: '08:30:00', zone: '+08:00', gender: 1 });
+	const b = sch.resolveNatal({ date: '1990-06-15', time: '08:30:00', zone: '+08:00', gender: 1 }, {});
+	expect(a && a.mingZhi).toBeTruthy();
+	expect(b && b.mingZhi).toBe(a.mingZhi);
+});
+

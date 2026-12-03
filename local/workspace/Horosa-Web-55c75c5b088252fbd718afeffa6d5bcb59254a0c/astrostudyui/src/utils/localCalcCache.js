@@ -8,7 +8,7 @@ import { idbScheduleWrite, idbGetAllByPrefix } from './idbCacheStore';
 import { safeLocalStorageRemove } from './safeStorage';
 import { registerProcessCache } from './processCacheRegistry';
 const LOCAL_CALC_PREFIX = 'horosa.localcalc.';
-const NONG_LI_NS = 'horosa.localcalc.nongli.v1';
+const NONG_LI_NS = 'horosa.localcalc.nongli.v2';   // v2:真太阳时的节气年 / 月柱 / 节后天数改按出生的绝对时刻(v1 存的是按视时取的旧口径)
 const JIE_QI_NS = 'horosa.localcalc.jieqi.v3';   // v3:冬至日柱曾按节气名错捡上年那天(v2 存的种子冬至干支错一年)
 const JIE_QI_YEAR_NS = 'horosa.localcalc.jieqiYear.v3';
 const BIRTH_GANZI_NS = 'horosa.localcalc.birthGanzhi.v1';

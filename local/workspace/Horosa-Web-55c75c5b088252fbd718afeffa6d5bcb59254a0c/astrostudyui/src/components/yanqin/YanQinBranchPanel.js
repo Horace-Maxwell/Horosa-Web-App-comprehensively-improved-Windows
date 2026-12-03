@@ -14,8 +14,8 @@ import {
 	ganzhiOfDay, yuanJiangOfDay, huangHeiDao, jianChu,
 	dingjuRiqin, dingjuYueqin, dingjuNianqin, seasonOfMansionHead,
 } from './yanqinEngine';
-import { resolveWoBi, YANQIN_PRESETS } from './yanqinSchools';
-import { getYanqinSettings, subscribeYanqin } from './yanqinStore';
+import { resolveWoBi, SANSUO_NOTE, yanqinSchoolLabel } from './yanqinSchools';
+import { getYanqinSettings, subscribeYanqin, setYanqinInputs } from './yanqinStore';
 import { STROKE_TO_YAO, STROKE_LABELS, chaiziChart, BAMEN } from './chaiziEngine';
 import { XIUYAO_27, sanjiu, xiangXing, XIANGXING_MEANING } from './xiuyaoEngine';
 import YanQinChart from './YanQinChart';
@@ -142,7 +142,7 @@ export default class YanQinBranchPanel extends Component {
 
 	renderInfoBar(ft) {
 		const s = getYanqinSettings();
-		const school = (YANQIN_PRESETS[s.school] || {}).label || '自定义';
+		const school = yanqinSchoolLabel(s);
 		return (
 			<div className="yq-infobar">
 				{ft ? <span>取左栏时间 <b>{ft.timeStr}</b></span> : <span className="yq-note">左栏填时间后起算</span>}
@@ -261,7 +261,7 @@ export default class YanQinBranchPanel extends Component {
 		const ent = { shi: cast.hourQin, fan: cast.fanQin, dao: cast.daoJiang ? cast.daoJiang.zhuJiang : null };
 		const me = ent[r.me]; const they = ent[r.they]; const hb = cast.hourBranch;
 		const j = me && they ? qinKeByWuxing(wuxingOfMansion(me, s.qinWuxing), wuxingOfMansion(they, s.qinWuxing)) : 'peace';
-		const sansuoNote = { both: '断法重心:三传四课 + 翻禽倒将 + 锁泊 并用。', suobo: '断法重心:广东派 —— 重三传锁泊(飞伏得地失位为主)。', fanqin: '断法重心:江西派 —— 重翻禽倒将(我彼禽胜负为主)。' }[s.sansuo] || '';
+		const sansuoNote = SANSUO_NOTE[s.sansuo] || '';
 		const res = { meWin: '我克彼 → 我胜(吉)', theyWin: '彼克我 → 我负(凶)', meSheng: '我生彼 → 我泄', theySheng: '彼生我 → 我受助', peace: '比和 → 和/相持' }[j];
 		const resColor = (res.indexOf('吉') >= 0 || res.indexOf('胜') >= 0) ? TONE_COLOR.good : ((res.indexOf('凶') >= 0 || res.indexOf('负') >= 0) ? TONE_COLOR.worst : 'inherit');
 		let caution = '';
@@ -430,6 +430,15 @@ export default class YanQinBranchPanel extends Component {
 		);
 	}
 
+	// 拆字 / 宿曜子页的输入:亲手改过才记进 store(页面快照的 [演法·拆字] / [演法·宿曜] 取它;初始示例值不进快照)
+	setChaizi(patch) {
+		this.setState(patch, () => setYanqinInputs({ chaizi: { num: this.state.chaiziNum, strokes: this.state.chaiziStrokes } }));
+	}
+
+	setXiuyao(patch) {
+		this.setState(patch, () => setYanqinInputs({ xiuyao: { ming: this.state.xiuyaoMing, other: this.state.xiuyaoOther } }));
+	}
+
 	// WP-20 拆字演禽(八门)· 独立子系统(不碰四禽主链)
 	renderChaizi() {
 		const { chaiziNum, chaiziStrokes } = this.state;
@@ -440,8 +449,8 @@ export default class YanQinBranchPanel extends Component {
 			<div>
 				<div className="yq-card">
 					<div className="yq-sec">拆字演禽(八门)· 独立起盘</div>
-					<div className="yq-kv">报数:<XQInputNumber size="small" min={1} value={chaiziNum} onChange={(v) => this.setState({ chaiziNum: v || 1 })} style={{ width: 80, marginLeft: 6 }} /></div>
-					<div className="yq-kv">笔顺(逗号分隔):<Input size="small" value={chaiziStrokes} onChange={(e) => this.setState({ chaiziStrokes: e.target.value })} style={{ width: 180, marginLeft: 6 }} /></div>
+					<div className="yq-kv">报数:<XQInputNumber size="small" min={1} value={chaiziNum} onChange={(v) => this.setChaizi({ chaiziNum: v || 1 })} style={{ width: 80, marginLeft: 6 }} /></div>
+					<div className="yq-kv">笔顺(逗号分隔):<Input size="small" value={chaiziStrokes} onChange={(e) => this.setChaizi({ chaiziStrokes: e.target.value })} style={{ width: 180, marginLeft: 6 }} /></div>
 					<div className="yq-note">笔画配政:{Object.values(STROKE_LABELS).join('、')}</div>
 					<div className="yq-divider" />
 					<div className="yq-chip-row">
@@ -470,7 +479,7 @@ export default class YanQinBranchPanel extends Component {
 			<div>
 				<div className="yq-card">
 					<div className="yq-sec">宿曜道 · 三九秘法(27 宿去牛)</div>
-					<div className="yq-kv">本命宿:<XQSelect size="small" style={{ width: 90, marginLeft: 6 }} value={xiuyaoMing} onChange={(v) => this.setState({ xiuyaoMing: v })} options={opts} /></div>
+					<div className="yq-kv">本命宿:<XQSelect size="small" style={{ width: 90, marginLeft: 6 }} value={xiuyaoMing} onChange={(v) => this.setXiuyao({ xiuyaoMing: v })} options={opts} /></div>
 					<div className="yq-divider" />
 					{sj ? (
 						<div className="yq-chip-row-simple">
@@ -483,7 +492,7 @@ export default class YanQinBranchPanel extends Component {
 				</div>
 				<div className="yq-card">
 					<div className="yq-sec">人际相性(729 通)</div>
-					<div className="yq-kv">对方本命宿:<XQSelect size="small" style={{ width: 90, marginLeft: 6 }} value={xiuyaoOther} onChange={(v) => this.setState({ xiuyaoOther: v })} options={opts} /></div>
+					<div className="yq-kv">对方本命宿:<XQSelect size="small" style={{ width: 90, marginLeft: 6 }} value={xiuyaoOther} onChange={(v) => this.setXiuyao({ xiuyaoOther: v })} options={opts} /></div>
 					<div className="yq-kv">相性:{xx ? <b>{xx.key ? `${xx.key}(${xx.meaning})` : xx.meaning}</b> : '—'}</div>
 					<div className="yq-note">十一字:{Object.entries(XIANGXING_MEANING).map(([k, v]) => `${k}=${v}`).join('、')}</div>
 					<div className="yq-note">(本命宿=旧历月朔日之宿顺数生日数;朔日值宿锚表待纸本,此处由用户指定本命宿。)</div>

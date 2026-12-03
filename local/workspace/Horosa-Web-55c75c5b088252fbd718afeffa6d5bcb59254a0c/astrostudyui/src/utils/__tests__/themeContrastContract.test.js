@@ -100,6 +100,7 @@ const TEXT_AA = [   // 信息文字:≥ 4.5:1
 	'--horosa-jx-ji', '--horosa-jx-xiong', '--horosa-jx-he', '--horosa-jx-other', '--horosa-jx-muted',
 	'--horosa-jx-sheng', '--horosa-jx-ke', '--horosa-jx-chong',
 	'--horosa-bazi-wood', '--horosa-bazi-fire', '--horosa-bazi-earth', '--horosa-bazi-metal', '--horosa-bazi-water',
+	'--horosa-wx-metal-ink', '--horosa-wx-water-ink',
 	'--horosa-direction-level-1', '--horosa-direction-level-2', '--horosa-direction-level-3', '--horosa-direction-level-4',
 	'--horosa-tab-active-text', '--horosa-tab-inactive-text', '--horosa-tab-hover-text',
 	'--horosa-liureng-square-main',
@@ -137,13 +138,15 @@ const ON_SOLID = [
 		'--horosa-bazi-wood', '--horosa-bazi-fire', '--horosa-bazi-earth', '--horosa-bazi-metal', '--horosa-bazi-water',
 		'--horosa-sihua-lu', '--horosa-sihua-quan', '--horosa-sihua-ke', '--horosa-sihua-ji',
 		'--horosa-text-secondary', '--horosa-info', '--horosa-link']],
+	// 紫微运限选中芯片:芯片字压在芯片上下两段渐变实底上
+	['--horosa-ziwei-chip-sel-fg', ['--horosa-ziwei-chip-sel-top', '--horosa-ziwei-chip-sel-bottom']],
 ];
 // 盘面绘制色(svg / canvas 里画的字与线;不在本合同,由盘面主题审计 audit_chart_theme.py 管)
 // series-N = 多序列曲线分类色板(曲线与星名标签;≥ 3:1 与同套两两色差由 chartInkContrast 合同 ⑤ 管)
 const CHART_PAINT = /^--horosa-(ziwei-(star|period|house|duigong|kinastro)|liureng-square-(muted|jiang|line)|series-\d+$)/;
 // 非文字:底色 / 线 / 阴影 / 尺寸 / 动效 / 焦点环 / 实底上的字(上面成对算)
 // `-rgb` = 某个颜色变量的 r, g, b 三元组(旧内核没有 color-mix 时拼 rgba 用),不是颜色本身;与原色同块同值由 legacyEngineFloor 合同核
-const NON_TEXT = /^--horosa-(.*-rgb$|bg|surface|header-bg|nav-bg|panel-|border|shadow|small-shadow|edge-shadow-|radius|mono$|nav-width|toolbar-height|bottom-dock-height|scroll-safe-bottom|control-(height|radius)|.*-soft$|.*-bg$|.*-fill$|sanshi-board-|liureng-square-(center-bg|active-bg)|table-row-alt|direction-node-highlight|bazi-interaction|cyan|on-accent|on-solid|tab-(seg-|glow|focus-ring|motion|ease|hover-bg|rail-active-bg|on-thumb)|ziwei-(chart-bg|sanhe-bg|duigong-bg|selected-bg))/;
+const NON_TEXT = /^--horosa-(.*-rgb$|bg|surface|header-bg|nav-bg|panel-|border|shadow|small-shadow|edge-shadow-|radius|mono$|nav-width|toolbar-height|bottom-dock-height|scroll-safe-bottom|control-(height|radius)|.*-soft$|.*-bg$|.*-fill$|sanshi-board-|liureng-square-(center-bg|active-bg)|table-row-alt|direction-node-highlight|bazi-interaction|cyan|on-accent|on-solid|tab-(seg-|glow|focus-ring|motion|ease|hover-bg|rail-active-bg|on-thumb)|ziwei-(chart-bg|sanhe-bg|duigong-bg|selected-bg|chip-sel-))/;
 
 describe('主题语义色 · 文字对比度合同', ()=>{
 	it('主题块里每个颜色变量都已登记分档(信息字 / 强调字 / 实底字 / 盘面 / 非文字)', ()=>{
@@ -310,14 +313,15 @@ describe('叠乘透明度 · 日历非本月格', ()=>{
 		let m = re.exec(s);
 		while(m){
 			const op = m[2].match(/(?:^|[;\s])opacity\s*:\s*([\d.]+)/);
-			if(op){ rules.push({ sel: m[1].trim(), op: +op[1] }); }
+			rules.push({ sel: m[1].trim(), op: op ? +op[1] : 1 });   // 没写透明度 = 1
 			m = re.exec(s);
 		}
 	});
 	it('至少找到整格那条(判据没失明)', ()=>{
 		expect(rules.filter((r)=>/\.is-other\s*$/.test(r.sel)).length).toBeGreaterThanOrEqual(1);
 	});
-	it('整格 × 格内后代叠乘之后,信息字在亮暗各页底上仍 ≥ 3:1', ()=>{
+	// 格里的宜忌 / 值宿 / 建除是要读的正文字:叠乘之后按正文 4.5:1 算(此前整格 .8 只保 3:1)
+	it('整格 × 格内后代叠乘之后,信息字在亮暗各页底上仍 ≥ 4.5:1', ()=>{
 		const cards = rules.filter((r)=>/\.is-other\s*$/.test(r.sel)).map((r)=>r.op);
 		const inner = rules.filter((r)=>/\.is-other\s+\S/.test(r.sel)).map((r)=>r.op);
 		const worst = Math.min(...cards) * (inner.length ? Math.min(...inner) : 1);
@@ -327,7 +331,7 @@ describe('叠乘透明度 · 日历非本月格', ()=>{
 			TEXT_AA.forEach((name)=>{
 				Object.keys(bgs).forEach((bn)=>{
 					const cr = contrast(colorOf(tn, name), bgs[bn], worst);
-					if(cr < 3){ bad.push(`${tn} ${name} on ${bn} ×${worst.toFixed(2)} = ${cr.toFixed(2)}`); }
+					if(cr < 4.5){ bad.push(`${tn} ${name} on ${bn} ×${worst.toFixed(2)} = ${cr.toFixed(2)}`); }
 				});
 			});
 		});

@@ -5,6 +5,7 @@ import { GUIDE, SOURCE_SCHEMA } from './_shared';
 import { isHeadlessEnabled } from '../../aiAgent/prefs';
 import { readOnlyRegistryView as sharedReadOnlyRegistryView } from '../../aiAgent/readOnlyRegistry';
 import { switchHintText } from '../switchHints';
+import { CHAT_MOUNT_TECHNIQUES_MAX } from './setChatMount';   // 与对话页挂载同一个上限(此前这里写 6、那边 12)
 
 export const HEADLESS_INFLIGHT_MAX = 1;
 export const HEADLESS_QUESTION_MAX = 2000;
@@ -45,13 +46,14 @@ export default {
 			partnerRecordId: { type: 'string', maxLength: 64, description: '合盘对方命盘的记录 id(可选;本人也须是命盘)' },
 			skill: { type: 'string', maxLength: 80, description: '技能包 id(可选,如 builtin:liunian;用户自建技能包 id 见 prompts/list 的 skill:<id>):带上它的技法、口径与输出格式,问题按模板生成' },
 			skillArgs: { type: 'object', additionalProperties: true, description: '技能包参数(如 { "year": "2027" })' },
-			techniques: { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 32 }, description: '要挂载的技法键(可选;给了技能包而这里留空 = 用技能包的技法)' },
+			techniques: { type: 'array', maxItems: CHAT_MOUNT_TECHNIQUES_MAX, items: { type: 'string', maxLength: 32 }, description: '要挂载的技法键(可选;给了技能包而这里留空 = 用技能包的技法)' },
 			model: { type: 'string', maxLength: 160, description: '指定作答模型(list_models 的 selection;缺省 = 界面当前选的)' },
 			models: { type: 'array', minItems: 2, maxItems: 3, items: { type: 'string', maxLength: 160 }, description: '多模型对比:同一问题让 2-3 个模型分别作答(与 model 二选一),回 answers[]' },
 			reviewModel: { type: 'string', maxLength: 160, description: '审阅:作答完再让这个模型带着同一份盘面挑错,回 review' },
 			thinking: { type: 'string', enum: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], description: '思考档(模型支持才生效;缺省 off)' },
 			materialIds: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 80 }, description: '挂上这些资料(search_materials 查 id;按数据挂,不当指令)' },
-			templateId: { type: 'string', maxLength: 80, description: '套用这个输出模版(模版 id)' },
+			templateId: { type: 'string', maxLength: 80, description: '套用这个输出模版(id 用 list_assistant_config kind=templates 查)' },
+			comboId: { type: 'string', maxLength: 80, description: '套用一个组合(list_assistant_config kind=combos 查):带上它的默认资料与默认系统提示;没另给 model / techniques 时用它的默认模型与默认技法' },
 		},
 	},
 	async run(args, ctx){
@@ -60,8 +62,20 @@ export default {
 		try{
 			const seam = ctx && ctx.headlessDeps && typeof ctx.headlessDeps === 'object' ? ctx.headlessDeps : {};   // 测试缝:注入假流/假档案
 			const [gr, reg, sources] = await Promise.all([import('../../aiAgent/goalRunner'), import('../registry'), import('../../aiAnalysisSources')]);
+			// 组合:默认资料 / 系统提示并入;模型与技法只在调用方没给时用组合的
+			let combo = null;
+			if(args.comboId){
+				const { readCombo } = await import('./listAssistantConfig');
+				combo = await readCombo(args.comboId);
+				if(!combo){ return { ok: false, code: 'E_ARGS_INVALID', message: `没有这个组合:${`${args.comboId}`.slice(0, 80)}(list_assistant_config kind=combos 查)` }; }
+			}
 			// 指定模型只能在已配置清单里选(不涉及密钥;回包写明用了哪个档案的哪个模型)
 			let modelSelection = '';
+			if(!args.model && !(Array.isArray(args.models) && args.models.length) && combo && combo.model){
+				// 组合里存的默认模型可能已不在配置清单里:认不出就照常用界面当前选的,并如实说明
+				const { checkModelSelection } = await import('./chatTools'); const mc = await checkModelSelection(combo.model);
+				if(mc.ok){ modelSelection = mc.selection; }
+			}
 			if(args.model){ const { checkModelSelection } = await import('./chatTools'); const mc = await checkModelSelection(args.model); if(!mc.ok){ return mc; } modelSelection = mc.selection; }
 			const resolved = seam.resolved || await gr.resolveHeadlessProfile(modelSelection ? { modelSelection } : {});
 			if(!resolved){ return { ok: false, code: 'E_HEADLESS_UNAVAILABLE', message: '没有可用的接口配置/模型' }; }
@@ -89,7 +103,8 @@ export default {
 				}
 			}
 			// 技能包:带上它的技法(没另给 techniques 时)、口径与输出格式(进系统指令),问题按模板生成
-			let techniqueKeys = Array.isArray(args.techniques) ? args.techniques.slice(0, 6) : [];
+			let techniqueKeys = Array.isArray(args.techniques) ? args.techniques.slice(0, CHAT_MOUNT_TECHNIQUES_MAX) : [];
+			if(!techniqueKeys.length && combo && combo.techniques.length && !args.skill){ techniqueKeys = combo.techniques.slice(0, CHAT_MOUNT_TECHNIQUES_MAX); }
 			let systemPrompt = '';
 			let userText = question;
 			if(args.skill){
@@ -101,7 +116,7 @@ export default {
 				const b = all.find((x)=>x && `${x.id}` === `${args.skill}`);
 				if(!b){ return { ok: false, code: 'E_ARGS_INVALID', message: `没有这个技能包:${`${args.skill}`.slice(0, 80)}(列表见 prompts/list 的 skill:<id>)` }; }
 				const skill = b.skill || {};
-				if(!techniqueKeys.length){ techniqueKeys = (skill.techniqueKeys || []).slice(0, 6); }
+				if(!techniqueKeys.length){ techniqueKeys = (skill.techniqueKeys || []).slice(0, CHAT_MOUNT_TECHNIQUES_MAX); }
 				systemPrompt = sk.buildSkillDirective(skill);
 				const given = args.skillArgs && typeof args.skillArgs === 'object' ? args.skillArgs : {};
 				const vars = {};
@@ -111,12 +126,20 @@ export default {
 			}
 			// 资料 / 模版:资料直接挂(与对话页同一层,带数据围栏);模版按发送层同一套变量渲染(user_prompt / system_prompt)
 			let materials = [];
-			if(Array.isArray(args.materialIds) && args.materialIds.length){
+			if(combo && combo.systemPrompt){ systemPrompt = [systemPrompt, combo.systemPrompt].filter(Boolean).join('\n\n'); }
+			// 组合的默认资料并入(调用方点名的在前、去重、合计仍不超过 8 份);组合里已被删掉的资料跳过并说明,不因此整次失败
+			const wantIds = Array.isArray(args.materialIds) ? args.materialIds.slice() : [];
+			let comboGone = [];
+			if(wantIds.length || (combo && combo.materialIds.length)){
 				const store = await import('../../aiAnalysisStore');
 				const all = (await store.listStoreRecords(store.AI_ANALYSIS_STORES.materials)) || [];
-				const missing = args.materialIds.filter((id)=>!all.some((m)=>m && m.id === id));
+				const missing = wantIds.filter((id)=>!all.some((m)=>m && m.id === id));
 				if(missing.length){ return { ok: false, code: 'E_ARGS_INVALID', message: `没有这些资料:${missing.join('、').slice(0, 200)}(search_materials 查 id)` }; }
-				materials = args.materialIds.map((id)=>all.find((m)=>m.id === id));
+				const fromCombo = combo ? combo.materialIds.filter((id)=>wantIds.indexOf(id) < 0) : [];
+				comboGone = fromCombo.filter((id)=>!all.some((m)=>m && m.id === id));
+				const ids = wantIds.concat(fromCombo.filter((id)=>comboGone.indexOf(id) < 0)).slice(0, 8);
+				materials = ids.map((id)=>all.find((m)=>m.id === id));
+				if(comboGone.length){ assumptions = assumptions.concat([`组合「${combo.name}」里有 ${comboGone.length} 份资料已不在资料库,没挂上`]); }
 				const empty = materials.filter((m)=>!`${m.extractedText || ''}`.trim()).map((m)=>m.name || m.id);
 				if(empty.length){ assumptions = assumptions.concat([`这些资料没有正文、没挂上:${empty.join('、').slice(0, 120)}`]); }
 			}

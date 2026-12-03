@@ -21,6 +21,8 @@ const other = { id: 'local-2', sourceType: 'chart', title: '李四', record: { n
 // runCommand 先让切源 / 对方落地),合计 ≈31ms > 15ms ⇒ 全量并跑时「恰调用一次」类断言偶发看到 0 次(v3.13.1 全量实撞,单跑 3/3 绿)。
 // 保留原 15ms 墙钟再追加 3 拍宏任务(每拍至少放行产品侧一拍 setTimeout(0)):macOS 上只多等约 3ms,断言一字不改,判据零放宽。
 const flush = async ()=>{ await new Promise((r)=>setTimeout(r, 15)); for(let i = 0; i < 3; i++){ await new Promise((r)=>setTimeout(r, 0)); } };
+// 等到条件成立(满载并行时 /合盘 的档案解析要好几拍,只等一拍会在全量里偶发「还没发出去」);2 秒仍不成立照常往下断言、照常红
+const waitFor = async (cond, ms = 2000)=>{ const t0 = Date.now(); while(!cond() && Date.now() - t0 < ms){ await flush(); } };
 let host;
 beforeEach(()=>{ window.localStorage.clear(); host = document.createElement('div'); document.body.appendChild(host); });
 afterEach(()=>{ act(()=>{ ReactDOM.unmountComponentAtNode(host); }); host.remove(); });
@@ -234,17 +236,17 @@ describe('useChatAssist 命令执行', ()=>{
 		deps.setPartnerSourceId = jest.fn();
 		const a = mount(deps);
 		expect(a.interceptSend('/合盘 @[命盘:李四] 看看')).toBe(true);
-		await flush();
+		await waitFor(()=>deps.handleSend.mock.calls.length >= 1);
 		expect(deps.handleSend).toHaveBeenCalledTimes(1);
 		expect(deps.handleSend.mock.calls[0][0]).toContain('李四');
 		expect(deps.setPartnerSourceId).toHaveBeenCalledWith(other.id);
 		expect(a.overlays.subject.open).toBe(false);
 		expect(a.interceptSend('/命主')).toBe(true);
-		await flush();
+		await waitFor(()=>api.overlays.subject.open === true);
 		expect(api.overlays.subject.open).toBe(true);
 		const seen = []; const onTc = (e)=>seen.push(e.detail); window.addEventListener('horosa:task-center', onTc);
 		expect(a.interceptSend('/任务')).toBe(true);
-		await flush();
+		await waitFor(()=>seen.length >= 1);
 		expect(seen).toEqual([{ open: true }]);
 		window.removeEventListener('horosa:task-center', onTc);
 		expect(deps.handleSend).toHaveBeenCalledTimes(1);

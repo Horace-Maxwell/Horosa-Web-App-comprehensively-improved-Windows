@@ -35,7 +35,7 @@
         border-radius: 6px;
         background:
             linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 46%),
-            #090b0e !important;
+            #161410 !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
         padding: 12px !important;
     }
@@ -314,15 +314,61 @@
     ) .ant-select:not(.ant-select-customize-input) .ant-select-selector {
         border-color: rgba(215, 173, 105, 0.18) !important;
         border-radius: 6px !important;
-        background: #090b0e !important;
-        background-color: #090b0e !important;
-        color: #efe4d2 !important;
         box-shadow: none !important;
     }
 
-    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-relative-page :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-picker, textarea),
+    .horosa-workspace-shell :is(
+        .horosa-bazi-page,
+        .horosa-ziwei-page,
+        .horosa-guolao-page,
+        .horosa-india-chart-main,
+        .horosa-relative-page,
+        .horosa-direction-page,
+        .horosa-auxchart-page,
+        .horosa-cnyibu-page,
+        .horosa-cntradition-page,
+        .horosa-calendar-page,
+        .horosa-dice-page,
+        .horosa-sanshi-page,
+        .horosa-liureng-page,
+        .horosa-dunjia-page,
+        .horosa-guazhan-page,
+        .horosa-taiyi-page,
+        .horosa-fengshui-page,
+        .horosa-aux-module-page,
+        .horosa-aianalysis-page,
+        .horosa-3d-page
+    ) :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-picker, textarea):not([disabled]):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-number-disabled):not(.ant-picker-disabled),
+    .horosa-workspace-shell :is(
+        .horosa-bazi-page,
+        .horosa-ziwei-page,
+        .horosa-guolao-page,
+        .horosa-india-chart-main,
+        .horosa-direction-page,
+        .horosa-auxchart-page,
+        .horosa-cnyibu-page,
+        .horosa-cntradition-page,
+        .horosa-calendar-page,
+        .horosa-dice-page,
+        .horosa-sanshi-page,
+        .horosa-liureng-page,
+        .horosa-dunjia-page,
+        .horosa-guazhan-page,
+        .horosa-taiyi-page,
+        .horosa-fengshui-page,
+        .horosa-aux-module-page,
+        .horosa-aianalysis-page,
+        .horosa-3d-page
+    ) .ant-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector {
+        /* 底色 / 字色不盖停用的下拉:停用态各主题自有一条(看得出不可用) */
+        background: #161410 !important;
+        background-color: #161410 !important;
+        color: #efe4d2 !important;
+    }
+
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-relative-page :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-picker, textarea):not([disabled]):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-number-disabled):not(.ant-picker-disabled),   /* 与上面不分主题的暗色基规则同一串 :not(权重才压得过它) */
     :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-relative-page .ant-input-group-addon,
-    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-relative-page .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-relative-page .ant-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector {
         border-color: var(--horosa-border) !important;
         background: var(--horosa-surface-solid) !important;
         background-color: var(--horosa-surface-solid) !important;
@@ -442,7 +488,7 @@
         .horosa-aianalysis-page
     ) .ant-tabs-right > .ant-tabs-nav {
         border-left-color: rgba(215, 173, 105, 0.18);
-        background: #090b0e;
+        background: #161410;
     }
 
     .horosa-workspace-shell :is(
@@ -465,7 +511,6 @@
     ) .ant-tabs-right > .ant-tabs-nav .ant-tabs-tab-active {
         border-color: rgba(231, 189, 117, 0.42);
         background: rgba(231, 189, 117, 0.10);
-        box-shadow: inset -3px 0 0 #e7bd75;
     }
 
     :root[data-horosa-appearance='light'] .horosa-workspace-shell :is(
@@ -488,7 +533,7 @@
         .horosa-aux-module-page,
         .horosa-aianalysis-page,
         .horosa-3d-page
-    ) :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-picker, textarea),
+    ) :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-picker, textarea):not([disabled]):not(.ant-input-disabled):not(.ant-input-affix-wrapper-disabled):not(.ant-input-number-disabled):not(.ant-picker-disabled),
     :root[data-horosa-appearance='light'] .horosa-workspace-shell :is(
         .horosa-bazi-page,
         .horosa-ziwei-page,
@@ -509,7 +554,7 @@
         .horosa-aux-module-page,
         .horosa-aianalysis-page,
         .horosa-3d-page
-    ) .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    ) .ant-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector {
         border-color: var(--horosa-border) !important;
         background: var(--horosa-surface-solid) !important;
         color: var(--horosa-text) !important;
@@ -543,8 +588,8 @@
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-layout-header .ant-input-affix-wrapper,
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-layout-header .ant-select:not(.ant-select-customize-input) .ant-select-selector {
         border-color: rgba(215, 173, 105, 0.18) !important;
-        background: #090b0e !important;
-        background-color: #090b0e !important;
+        background: #161410 !important;
+        background-color: #161410 !important;
         color: #efe4d2 !important;
         box-shadow: none !important;
     }
@@ -557,10 +602,20 @@
         color: #e7bd75 !important;
     }
 
+    /* 亮色下停用的下拉 / 输入框:与暗色同一个意思 —— 看得出不可用(上面的亮色实底规则已不再盖住停用态)。
+       依据 桌面控件的通行规范:不可用的控件呈暗淡外观 */
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .ant-select-disabled.ant-select:not(.ant-select-customize-input) .ant-select-selector,
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell :is(.ant-input-disabled, .ant-input[disabled], textarea[disabled], .ant-input-affix-wrapper-disabled, .ant-input-number-disabled, .ant-picker-disabled) {
+        border-color: var(--horosa-border);
+        background: var(--horosa-panel-soft);
+        color: var(--horosa-muted);
+    }
+
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-select-disabled.ant-select:not(.ant-select-customize-input) .ant-select-selector,
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-input-disabled,
     :root[data-horosa-appearance='dark'] .horosa-workspace-shell .ant-input[disabled],
-    :root[data-horosa-appearance='dark'] .horosa-workspace-shell textarea[disabled] {
+    :root[data-horosa-appearance='dark'] .horosa-workspace-shell textarea[disabled],
+    :root[data-horosa-appearance='dark'] .horosa-workspace-shell :is(.ant-input-affix-wrapper-disabled, .ant-input-number-disabled, .ant-picker-disabled) {
         border-color: rgba(215, 173, 105, 0.12) !important;
         background: #08090b !important;
         background-color: #08090b !important;

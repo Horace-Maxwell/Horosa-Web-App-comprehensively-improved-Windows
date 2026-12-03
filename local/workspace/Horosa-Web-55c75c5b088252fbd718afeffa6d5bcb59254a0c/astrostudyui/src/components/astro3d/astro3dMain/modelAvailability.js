@@ -59,7 +59,14 @@ export function clearModelUnavailableMark(){
 	removeStorageValue(window.sessionStorage, ModelUnavailableAtKey);
 }
 
+// 行星模型文件(public/gltf/planets4k.glb)随包与否:现在包里只带 draco 解码器、不带模型 —— 不带时直接走简化模式,
+// 不再每次进 3D 页先发一个必然 404 的请求、等它失败再降级。放进模型文件时把这里改成 true(jest astro3dModelShipped 锁两者一致)。
+export const LOCAL_PLANET_MODEL_SHIPPED = false;
+
 export function shouldSkipModelLoad(){
+	if(!LOCAL_PLANET_MODEL_SHIPPED){
+		return true;
+	}
 	if(typeof navigator !== 'undefined' && navigator.onLine === false){
 		return true;
 	}

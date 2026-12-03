@@ -184,7 +184,7 @@ def _build_jieqi_dict(t: Any, jq_index: int) -> Dict[str, Any]:
         "時": int(t.h),
         "分": round(t.m),
         "節氣": jqmc[jq_index - 1],
-        "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), round(t.m)),
+        "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s)),
     }
 
 

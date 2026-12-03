@@ -208,3 +208,68 @@ describe('六爻起卦细项与六爻页同名按钮同一算法', ()=>{
 		expect((await cast({ number: '12', numberMoving: 'random' }, 'x')).code).toBe('E_ARGS_INVALID');
 	});
 });
+
+describe('皇极轨策:报出的数 / 字 / 尺寸 = 轨策页同一起卦核心,卦冻结进 payload', ()=>{
+	const { qiGua } = require('../../components/guice/core/guiceQiGua');
+	it('🔴 报数两数:卦与页面同一核心算出的相同;改口径只重排断法、卦不变', async ()=>{
+		const r = await runTool('cast_divination_case', base({ caseType: 'guice', inputs: { fa: 'baoshu', nums: [3, 5] }, event: '轨策报数' }), ctx());
+		okShaped('cast_divination_case', r);
+		const p = payloadOf(r.data.cid);
+		expect(p.gua.up).toBe(qiGua('baoshu', { nums: [3, 5], hourZhi: p.ctx.hourZhi }).up);
+		expect(p.options.qiguaFa).toBe('baoshu');
+		expect(p.inputs).toEqual({ nums: [3, 5] });
+		expect(p.snapshot).toContain(p.gua.up);
+	});
+	it('🔴 字占四至十字要逐字声调;一字要左右画数;时间类起法拒并指向 create_case_record', async ()=>{
+		const bad1 = await runTool('cast_divination_case', base({ caseType: 'guice', inputs: { fa: 'zizhan', text: '天下太平' }, event: 'x' }), ctx());
+		expect(bad1).toMatchObject({ ok: false, code: 'E_ARGS_INVALID' });
+		expect(bad1.message).toContain('tones');
+		const ok4 = await runTool('cast_divination_case', base({ caseType: 'guice', inputs: { fa: 'zizhan', text: '天下太平', tones: ['平', '去', '去', '平'] }, event: '字占' }), ctx());
+		okShaped('cast_divination_case', ok4);
+		const bad2 = await runTool('cast_divination_case', base({ caseType: 'guice', inputs: { fa: 'time' }, event: 'x' }), ctx());
+		expect(bad2.message).toContain('create_case_record');
+	});
+});
+
+describe('塔罗:按报出的牌面建事盘 = 塔罗页「实体牌」同一条成阵路径', ()=>{
+	it('🔴 牌面照报(含逆位)冻结进 payload.options.drawn、种子留空;快照写明实体牌;目录单查回牌组与牌阵位序', async ()=>{
+		const r = await runTool('cast_divination_case', base({ caseType: 'tarot', inputs: { cards: ['愚者', 'Five of Wands 逆', 'cups_queen'], spread: 'three', deck: 'rws' }, event: '塔罗实体牌', question: '问事业' }), ctx());
+		okShaped('cast_divination_case', r);
+		const p = payloadOf(r.data.cid);
+		expect(p.options.seed).toBe('');
+		expect(p.options.seedMode).toBe('physical');
+		const ids = getDeckCardsForTest('rws');
+		expect(p.options.drawn).toEqual([{ id: ids.the_fool, reversed: false }, { id: ids.wands_05, reversed: true }, { id: ids.cups_queen, reversed: false }]);
+		expect(p.snapshot).toContain('实体牌');
+		expect(r.data.cast).toContain('权杖五(逆)');
+		const cat = await runTool('list_divination_casts', { caseType: 'tarot' }, ctx());
+		okShaped('list_divination_casts', cat);
+		const c = cat.data.types[0].catalog;
+		expect(c.decks.find((d)=>d.deck === 'lenormand').spreads.length).toBeGreaterThan(0);
+		expect(c.spreads.find((s)=>s.spread === 'celtic').positions.length).toBe(10);
+		expect(c.spreads.some((s)=>s.spread === 'opening_of_key')).toBe(false);
+		const all = await runTool('list_divination_casts', {}, ctx());
+		expect(all.data.types.find((t)=>t.caseType === 'tarot').catalog).toBeUndefined();   // 目录长,只在单查时给
+	});
+	it('🔴 张数不对 / 认不出 / 开钥拒;报了逆位而牌组缺省不读逆位 → 按报出的读逆位并注明', async ()=>{
+		const few = await runTool('cast_divination_case', base({ caseType: 'tarot', inputs: { cards: ['愚者'], spread: 'three', deck: 'rws' }, event: 'x' }), ctx());
+		expect(few).toMatchObject({ ok: false, code: 'E_ARGS_INVALID' });
+		expect(few.message).toContain('要 3 张');
+		const unk = await runTool('cast_divination_case', base({ caseType: 'tarot', inputs: { cards: ['愚者', '无名牌', '星星'], spread: 'three', deck: 'rws' }, event: 'x' }), ctx());
+		expect(unk.message).toContain('第 2 张');
+		const ook = await runTool('cast_divination_case', base({ caseType: 'tarot', inputs: { cards: ['愚者'], spread: 'opening_of_key', deck: 'golden_dawn' }, event: 'x' }), ctx());
+		expect(ook.message).toContain('开钥');
+		const tdm = await runTool('cast_divination_case', base({ caseType: 'tarot', inputs: { cards: ['愚者', '权杖五 逆', '星星'], spread: 'three', deck: 'tdm' }, event: '马赛实体牌' }), ctx());
+		okShaped('cast_divination_case', tdm);
+		const p = payloadOf(tdm.data.cid);
+		expect(p.options.settings.reversals).toBe(true);
+		expect(p.options.drawn[1].reversed).toBe(true);
+	});
+});
+
+function getDeckCardsForTest(deck){
+	const { getDeckCards } = require('../../components/tarot/engine/deckRegistry');
+	const out = {};
+	getDeckCards(deck).forEach((c)=>{ out[c.sid] = c.id; });
+	return out;
+}

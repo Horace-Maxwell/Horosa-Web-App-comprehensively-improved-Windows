@@ -78,7 +78,7 @@ public class FourColumns {
 		this.day.setRiYuan();
 	}
 	
-	// 命宫起法:shufa=子平数法表(默认,月序时序定宫,见 _minggong 12×12)/xingming=星命式(沿用 setupMing 太阳过宫)。只影响命宫/身宫,不动四柱/大运/胎元。
+	// 命宫起法:shufa=子平数法表(默认,月序时序定宫,见 _minggong 12×12)/xingming=通行版(与前端本地引擎同式:命宫子上起正月逆数至生月、加生时顺数逢卯;身宫月序加时序)。只影响命宫/身宫,不动四柱/大运/胎元。
 	public String minggongMethod = "shufa";
 
 	public void setupThreeSpec(PhaseType phaseType, Map<String, Object> sunInfo, Map<String, Object> moonInfo) {
@@ -174,14 +174,14 @@ public class FourColumns {
 		this.ming.fillRela(this.day.stem.cell);
 	}
 	
+	// 身宫(通行版,与前端本地引擎 lunar-javascript getShenGong 同式):月序(寅=1…丑=12)加时序(子=1…亥=12),过 12 减 12,
+	// 所得之数从寅起数(1=寅);天干按五虎遁。两个年代域(本地引擎 / 计算服务)的身宫因此一致。
 	private void setupSheng(PhaseType phaseType, Map<String, Object> sunInfo) {
 		int nongliMonth = StemBranch.ZiMonth.get(this.month.branch.cell);
-		int sunMonth = StemBranch.SigSunMonthInv.get(StemBranch.SignZi.get(sunInfo.get("sign")));
-		int mdelta = sunMonth - nongliMonth;
-		int mziIdx = (nongliMonth - 1) % 12;
-		int tmidx = StemBranch.BranchIndex.get(this.time.branch.cell);
-		int n = (tmidx - 9 + 12) % 12;  // // 9为酉的index
-		int ziIdx = (mziIdx - n + 12) % 12;
+		int tNum = StemBranch.BranchIndex.get(this.time.branch.cell) + 1;
+		int off = nongliMonth + tNum;
+		if(off > 12) { off -= 12; }
+		int ziIdx = (off + 1) % 12;
 		String zi = StemBranch.Branches[ziIdx];
 		
 		int delta = StemBranch.ZiMonth.get(zi) - nongliMonth;

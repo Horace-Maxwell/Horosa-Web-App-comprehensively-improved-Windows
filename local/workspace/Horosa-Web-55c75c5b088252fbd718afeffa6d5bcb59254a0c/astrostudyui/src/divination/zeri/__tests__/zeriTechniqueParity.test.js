@@ -107,7 +107,11 @@ const PARITY = [
 	// 八字:内嵌整页(快照随选项重存 / 运限 / 起运整数档 / 紧凑面板网格都随 BaZi 本体);节气按纬度调整的发送值单源
 	{ tech: '八字', file: 'components/zeri/BaziZeriMain.js', from: '../cntradition/BaZi', names: ['default'] },
 	{ tech: '八字', file: 'components/zeri/BaziZeriMain.js', from: '../../utils/baziLunarLocal', names: ['BAZI_ADJUST_JIEQI_SENT', 'buildLocalBaziResult'] },
-	{ tech: '八字', file: 'components/zeri/BaziZeriMain.js', from: '../../utils/dayBoundary', names: ['defaultAfter23NewDay', 'defaultLateZiHourUseNextDay'] },
+	// 工作台出厂值 / 点选起盘口径单源在 zeriPageCalibre(日界两键取全局单源);AI 存择日事盘起母技法正文同取这几张映射
+	{ tech: '八字', file: 'components/zeri/BaziZeriMain.js', from: '../../divination/zeri/zeriPageCalibre', names: ['baziZeriDefaultOptions', 'baziWorkbenchToRecord'] },
+	{ tech: '八字', file: 'divination/zeri/zeriPageCalibre.js', from: '../../utils/dayBoundary', names: ['defaultAfter23NewDay', 'defaultLateZiHourUseNextDay'] },
+	{ tech: '七政', file: 'components/zeri/QizhengZeriMain.js', from: '../../divination/zeri/zeriPageCalibre', names: ['qizhengWorkbenchToRecord'] },
+	{ tech: '择日存档', file: 'utils/aiTools/tools/saveZeriCase.js', from: '../../../divination/zeri/zeriPageCalibre', names: ['qizhengWorkbenchToRecord', 'indiaWorkbenchToPage', 'baziWorkbenchToRecord'] },
 	{ tech: '八字', file: 'divination/zeri/baziZeriScanEngine.js', from: '../../utils/baziLunarLocal', names: ['buildLocalNongliLite'] },
 	{ tech: '八字', file: 'components/zeri/ZeriMiniPanPopup.js', from: '../cntradition/PaiBaZi', names: ['default'] },
 	{ tech: '八字', file: 'components/zeri/ZeriMiniPanPopup.js', from: '../../utils/baziLunarLocal', names: ['buildLocalBaziResult'] },

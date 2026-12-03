@@ -95,7 +95,7 @@ const ASTRO_MEANING_LOT_IDS = [
 	AstroConst.PARS_FORTUNA, AstroConst.PARS_SPIRIT, AstroConst.PARS_VENUS, AstroConst.PARS_MERCURY, AstroConst.PARS_MARS,
 	AstroConst.PARS_JUPITER, AstroConst.PARS_SATURN, AstroConst.PARS_FATHER, AstroConst.PARS_MOTHER, AstroConst.PARS_BROTHERS,
 	AstroConst.PARS_WEDDING_MALE, AstroConst.PARS_WEDDING_FEMALE, AstroConst.PARS_SONS, AstroConst.PARS_DISEASES,
-	AstroConst.PARS_LIFE, AstroConst.PARS_RADIX,
+	AstroConst.PARS_LIFE, AstroConst.PARS_RADIX, AstroConst.PARS_EXALTATION, AstroConst.PARS_BASIS,
 ];
 
 export function escapeRegExp(text){
@@ -129,7 +129,7 @@ function buildAliasMap(entries){
 
 const EXTRA_LOT_ALIASES = {
 	[AstroConst.PARS_FORTUNA]: ['福点', '幸运点', 'Part of Fortune', 'Lot of Fortune'],
-	[AstroConst.PARS_SPIRIT]: ['精神点', 'Lot of Spirit'],
+	[AstroConst.PARS_SPIRIT]: ['精神点', '灵点', 'Lot of Spirit'],   // 灵点 = 统一叫法前的旧称(旧快照 / 旧导出里还写着)
 	[AstroConst.PARS_VENUS]: ['爱情点', 'Lot of Eros'],
 	[AstroConst.PARS_MERCURY]: ['必要点', 'Lot of Necessity'],
 	[AstroConst.PARS_MARS]: ['勇气点', 'Lot of Courage'],
@@ -142,8 +142,12 @@ const EXTRA_LOT_ALIASES = {
 	[AstroConst.PARS_WEDDING_FEMALE]: ['婚姻点', 'Lot of Marriage'],
 	[AstroConst.PARS_SONS]: ['孩童点', 'Lot of Children'],
 	[AstroConst.PARS_DISEASES]: ['疾病点', 'Lot of Illness'],
-	[AstroConst.PARS_LIFE]: ['旺点', 'Lot of Exaltation'],
-	[AstroConst.PARS_RADIX]: ['基础点', 'Lot of Foundation'],
+	// 生命点(上升+月−朔望)/ 光耀点(上升+朔望−月)与擢升点 / 根基点是四个不同的点;此前前两者挂着后两者的英文名,
+	// 文中提到「Lot of Exaltation」会把生命点的释义带出来。光耀点在 AI 快照里曾写「本源点」,两名都认
+	[AstroConst.PARS_LIFE]: ['生命点', 'Lot of Life'],
+	[AstroConst.PARS_RADIX]: ['光耀点', '本源点'],
+	[AstroConst.PARS_EXALTATION]: ['擢升点', 'Lot of Exaltation'],
+	[AstroConst.PARS_BASIS]: ['根基点', '基础点', 'Lot of Foundation', 'Lot of Basis'],
 };
 
 const PLANET_ALIAS_MAP = buildAliasMap(ASTRO_MEANING_PLANET_IDS.map((id)=>({
@@ -504,7 +508,7 @@ function sortByOrderSet(values, order){
 		if(ai !== bi){
 			return ai - bi;
 		}
-		return `${a}`.localeCompare(`${b}`);
+		return `${a}`.localeCompare(`${b}`, 'zh-Hans-CN');
 	});
 }
 

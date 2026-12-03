@@ -1,7 +1,7 @@
 // 档案提案:AI 不能直接改 / 归档已存档案,只能提议 —— 提案挂到任务中心待办,用户逐条采纳 / 拒绝;
 // 采纳走正常更新(留一版历史)、可撤销采纳;档案在提案后被改过 = 冲突、不落库。删除永远不在其列。
 // 工具只新建与读提案(不 import 采纳 / 拒绝 / 撤销三个落库函数);时间与地点在提议时就规整成具体字段值,只留真正有变化的字段。
-import { GUIDE, RECORD_ID_PATTERN } from './_shared';
+import { GUIDE, RECORD_ID_PATTERN, pageOf, OFFSET_PROP } from './_shared';
 import { RECORD_RODDEN_VALUES, RECORD_RELATION_VALUES, RECORD_SOURCE_NOTE_MAX } from '../../recordMetaOptions';
 import { findRecord, readFlag } from '../recordFlags';
 import { listLocalChartsTrash } from '../../localcharts';
@@ -16,6 +16,10 @@ import { isPrivateReadEnabled } from '../../aiAgent/prefs';
 import { datePartOf } from '../../dateStrSafe';
 
 export const PROPOSAL_LIST_MAX = 50;
+// 档案提案对哪些来源开放:对话、外部接口,以及无人值守的定时任务 / 目标任务 ——
+// 提案只是挂到待办等用户本人采纳,本身不改档案,无人值守时这是唯一能「留下修改意见」的出口(此前只对前两种开放,
+// 无人值守的任务被告知「改用提议」却在目录里找不到这几件)。会改 AI 之后行为的内容类提议(模版 / 技能包 / 个人口径 / 记忆)不在此列。
+export const PROPOSAL_ORIGINS = ['in-app', 'mcp', 'goal', 'scheduled'];
 
 function same(a, b){ return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
 function fmtVal(v){ return v === undefined || v === null || v === '' ? '(空)' : `${v}`; }
@@ -86,7 +90,7 @@ export const proposeRecordEditTool = {
 	level: 'additive',
 	category: 'records',
 	undoKind: 'none',
-	origins: ['in-app', 'mcp'],
+	origins: PROPOSAL_ORIGINS,
 	outputSchema: {
 		type: 'object', required: ['proposalId', 'status', 'fields'],
 		properties: { proposalId: { type: ['string', 'null'] }, status: { type: 'string' }, fields: { type: 'array', items: { type: 'string' } }, diff: { type: 'array' } },
@@ -160,7 +164,7 @@ export const proposeRecordArchiveTool = {
 	level: 'additive',
 	category: 'records',
 	undoKind: 'none',
-	origins: ['in-app', 'mcp'],
+	origins: PROPOSAL_ORIGINS,
 	outputSchema: {
 		type: 'object', required: ['proposalId', 'status'],
 		properties: { proposalId: { type: ['string', 'null'] }, status: { type: 'string' } },
@@ -197,7 +201,7 @@ export const proposeRecordUnlinkTool = {
 	level: 'additive',
 	category: 'records',
 	undoKind: 'none',
-	origins: ['in-app', 'mcp'],
+	origins: PROPOSAL_ORIGINS,
 	outputSchema: { type: 'object', required: ['proposalId', 'status'], properties: { proposalId: { type: ['string', 'null'] }, status: { type: 'string' } } },
 	description: `提议解除两张档案之间的关联(link_records 建的关系;两边一起摘):挂到任务中心等用户采纳,采纳后可撤销。${GUIDE}:用户说「X 和 Y 没关系了 / 解除关联」时调用。`,
 	inputSchema: { type: 'object', additionalProperties: false, required: ['recordId', 'otherRecordId'], properties: {
@@ -242,7 +246,7 @@ export const proposeRecordRestoreTool = {
 	level: 'additive',
 	category: 'records',
 	undoKind: 'none',
-	origins: ['in-app', 'mcp'],
+	origins: PROPOSAL_ORIGINS,
 	outputSchema: { type: 'object', required: ['proposalId', 'status'], properties: { proposalId: { type: ['string', 'null'] }, status: { type: 'string' } } },
 	description: `提议把回收站里的一张档案恢复回来(回收站里的 id 用 list_records inTrash:true 查):挂到任务中心等用户采纳,采纳后可撤销。${GUIDE}:用户说「把删掉的 X 找回来」时调用。`,
 	inputSchema: { type: 'object', additionalProperties: false, required: ['recordId'], properties: {
@@ -272,10 +276,10 @@ export const listProposalsTool = {
 	level: 'read',
 	category: 'records',
 	undoKind: 'none',
-	origins: ['in-app', 'mcp'],
+	origins: PROPOSAL_ORIGINS,
 	outputSchema: {
 		type: 'object', required: ['items', 'pending'],
-		properties: { items: { type: 'array', items: { type: 'object', required: ['proposalId', 'status'] } }, pending: { type: 'integer' } },
+		properties: { items: { type: 'array', items: { type: 'object', required: ['proposalId', 'status'] } }, pending: { type: 'integer' }, total: { type: 'integer' }, nextOffset: { type: ['integer', 'null'] } },
 	},
 	description: `查档案提案的处理结果(待采纳 / 已采纳 / 已拒绝 / 冲突 / 已撤销采纳),新的在前;可按 proposalId、状态或档案过滤。${GUIDE}:提交提案后要知道用户是否采纳时调用。`,
 	inputSchema: {
@@ -285,6 +289,7 @@ export const listProposalsTool = {
 			status: { type: 'string', enum: PROPOSAL_STATUSES },
 			recordId: { type: 'string', pattern: RECORD_ID_PATTERN, maxLength: 80 },
 			limit: { type: 'integer', minimum: 1, maximum: PROPOSAL_LIST_MAX, default: 20 },
+			offset: OFFSET_PROP,
 		},
 	},
 	async run(args){
@@ -293,8 +298,9 @@ export const listProposalsTool = {
 			if(!p){ return { ok: false, code: 'E_RECORD_NOT_FOUND', message: `没有这条提案:${`${args.proposalId}`.slice(0, 80)}` }; }
 			return { ok: true, data: { items: [summarizeProposal(p)], pending: listProposals({ status: 'pending' }).length }, summary: `提案 ${p.id}:${p.status}` };
 		}
-		const items = listProposals({ status: args.status, recordId: args.recordId, limit: args.limit || 20 }).map(summarizeProposal);
+		const pg = pageOf(listProposals({ status: args.status, recordId: args.recordId }), args.limit || 20, args.offset);
+		const items = pg.rows.map(summarizeProposal);
 		const pending = listProposals({ status: 'pending' }).length;
-		return { ok: true, data: { items, pending }, summary: `提案 ${items.length} 条(待采纳 ${pending}/${PROPOSALS_PENDING_MAX})` };
+		return { ok: true, data: { items, pending, total: pg.total, offset: pg.offset, nextOffset: pg.nextOffset }, summary: `提案 ${items.length}/共 ${pg.total} 条(待采纳 ${pending}/${PROPOSALS_PENDING_MAX})` };
 	},
 };

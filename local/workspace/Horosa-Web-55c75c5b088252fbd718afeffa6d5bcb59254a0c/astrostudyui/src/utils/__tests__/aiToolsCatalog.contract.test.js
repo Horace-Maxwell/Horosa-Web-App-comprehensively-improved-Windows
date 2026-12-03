@@ -28,7 +28,7 @@ const EXPECTED = ['resolve_place', 'list_records', 'get_current_context', 'descr
 	// 玄学史目录与统计视图
 	'browse_xuanshi',
 	// 日子馆个性化择日
-	'search_rizi', 'cast_fengshui', 'get_diagnostics', 'get_reference', 'sky_at', 'cast_acg', 'rectify_india', 'propose_record_unlink', 'propose_record_recover', 'control_task', 'add_material_note', 'propose_memory', 'list_memories', 'propose_template', 'propose_skill_pack', 'propose_persona_text', 'save_document', 'cast_random_case', 'list_models', 'chat_in_conversation', 'check_new_version', 'scan_election_moments', 'get_lunar_month', 'list_record_revisions', 'copy_record', 'find_duplicate_records', 'list_zeri_schemes'];
+	'search_rizi', 'cast_fengshui', 'get_diagnostics', 'get_reference', 'sky_at', 'cast_acg', 'rectify_india', 'propose_record_unlink', 'propose_record_recover', 'control_task', 'add_material_note', 'propose_memory', 'list_memories', 'propose_template', 'propose_skill_pack', 'propose_persona_text', 'save_document', 'cast_random_case', 'list_models', 'chat_in_conversation', 'check_new_version', 'scan_election_moments', 'get_lunar_month', 'list_record_revisions', 'copy_record', 'find_duplicate_records', 'list_zeri_schemes', 'start_conversation', 'list_assistant_config', 'save_zeri_scheme', 'list_classics', 'search_classics', 'read_classic', 'save_custom_calibre', 'save_zeri_case'];
 const TOOLS_DIR = path.resolve(__dirname, '..', 'aiTools');
 
 function walk(dir, out){
@@ -67,10 +67,10 @@ function forbiddenSchemaHits(d){
 beforeEach(()=>{ __resetToolsForTests(); });
 
 describe('目录形状', ()=>{
-	it('内置八十件恰好注册,名字集合精确', ()=>{
+	it('内置八十八件恰好注册,名字集合精确', ()=>{
 		const names = registerBuiltinTools().map((t)=>t.name).sort();
 		expect(names).toEqual([...EXPECTED].sort());
-		expect(BUILTIN_TOOL_DEFS.length).toBe(80);
+		expect(BUILTIN_TOOL_DEFS.length).toBe(88);
 	});
 	it('每件:命名正则/level 正向集合/undoKind 集合/描述含引导句/顶层 additionalProperties:false', ()=>{
 		BUILTIN_TOOL_DEFS.forEach((d)=>{
@@ -109,6 +109,19 @@ describe('目录形状', ()=>{
 	it('每个 inputSchema 可被 Ajv 编译(coerce/defaults 同 runTool 配置)', ()=>{
 		const ajv = new Ajv({ allErrors: true, strict: false, coerceTypes: true, useDefaults: true });
 		BUILTIN_TOOL_DEFS.forEach((d)=>{ expect(typeof ajv.compile(d.inputSchema)).toBe('function'); });
+	});
+	it('🔴 每个 inputSchema / outputSchema 都合 JSON Schema 2020-12 元模式(外部客户端与模型接口按它验;元组写法 items:[…] 在这里判红)', ()=>{
+		const Ajv2020 = require('ajv/dist/2020').default;
+		const ajv20 = new Ajv2020({ strict: false });
+		const bad = [];
+		BUILTIN_TOOL_DEFS.forEach((d)=>{
+			['inputSchema', 'outputSchema'].forEach((k)=>{ if(d[k] && !ajv20.validateSchema(d[k])){ bad.push(`${d.name}.${k}: ${ajv20.errorsText(ajv20.errors)}`); } });
+		});
+		expect(bad).toEqual([]);
+	});
+	it('判别向量:元组写法 items:[…] 过不了 2020-12 元模式', ()=>{
+		const Ajv2020 = require('ajv/dist/2020').default;
+		expect(new Ajv2020({ strict: false }).validateSchema({ type: 'array', items: [{ type: 'string' }, { type: 'number' }] })).toBe(false);
 	});
 });
 

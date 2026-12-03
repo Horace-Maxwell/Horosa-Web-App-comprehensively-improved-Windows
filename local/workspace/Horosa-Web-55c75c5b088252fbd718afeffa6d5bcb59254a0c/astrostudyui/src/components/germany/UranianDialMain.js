@@ -11,7 +11,7 @@ import UranianDial from './UranianDial';
 import UranianModulusDial from './UranianModulusDial';
 import UranianCosmogram from './UranianCosmogram';
 import UranianRectify from './UranianRectify';
-import { midpointTree, planetaryPictures, midpointList, spiegelContacts, solarArcDirections, crossContacts, compositeChart, midpointHubs, SA_RATE } from '../../utils/uranianDial';
+import { midpointTree, focusedPlanetaryPictures, midpointList, spiegelContacts, extendedAxesDistinct, solarArcDirections, crossContacts, compositeChart, midpointHubs, SA_RATE } from '../../utils/uranianDial';
 import { solveFormula } from '../../utils/uranianFormula';
 import { factorLabel, composeShort, pairKey, FACTOR_MEANINGS, PAIR_MEANINGS, CLASSIC_PAIR_MEANINGS, PICTURE_MEANINGS, MEDICAL_MIDPOINTS } from '../../data/uranianMeanings';
 import { tnpReferenceList, TNP_CALIBRE_NOTE, TNP_GROUP_LABEL } from '../../data/uranianTnpReference';
@@ -197,7 +197,7 @@ function fieldsAryToObject(fieldsAry){
 	return Object.keys(obj).length ? obj : null;
 }
 // 命盘库 id 前缀:库内每条以 'lib:<cid>' 唯一标识(避免与当前盘 'cur' 及库内同名盘相撞)。
-const LIB_PREFIX = 'lib:';
+export const LIB_PREFIX = 'lib:';
 // 库记录(localcharts:{name,birth:'YYYY-MM-DD HH:mm:ss',zone,lat,lon,gpsLat,gpsLon,pos,hsys,zodiacal,siderealAyanamsa})
 //   → /chart + /germany/midpoint 出参(与 fieldsToParams 同形;复用既有拉盘逻辑,不新建算法)。
 //   出生信息缺失(无 birth/lat/lon)的记录返回 null,由调用方过滤。
@@ -268,6 +268,23 @@ export function chartToPoints(chartRoot){
 	const push = (id, lon, speed) => { if (id && Number.isFinite(Number(lon)) && !seen.has(id)) { out.push({ id, lon: Number(lon), speed: sp(speed) }); seen.add(id); } };
 	(inner.objects || []).forEach((o) => { if (DIAL_BODY_IDS.has(o.id)) push(o.id, o.lon, o.lonspeed); });
 	(inner.angles || []).forEach((o) => { if (DIAL_BODY_IDS.has(o.id)) push(o.id, o.lon, o.lonspeed); });
+	return out;
+}
+
+// 可选点(缺省关):东点 = 赤道上升、宿命点 = Vertex,黄经随 /germany/midpoint 的六宫框回包(houseFrames.eastPoint / vertex)带回。
+// 开关开着且回包真有该黄经才入点集 —— 90° 盘与 AI 快照同一规则(空值不当 0°:Number(null) 是 0)。
+const finiteLon = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+// 六宫框回包 → 页面存的东点 / 宿命点黄经(没给 / 空值 = null,不当 0°;与 uranianOptionalPoints 同一判据)
+export function uranianFramesLons(frames){
+	const hf = frames || {};
+	return { natalEastPoint: finiteLon(hf.eastPoint), natalVertex: finiteLon(hf.vertex) };
+}
+export function uranianOptionalPoints(disp, frames){
+	const d = disp || {}; const hf = frames || {};
+	const out = [];
+	const east = finiteLon(hf.eastPoint); const vertex = finiteLon(hf.vertex);
+	if (d.showEastPoint && east !== null) out.push({ id: AstroConst.EAST_POINT, lon: east });
+	if (d.showVertex && vertex !== null) out.push({ id: AstroConst.VERTEX, lon: vertex });
 	return out;
 }
 
@@ -426,9 +443,7 @@ export default class UranianDialMain extends Component {
 				patch.natalDecl = (result.declination && typeof result.declination === 'object') ? result.declination : null;
 				// B5:戴维森因子表(未请求/老后端 → null,环自然不画);B7:东点/宿命点黄经随 houseFrames 带回。
 				patch.davisonData = (result.davison && typeof result.davison === 'object') ? result.davison : null;
-				const hf = result.houseFrames;
-				patch.natalEastPoint = (hf && Number.isFinite(Number(hf.eastPoint))) ? Number(hf.eastPoint) : null;
-				patch.natalVertex = (hf && Number.isFinite(Number(hf.vertex))) ? Number(hf.vertex) : null;
+				Object.assign(patch, uranianFramesLons(result.houseFrames));
 				// horosa_panel_ready_v1:90°中点盘自有的后端数据(TNP + 赤纬)在此落定;
 				// 盘面其余点来自 props.chart(主盘),故这一次 setState 是本子盘「画完」的最后一次。
 				this.setState(patch, ()=>{
@@ -578,9 +593,8 @@ export default class UranianDialMain extends Component {
 		// 全量入 + filterByTnp 在出口处裁剪,这样 TNP 开关切换无需重发后端请求,即时反映。
 		(this.state.natalTnp || []).forEach((t) => pts.push({ id: t.id, lon: t.lon, speed: Number.isFinite(Number(t.lonspeed)) ? Number(t.lonspeed) : null }));
 		pts.push({ id: AstroConst.ARIES_POINT, lon: 0 }); // 白羊点/世界轴 = 0°（=AR 对称图）
-		// B7 可选点(默认关):东点=赤道上升(houseFrames.eastPoint)/宿命点=Vertex(houseFrames.vertex)。
-		if (this.state.showEastPoint && Number.isFinite(Number(this.state.natalEastPoint))) pts.push({ id: AstroConst.EAST_POINT, lon: Number(this.state.natalEastPoint) });
-		if (this.state.showVertex && Number.isFinite(Number(this.state.natalVertex))) pts.push({ id: AstroConst.VERTEX, lon: Number(this.state.natalVertex) });
+		// 可选点(默认关):东点=赤道上升(houseFrames.eastPoint)/宿命点=Vertex(houseFrames.vertex);与 AI 快照同一函数
+		uranianOptionalPoints(this.state, { eastPoint: this.state.natalEastPoint, vertex: this.state.natalVertex }).forEach((p) => pts.push(p));
 		return filterByTnp(pts, this.state.showTnp);
 	}
 
@@ -632,7 +646,7 @@ export default class UranianDialMain extends Component {
 		}
 		if (this.state.showDavison){
 			const dPts = this.davisonPoints();
-			if (dPts && dPts.length) rings.push({ key: 'davison', label: '戴维森', points: dPts });
+			if (dPts && dPts.length) rings.push({ key: 'davison', label: '戴维森盘', points: dPts });
 		}
 		return rings;
 	}
@@ -730,7 +744,7 @@ export default class UranianDialMain extends Component {
 			{ key: 'solararc', label: '太阳弧', dot: 'var(--horosa-jade)', info: `弧 ${saArc.toFixed(1)}° → 约 ${saAge.toFixed(1)} 岁（${saKeyLabel}）`, on: this.state.showSolarArc, toggle: (v) => this.toggleSolarArc(v) },
 			{ key: 'progressed', label: '次限推运', dot: 'var(--horosa-hue-brown)', info: `推至 ${this.state.progTime ? this.state.progTime.format('YYYY-MM-DD HH:mm') : `此刻 ${nowText}`}${this.state.progressedDate && this.state.progressedDate.date ? ` · 推运日 ${this.state.progressedDate.date}` : ''}(一天 = 一年)`, on: !!this.state.showProgressed, toggle: (v) => this.toggleProgressed(v) },
 			{ key: 'composite', label: '组合盘', dot: 'var(--horosa-gold, #b8860b)', info: synReady ? '与第一位叠盘人逐因子取中点 · 关系本身之盘' : '需先选「合盘叠加」对象', on: !!this.state.showComposite, toggle: (v) => this.toggleComposite(v), disabled: !synReady },
-			{ key: 'davison', label: '戴维森', dot: 'var(--horosa-cinnabar, #e2603f)', info: synReady ? '时空中点真实起盘 · 真实行星位置' : '需先选「合盘叠加」对象', on: !!this.state.showDavison, toggle: (v) => this.toggleDavison(v), disabled: !synReady },
+			{ key: 'davison', label: '戴维森盘', dot: 'var(--horosa-cinnabar, #e2603f)', info: synReady ? '时空中点真实起盘 · 真实行星位置' : '需先选「合盘叠加」对象', on: !!this.state.showDavison, toggle: (v) => this.toggleDavison(v), disabled: !synReady },
 		];
 	}
 
@@ -833,11 +847,7 @@ export default class UranianDialMain extends Component {
 		const getTree = lazyOnce(()=> (this.state.showPicture ? midpointTree(natalPts, this.state.dialBase, this.state.orb, treeOpts) : {}));
 		// 聚焦因子:行星图只留含该因子的图(取前 40 张之前先筛,避免被截掉)
 		const focus = this.state.focusFactor && natalPts.some((p) => p.id === this.state.focusFactor) ? this.state.focusFactor : '';
-		const getPictures = lazyOnce(()=> (this.state.showPlanetPicture
-			? (focus
-				? planetaryPictures(natalPts, this.state.dialBase, this.state.orb, { ...scanOpts, limit: 100000 }).filter((p) => [p.a, p.b, p.c, p.d].indexOf(focus) >= 0).slice(0, 40)
-				: planetaryPictures(natalPts, this.state.dialBase, this.state.orb, { ...scanOpts, limit: 40 }))
-			: []));
+		const getPictures = lazyOnce(()=> (this.state.showPlanetPicture ? focusedPlanetaryPictures(natalPts, this.state.dialBase, this.state.orb, { ...scanOpts, limit: 40 }, focus) : []));
 		// 公式求解(手输敏感点公式;空 = 不求解,零开销)
 		const getFormulaRes = lazyOnce(()=> (this.state.formula ? solveFormula(this.state.formula, natalPts, this.state.dialBase, this.state.orb, { focus }) : null));
 		const getMpList = lazyOnce(()=> (this.state.showMidpointList ? midpointList(natalPts, this.state.dialBase, scanOpts) : []));
@@ -866,7 +876,7 @@ export default class UranianDialMain extends Component {
 		const natalAsc = natalAngleLon(AstroConst.ASC);
 		const birthMoment = (() => { const ms = birthEpochMs(this.props.fields && this.props.fields.date ? this.props.fields.date.value : null); return Number.isFinite(ms) ? moment(ms) : null; })();
 		// 环色令牌化:本命=主文字色,行运=凶红,太阳弧=玉绿(全用 --horosa-* 语义令牌,暗黑/明亮自适应)。
-		const ringTone = { 本命: 'var(--horosa-text)', 行运: 'var(--horosa-jx-xiong)', 太阳弧: 'var(--horosa-jade)', 次限推运: 'var(--horosa-hue-brown)', 组合盘: 'var(--horosa-gold, #b8860b)', 戴维森: 'var(--horosa-cinnabar, #e2603f)' };
+		const ringTone = { 本命: 'var(--horosa-text)', 行运: 'var(--horosa-jx-xiong)', 太阳弧: 'var(--horosa-jade)', 次限推运: 'var(--horosa-hue-brown)', 组合盘: 'var(--horosa-gold, #b8860b)', 戴维森盘: 'var(--horosa-cinnabar, #e2603f)' };
 		// WP-9:合盘人环按其人名上色(与盘 RING_TONE syn0..3 同族);ringTone 按【显示名】键控
 		//   (读数 tag [ring.label] 用同一文案查色),环标签即 personLabelById[id]。
 		(this.state.synastryPeople || []).slice(0, SYN_MAX).forEach((id, idx) => { ringTone[personLabelById[id] || id] = SYN_TONE[idx] || SYN_TONE[0]; });
@@ -989,7 +999,7 @@ export default class UranianDialMain extends Component {
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>仅含个人点</span><XQSwitch size="small" checked={this.state.onlyPersonal} onChange={(v) => this.saveDisp({ onlyPersonal: v })} /></div>
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>行星图解算 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>A+B−C=D</span></span><XQSwitch size="small" checked={this.state.showPlanetPicture} onChange={(v) => this.saveDisp({ showPlanetPicture: v })} /></div>
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>中点列表</span><XQSwitch size="small" checked={this.state.showMidpointList} onChange={(v) => this.saveDisp({ showMidpointList: v })} /></div>
-					<div style={{ ...rowSty, marginBottom: 8 }}><span>映点 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>Spiegelpunkt</span></span><XQSwitch size="small" checked={this.state.showAntiscia} onChange={(v) => this.saveDisp({ showAntiscia: v })} /></div>
+					<div style={{ ...rowSty, marginBottom: 8 }}><span>映点 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>Spiegelpunkt</span></span><XQSwitch aria-label="映点" size="small" checked={this.state.showAntiscia} onChange={(v) => this.saveDisp({ showAntiscia: v })} /></div>
 					{/* WP-5:指针读数追加和点(A+B)/差距(A∠B)项;默认关→cursorReadout 行为零回归。 */}
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>和点读数 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>A+B</span></span><XQSwitch size="small" checked={this.state.showSumPoints} onChange={(v) => this.saveDisp({ showSumPoints: v })} /></div>
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>差距读数 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>A∠B</span></span><XQSwitch size="small" checked={this.state.showArcOpenings} onChange={(v) => this.saveDisp({ showArcOpenings: v })} /></div>
@@ -1006,7 +1016,7 @@ export default class UranianDialMain extends Component {
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>东点 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>赤道上升</span></span><XQSwitch size="small" checked={!!this.state.showEastPoint} onChange={(v) => this.saveDisp({ showEastPoint: v }, v ? () => this.requestNatalTnp() : undefined)} /></div>
 					<div style={{ ...rowSty, marginBottom: 8 }}><span>宿命点 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>Vertex</span></span><XQSwitch size="small" checked={!!this.state.showVertex} onChange={(v) => this.saveDisp({ showVertex: v }, v ? () => this.requestNatalTnp() : undefined)} /></div>
 					{/* B8 扩展映点轴(15°固定星座):折叠盘上与基本轴重合,仅 360° 模数盘有别(映点卡随注)。 */}
-					<div style={{ ...rowSty, marginBottom: 10 }}><span>扩展映点轴 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>15°固定星座</span></span><XQSwitch size="small" checked={!!this.state.extendedAxes} onChange={(v) => this.saveDisp({ extendedAxes: v })} /></div>
+					<div style={{ ...rowSty, marginBottom: 10 }}><span>扩展映点轴 <span style={{ color: 'var(--horosa-text-soft)', fontSize: 11 }}>15°固定星座</span></span><XQSwitch aria-label="扩展映点轴" size="small" checked={!!this.state.extendedAxes} onChange={(v) => this.saveDisp({ extendedAxes: v })} /></div>
 					<div style={{ marginBottom: 2, fontSize: 12 }}>容许度 <b>{this.state.orb}°</b></div>
 					<XQSlider min={0.5} max={3} step={0.5} value={this.state.orb} onChange={(v) => this.saveDisp({ orb: v })} />
 					{/* 个人点放宽容许度(Basic Five;下发后端 personalOrb,且前端读数/树/图同口径放宽)。 */}
@@ -1105,7 +1115,7 @@ export default class UranianDialMain extends Component {
 		const spiegelBody = ()=>{ const spiegel = getSpiegel(); return spiegel.length === 0 ? empty('容许度内暂无映点接触')
 			: spiegel.map((s, i) => (
 				<div key={i} title={composeShort(s.a, s.b)} style={rowLine}>
-					{glyphOf(s.a)}<span style={soft}> ⟷ </span>{glyphOf(s.b)}<span style={soft}> · {s.sep.toFixed(2)}°</span>
+					{glyphOf(s.a)}<span style={soft}> ⟷ </span>{glyphOf(s.b)}{s.axis === 'fixed15' ? <span style={soft}>（15°固定轴）</span> : null}<span style={soft}> · {s.sep.toFixed(2)}°</span>
 				</div>
 			)); };
 		// 右栏:可收放卡片(antd Collapse),头部左为标题/副标、右为数量徽标;展开项持久化 openPanels。
@@ -1310,7 +1320,7 @@ export default class UranianDialMain extends Component {
 			this.state.showMidpointList && { key: 'list', group: 'midpoint', header: ()=>hdr('中点列表', null, getMpList().length), body: mpListBody, mh: 0.4 },
 			{ key: 'formula', group: 'midpoint', header: ()=>{ const formulaRes = getFormulaRes(); return hdr('公式求解', focus ? `聚焦 ${factorLabel(focus)}` : '敏感点', formulaRes && formulaRes.ok ? formulaRes.hits.length : null); }, body: formulaBody, mh: 0.36 },
 			this.state.showPlanetPicture && { key: 'pic', group: 'midpoint', header: ()=>hdr('行星图', focus ? `A+B−C=D · 聚焦 ${factorLabel(focus)}` : 'A+B−C=D', getPictures().length), body: pictureBody, mh: 0.4 },
-			this.state.showAntiscia && { key: 'spiegel', group: 'midpoint', header: ()=>hdr('映点', this.state.extendedAxes ? 'Spiegelpunkt · 含15°固定轴(仅360°盘有别)' : 'Spiegelpunkt', getSpiegel().length), body: spiegelBody, mh: 0.36 },
+			this.state.showAntiscia && { key: 'spiegel', group: 'midpoint', header: ()=>hdr('映点', this.state.extendedAxes ? (extendedAxesDistinct(this.state.dialBase) ? 'Spiegelpunkt · 含 15° 固定轴' : 'Spiegelpunkt · 15° 固定轴在本盘基与基本轴重合') : 'Spiegelpunkt', getSpiegel().length), body: spiegelBody, mh: 0.36 },
 			this.state.showDiffList && { key: 'diff', group: 'solararc', header: ()=>hdr('差值表', '太阳弧到期', getDiffRows().length), body: diffBody, mh: 0.5 },
 			rings.length >= 2 && { key: 'contact', group: 'contact', header: ()=>hdr('合盘接触', null, getSynCount() || null), body: contactBody, mh: 0.5 },
 			this.state.showDeclination && { key: 'parallel', group: 'contact', header: ()=>hdr('赤纬接触', '平行/反平行', decl ? (declParCount + declCpCount) || null : null), body: parallelBody, mh: 0.5 },

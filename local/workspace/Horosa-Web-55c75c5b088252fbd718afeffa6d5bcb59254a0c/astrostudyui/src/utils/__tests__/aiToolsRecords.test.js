@@ -5,6 +5,7 @@ import { registerWorkspaceBridge, __resetWorkspaceBridgeForTests } from '../aiTo
 import { listActions, undoAction, __resetLedgerForTests } from '../aiTools/ledger';
 import * as localcharts from '../localcharts';
 import * as localcases from '../localcases';
+import { horaryBackendFields } from '../../divination/horary/horarySchools';
 
 const CHARTS_KEY = 'horosa.localCharts.v1';
 const CASES_KEY = 'horosa.localCases.v1';
@@ -140,9 +141,10 @@ describe('create_case_record', ()=>{
 		const r = await runTool('create_case_record', { caseType: 'horary', divTime: '2026-05-01 10:00', place: '北京', event: '问事' }, ctx());
 		expect(r.ok).toBe(true);
 		const payload = JSON.parse(localcases.listLocalCases({})[0].payload);
-		expect(payload.settings).toEqual({ zodiacal: 0, siderealAyanamsa: '', hsys: 0, tradition: 1 });
-		expect(payload.extra).toEqual({});
-		expect(payload.questionCategory).toBe(null);
+		// 与卜卦页「存为事盘」同形:盘面字段带所用流派的后端字段(此前只落整宫,页面载回按宫制反推成希腊化),流派 / 判读覆盖 / 问题类别在 extra
+		expect(payload.settings).toEqual({ zodiacal: 0, siderealAyanamsa: '', tradition: 1, ...horaryBackendFields('classical') });
+		expect(payload.extra).toEqual({ horarySchool: 'classical', horaryOverrides: {}, questionCategory: 'general' });
+		expect([payload.questionCategory, payload.topicId, payload.horarySchool]).toEqual(['general', null, undefined]);
 		expect(payload.fieldSnapshot).toBeTruthy();
 	});
 	it('🔴 六爻等随机起卦类 → E_NEEDS_MANUAL_CAST 并指路,零新记录', async ()=>{

@@ -32,19 +32,25 @@ describe('设置面板 handler 接线完备性(机械提取,非手抄清单)', (
 		//     「hover 行为类,接线完整」),无盘面静态差异,无需重绘/广播。
 		expect(bad).toEqual(['applySihuaSchool', 'onTipsChange']);
 	});
-	test('🔴 preset 键账本完备:lsMap ∪ boolMap ∪ {taiSuiRelatives} ⊇ ZWEngineOptions 全键(漏登=preset 套不动该键)', ()=>{
+	// 两张映射表在模块顶层(选预设与升级迁移共用);选预设经 writePresetPrefs 写全表
+	const MAP_SRC = strip(SRC);
+	const lsMapSegOf = ()=>MAP_SRC.slice(MAP_SRC.indexOf('const lsMap'), MAP_SRC.indexOf('};', MAP_SRC.indexOf('const lsMap')));
+	test('🔴 选预设走 writePresetPrefs(两张映射表全写)', ()=>{
 		const body = handlerBodies(SRC).find((h)=>h.name === 'onPresetChange').body;
-		const lsMapSeg = body.slice(body.indexOf('const lsMap'), body.indexOf('};', body.indexOf('const lsMap')));
-		const boolMapSeg = body.slice(body.indexOf('const boolMap'), body.indexOf('};', body.indexOf('const boolMap')));
+		expect(body).toContain('writePresetPrefs(p)');
+		expect(lsMapSegOf().length).toBeGreaterThan(100);
+	});
+	test('🔴 preset 键账本完备:lsMap ∪ boolMap ∪ {taiSuiRelatives} ⊇ ZWEngineOptions 全键(漏登=preset 套不动该键)', ()=>{
+		const lsMapSeg = lsMapSegOf();
+		const boolMapSeg = MAP_SRC.slice(MAP_SRC.indexOf('const boolMap'), MAP_SRC.indexOf('};', MAP_SRC.indexOf('const boolMap')));
 		const keysOf = (seg)=>[...seg.matchAll(/(\w+):\s*'/g)].map((m)=>m[1]);
 		const covered = new Set([...keysOf(lsMapSeg), ...keysOf(boolMapSeg), 'taiSuiRelatives']);   // 关系人列表随盘存,preset 不套(设计豁免)
 		const missing = Object.keys(ZWEngineOptions).filter((k)=>!covered.has(k));
 		expect(missing).toEqual([]);
 	});
 	test('🔴 构造器 LS 读入完备:lsMap 每个 LS 键在构造器段有读入(否则 preset 写了 LS 重进页面不生效)', ()=>{
-		const body = handlerBodies(SRC).find((h)=>h.name === 'onPresetChange').body;
-		const lsMapSeg = body.slice(body.indexOf('const lsMap'), body.indexOf('};', body.indexOf('const lsMap')));
-		const lsKeys = [...lsMapSeg.matchAll(/'(ziwei\w+)'/g)].map((m)=>m[1]);
+		const lsKeys = [...lsMapSegOf().matchAll(/'(ziwei\w+)'/g)].map((m)=>m[1]);
+		expect(lsKeys.length).toBeGreaterThan(10);   // 防空集假绿
 		const ctorSeg = strip(SRC.slice(SRC.indexOf('constructor(props)'), SRC.indexOf('this.state = {')));
 		const miss = lsKeys.filter((k)=>!ctorSeg.includes(`'${k}'`));
 		expect(miss).toEqual([]);

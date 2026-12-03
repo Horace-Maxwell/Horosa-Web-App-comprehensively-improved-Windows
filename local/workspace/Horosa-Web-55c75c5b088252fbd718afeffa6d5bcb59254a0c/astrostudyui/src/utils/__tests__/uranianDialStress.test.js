@@ -106,14 +106,13 @@ describe('扩展映点轴 × 盘基(重合数学)', () => {
 				.toBe(JSON.stringify(spiegelContacts(P2, b, 1)));
 		});
 	});
-	it('开启:360 盘独立命中;90 折叠盘扩展行与基本轴同 sep(重合);行带 axis 标记', () => {
+	it('开启:360 盘独立命中、带 axis 标记;整除 90° 的折叠盘与基本轴重合、不另列(逐位同关闭)', () => {
 		const e360 = spiegelContacts(P2, 360, 1, { extendedAxes: true });
 		expect(e360.filter((r) => r.axis === 'fixed15').length).toBe(1);
 		expect(e360.filter((r) => !r.axis).length).toBe(0);
-		const e90 = spiegelContacts(P2, 90, 1, { extendedAxes: true });
-		const baseRow = e90.find((r) => !r.axis);
-		const extRow = e90.find((r) => r.axis === 'fixed15');
-		expect(baseRow && extRow && Math.abs(baseRow.sep - extRow.sep) < 1e-9).toBe(true);
+		BASES.filter((b) => Math.abs(90 / b - Math.round(90 / b)) < 1e-9).forEach((b) => {
+			expect(JSON.stringify(spiegelContacts(P2, b, 1, { extendedAxes: true }))).toBe(JSON.stringify(spiegelContacts(P2, b, 1)));
+		});
 	});
 });
 

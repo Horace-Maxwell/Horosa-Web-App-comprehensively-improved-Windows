@@ -3,7 +3,7 @@
 import { parseDateTimeText, parseFieldsDateTime } from '../../../utils/fieldsDateTime';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../../utils/dayBoundary';
 import { postKentang } from '../../../services/kentangPost';
-import { getYinYangSign, rowZhi } from './basics';
+import { getYinYangSign, rowZhi, getYueJiang } from './basics';
 import { JinKouElementColor, JinKouYueJiangName } from './tables';
 import { buildJinKouRelations, buildJinKouBihe, buildJinKouXiangyi, buildJinKouDong } from './readings';
 import { buildJinKouBranchRelations, buildJinKouGeju, buildJinKouTaixuan, buildJinKouYongStrength, buildJinKouYingQi } from './layers';
@@ -119,11 +119,14 @@ export async function fetchJinKouPan(fields, nongli, options){
 	if(!dt){
 		return null;
 	}
+	const castZone = fields && fields.date && fields.date.value ? fields.date.value.zone : '';
 	const payload = {
 		...dt,
-		zone: fields && fields.date && fields.date.value ? fields.date.value.zone : '',
+		zone: castZone,
 		difen: opt.diFen || '子',
-		yuejiang: opt.yueJiang && opt.yueJiang !== 'auto' ? opt.yueJiang : '',
+		// 自动档也把本地算好的月将带过去:后端只认 jiedelta(只写「某节后第 N 天」、不认中气),
+		// 中气后半个月会晚一宫;本地按起课时刻取含中气的当令节气(与本地引擎、六壬同口径),按所选换将流派查表
+		yuejiang: opt.yueJiang && opt.yueJiang !== 'auto' ? opt.yueJiang : (nongli ? getYueJiang({ nongli }, '', opt.schoolYueJiang === 'jiaojie' ? 'jiaojie' : 'zhongqi', castZone) : ''),
 		zhanshi: opt.zhanShi && opt.zhanShi !== 'auto' ? opt.zhanShi : '',
 		timeBasis: opt.timeBasis || 'direct',
 		realSunTime: nongli ? (nongli.birth || '') : '',

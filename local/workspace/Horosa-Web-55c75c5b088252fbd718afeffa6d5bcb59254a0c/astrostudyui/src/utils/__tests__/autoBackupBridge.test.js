@@ -45,8 +45,10 @@ describe('自动备份 tick 桥(打包版真实全局:仅 __TAURI_INTERNALS__)',
 		jest.spyOn(desktop, 'invokeDesktopCommand').mockResolvedValue([]);
 		bindAutoBackupTicks();
 		window.__horosaAutoBackupTick({ seq: 9 });
-		await new Promise((r)=>setTimeout(r, 200));
-		const last = JSON.parse(window.localStorage.getItem('horosa.backup.lastResult') || 'null');
+		// 备份本体按需 import() 全量备份模块(不在首屏):首次载入要几拍,等到写出 lastResult(5 秒仍没有照常红)
+		const readLast = ()=>JSON.parse(window.localStorage.getItem('horosa.backup.lastResult') || 'null');
+		for(let t0 = Date.now(); !readLast() && Date.now() - t0 < 5000;){ await new Promise((r)=>setTimeout(r, 25)); }
+		const last = readLast();
 		expect(last && typeof last === 'object').toBe(true);   // 跑到了备份本体(成功或诚实失败均写 lastResult)
 		expect(last.trigger).toBe('timer');
 	});

@@ -48,7 +48,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
             "年": t.Y, "月": t.M, "日": t.D,
             "時": int(t.h), "分": min(round(t.m), 59),
             "節氣": jqmc[jq_index - 1],
-            "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59))
+            "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59), int(t.s))
         }
     else:
         current_day = d
@@ -62,7 +62,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
                     "年": t.Y, "月": t.M, "日": t.D,
                     "時": int(t.h), "分": min(round(t.m), 59),
                     "節氣": jqmc[jq_index - 1],
-                    "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59))
+                    "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59), int(t.s))
                 }
 
 
@@ -78,7 +78,7 @@ def get_before_jieqi_start_date(year, month, day, hour, minute):
                 "年": t.Y, "月": t.M, "日": t.D,
                 "時": int(t.h), "分": min(round(t.m), 59),
                 "節氣": jqmc[jq_index - 1],
-                "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59))
+                "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59), int(t.s))
             }
         current_day = current_day.before(1)
 
@@ -95,7 +95,7 @@ def get_next_jieqi_start_date(year, month, day, hour, minute):
                 "年": t.Y, "月": t.M, "日": t.D,
                 "時": int(t.h), "分": min(round(t.m), 59),
                 "節氣": jqmc[jq_index - 1],
-                "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59))
+                "時間": datetime.datetime(t.Y, t.M, t.D, int(t.h), min(round(t.m), 59), int(t.s))
             }
         current_day = current_day.after(1)
 

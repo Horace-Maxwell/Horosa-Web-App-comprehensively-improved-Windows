@@ -28,7 +28,8 @@ export default class XuanShiSearch extends React.Component {
 				dynasty: Array.isArray(f.dynasty) ? f.dynasty.slice() : [],
 				technique: Array.isArray(f.technique) ? f.technique.slice() : [],
 				history: Array.isArray(f.history) ? f.history.slice() : [],
-				evidence: f.evidence || '',
+				// 证据单选:只认非空字串(旧存档里缺省写成了空数组 [] —— 真值,会当成一个空的筛选条件,把事件全筛掉)
+				evidence: typeof f.evidence === 'string' ? f.evidence : '',
 			},
 			groups: null, eventsTotal: 0, loading: false, err: '', refs: null,
 		};

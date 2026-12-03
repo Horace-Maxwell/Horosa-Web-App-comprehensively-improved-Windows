@@ -930,12 +930,7 @@ export class JieQiChartsMain extends Component{
 				page="jieqi"
 				className="horosa-jieqi-quick-dock"
 				hasResult={hasCharts || (this.state.jieqis || []).length > 0}
-				primary={{
-					key: 'overview',
-					label: '二十四节气',
-					active: this.state.currentTab === '二十四节气',
-					onClick: ()=>this.changeTab('二十四节气'),
-				}}
+				kind="tool"
 				extras={[
 					{ key: 'prevYear', label: '上一年', icon: 'quickTransit', needsResult: false, onClick: ()=>this.shiftJieQiYear(-1) },
 					{ key: 'thisYear', label: '回今年', icon: 'quickComposite', needsResult: false, onClick: ()=>this.shiftJieQiYear(0) },

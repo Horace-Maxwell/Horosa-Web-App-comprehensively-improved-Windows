@@ -1,6 +1,6 @@
 import { parseDateTimeMs } from '../../utils/dateTimeParse';
 import { Component } from 'react';
-import { Popconfirm, message, Modal, Dropdown } from 'antd';
+import { message, Modal } from 'antd';
 import * as AstroText from '../../constants/AstroText';
 import {TableOddRowBgColor, } from '../../utils/constants';
 import EditableTags from '../comp/EditableTags';
@@ -9,7 +9,7 @@ import { prepareCelebrityChartsImport } from '../../utils/astrodata/celebrityDed
 import { toRecordCopy, parseGroupTags, countDeletedLogEntries, DELETED_LOG_CAP } from '../../utils/localRecordStore';
 import { withNewChartDefaults } from '../../utils/newChartCapture';
 import { toastRecordWrite, runRecordBatch, toastRecordBatch, toastRecordImport, toastTrashPurge, RECORD_BATCH_DELETE_NOT_PERSISTED_NOTE, emitRecordsChanged } from '../../utils/recordStoreNotice';
-import { XQButton, XQPagination, XQSearch, XQSelect, XQTable, XQCheckbox } from '../xq-ui';
+import { XQButton, XQPagination, XQSearch, XQSelect, XQTable, XQCheckbox, XQModal, XQPopconfirm, XQDropdown } from '../xq-ui';
 import { shouldSkipDeleteConfirm, setSkipDeleteConfirm, clearSkipDeleteConfirm } from '../../utils/uiPrefs';
 import StorageHealthModal from '../common/StorageHealthModal';
 import { RecordLinkModal, DuplicateMergeModal } from '../common/RecordToolsModals';
@@ -27,6 +27,7 @@ import XQIcon from '../xq-icons';
 import { getLayoutViewportHeight } from '../../utils/shellZoom';   // 版面尺寸一律读布局域(壳缩放下 documentElement.client* 恒为物理域)
 import { matchesUserQuery } from '../../utils/scriptMode';
 import { renderBirthPlaceCell } from '../common/BirthPlaceCell';
+import { renderRecordNameCell } from '../common/RecordNameCell';
 const Option = XQSelect.Option;
 
 const primaryActionIconStyle = {
@@ -89,6 +90,7 @@ class ChartList extends Component{
 	constructor(props) {
 		super(props);
 		this.state = {
+			backupBodyAsk: null,   // 藏书正文大:导出全量备份前问带不带正文 { mb }
 			tag: null,
 			name: null,
 			dispType: 'user/searchCharts',
@@ -407,11 +409,30 @@ class ChartList extends Component{
 	// 命盘+事盘+人生事件+命主实况+AI 导出/挂载设置打包单一 zip(unifiedBackup.js)。
 	// 桌面优先走原生保存对话框(复用既有 Rust 命令,零壳改动),失败/非桌面回落浏览器下载
 	// (AI 工作区备份同款回落纪律)。模块动态 import,不进主包。
+	// 藏书正文合计超过阈值(20 MB)先问带不带;不到阈值照旧直接全带
 	async clickUnifiedBackup(){
+		const seq = (this.backupAskSeq = (this.backupAskSeq || 0) + 1);   // 连点两次:只认最后一次的估算
+		try{
+			const ub = await import('../../utils/unifiedBackup');
+			const bytes = await ub.estimateBookBodyBytes();
+			if(seq !== this.backupAskSeq){ return; }
+			if(bytes >= ub.BOOK_BODY_ASK_BYTES){
+				this.setState({ backupBodyAsk: { mb: Math.max(1, Math.round(bytes / 1024 / 1024)) } });
+				return;
+			}
+		}catch(e){
+			// 估不出来:照旧全带
+		}
+		if(seq !== this.backupAskSeq){ return; }
+		await this.runUnifiedBackup({ omitBookBodies: false });
+	}
+
+	async runUnifiedBackup(opts){
+		this.setState({ backupBodyAsk: null });
 		try{
 			const ub = await import('../../utils/unifiedBackup');
 			const exp = await import('../../utils/fileSave');
-			const manifest = await ub.buildFullUnifiedManifest();
+			const manifest = await ub.buildFullUnifiedManifest({ omitBookBodies: !!(opts && opts.omitBookBodies) });
 			const blob = await ub.buildUnifiedBackupBlob(manifest);
 			const now = new Date();
 			const pad = (n)=>String(n).padStart(2, '0');
@@ -422,6 +443,9 @@ class ChartList extends Component{
 			// AI 工作区读不开(内存回退)时,包里没有对话 / 资料 / 模板:如实说,不让人以为都备份了
 			if(manifest && manifest.aiWorkspaceUnavailable && d.type === 'success'){
 				message.warning(`这份备份不含 AI 分析对话、资料与模板：${ub.aiWorkspaceUnavailableText(manifest.aiWorkspaceUnavailable.reason)}。`, 8);
+			}
+			if(manifest && manifest.bookBodiesOmitted && d.type === 'success'){
+				message.info('这份备份里的藏书只有书目与划线批注、没带正文：恢复后在典籍页重新添加同一文件即可补回正文。', 8);
 			}
 		}catch(e){
 			message.error('全量备份导出失败');
@@ -479,6 +503,8 @@ class ChartList extends Component{
 				: `已恢复：${rec.name || '(未命名命盘)'}${rec.name ? '' : (rec.birth ? ` ${rec.birth}` : '')}`);
 			this.setState({ trashList: listLocalChartsTrash() });
 			this.searchByName(this.state.name || '');
+			// 恢复的正是删除时脱开的当前命盘:工作区重新接上它
+			if(restored && restored.cid === rec.cid){ this.props.dispatch({ type: 'user/reattachRestoredChart', payload: { record: restored } }); }
 		}catch(e){
 			// 先恢复后出栈:失败时该条仍在回收站,零丢失
 			message.error('恢复失败：本地存储空间不足，请先导出清理后重试');
@@ -495,7 +521,7 @@ class ChartList extends Component{
 	}
 
 	clickClearTrash(){
-		// 风险操作前强制备份(Anki 范式):清空回收站=唯一批量硬删,先落一份自动备份再动手。
+		// 风险操作前强制备份:清空回收站=唯一批量硬删,先落一份自动备份再动手。
 		runAutoBackupOnce({ trigger: 'pre-risk' }).finally(()=>{
 			const n = clearLocalChartsTrash();
 			if(n < 0){
@@ -543,7 +569,7 @@ class ChartList extends Component{
 			const check = validateLocalChartsBackup(json);
 			if(!check.ok){
 				if(check.reason === 'format-mismatch' && check.format === 'horosa-local-cases'){
-					message.error('该文件是本地事盘备份，请在「起课列表」导入');
+					message.error('该文件是本地事盘备份，请在「事盘列表」导入');
 				}else{
 					message.error('不是本地命盘备份文件');
 				}
@@ -691,6 +717,34 @@ class ChartList extends Component{
 		}
 	}
 
+	// 三个选择(带 / 不带 / 取消),Modal.confirm 只有两个按钮,自绘 footer;用全站统一弹窗件(头尾样式与别处一致)
+	renderBackupBodyAskModal(){
+		const ask = this.state.backupBodyAsk;
+		const close = ()=>{ this.setState({ backupBodyAsk: null }); };
+		return (
+			<XQModal
+				open={!!ask}
+				width={440}
+				title="藏书正文要不要一起备份"
+				onCancel={close}
+				footer={(
+					<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+						<XQButton onClick={close}>取消</XQButton>
+						<XQButton onClick={()=>{ this.runUnifiedBackup({ omitBookBodies: true }); }}>不带正文</XQButton>
+						<XQButton type="primary" onClick={()=>{ this.runUnifiedBackup({ omitBookBodies: false }); }}>带上正文</XQButton>
+					</div>
+				)}
+			>
+				{ask ? (
+					<div>
+						<p>藏书里的原文件和正文合计约 {ask.mb} MB,带上的话备份文件会大不少。</p>
+						<p style={{ color: 'var(--horosa-text-secondary)', fontSize: 'var(--horosa-fs-caption)', margin: 0 }}>不带正文:书目、划线、批注照常备份;恢复后这些书标「正文没随备份」,在典籍页重新添加同一文件即补回(读出的正文与备份时一致时划线批注照旧对得上);补回之前 AI 分析的资料库里这些书也只有书目,挂进对话没有正文。自动备份不受这个选择影响,照旧全带。</p>
+					</div>
+				) : null}
+			</XQModal>
+		);
+	}
+
 	renderDeleteConfirmModal(){
 		return (
 			<Modal
@@ -721,6 +775,7 @@ class ChartList extends Component{
 		this.props.dispatch({
 			type: 'user/setCurrentChart',
 			payload: rec,
+			opened: true,
 		});
 	}
 	genTagsOption(){
@@ -806,10 +861,7 @@ class ChartList extends Component{
 			width: '20%',
 			sorter: true,   // store 级真排序(onTableChange 派发 orderBy),非页内排
 			// [V] 置顶/置底记录带标记(置顶恒排最前、置底恒排最后,无论表头怎么排)
-			render: (text, record)=>{
-				const mark = record && record.pinTier === 1 ? '📌 ' : (record && record.pinTier === -1 ? '⤓ ' : '');
-				return mark ? <span title={record.pinTier === 1 ? '已置顶' : '已置底'}>{mark}{text}</span> : text;
-			},
+			render: renderRecordNameCell,   // 置顶 / 置底标记;没起名的写淡色「未命名」
 		},{
 			title: '性别',
 			dataIndex: 'gender',
@@ -895,9 +947,9 @@ class ChartList extends Component{
 		return (
 			<div style={{height: tbly}}>
 				<div style={listToolbarStyle}>
-					<XQButton type="primary" iconName="newChart" onClick={this.clickAdd}>添加星盘</XQButton>
+					<XQButton type="primary" iconName="newChart" onClick={this.clickAdd}>添加命盘</XQButton>
 					<XQButton onClick={this.openTrash}>回收站</XQButton>
-					<Dropdown
+					<XQDropdown
 						trigger={['click']}
 						menu={{
 							items: [
@@ -918,7 +970,7 @@ class ChartList extends Component{
 						}}
 					>
 						<XQButton>数据管理 ▾</XQButton>
-					</Dropdown>
+					</XQDropdown>
 					<div style={toolbarSpacerStyle} />
 					<XQSelect
 						value={this.state.viewMode}
@@ -968,11 +1020,11 @@ class ChartList extends Component{
 						<XQButton size='small' title='取消选中记录的置顶/置底/手动排序' onClick={()=>{this.clickBatchPin(0);}}>恢复默认序</XQButton>
 						<XQButton size='small' title='归档:移出默认列表(可在「已归档」视图查看,区别于删除)' onClick={()=>{this.clickBatchFlag('archived');}}>归档</XQButton>
 						<XQButton size='small' disabled={(this.state.selectedRows || []).length !== 2} title='恰选两条:建立/解除双向关系(配偶/父母/子女…)' onClick={()=>{this.setState({ linkPair: (this.state.selectedRows || []).slice(0, 2) });}}>关联</XQButton>
-						<Popconfirm title={batchRemoveConfirmTitle(this.state.selectedKeys.length, this.state.batchRemoveTrashLive, LOCAL_CHARTS_TRASH_CAP, this.state.batchRemoveLogCount, DELETED_LOG_CAP)} onOpenChange={(v)=>{ if(v){ let n = 0; let m = 0; try{ n = countLocalChartsLiveTrash(); m = countDeletedLogEntries(); }catch(e){ n = 0; } this.setState({ batchRemoveTrashLive: n, batchRemoveLogCount: m }); } }} onConfirm={this.clickBatchRemove}>
+						<XQPopconfirm title={batchRemoveConfirmTitle(this.state.selectedKeys.length, this.state.batchRemoveTrashLive, LOCAL_CHARTS_TRASH_CAP, this.state.batchRemoveLogCount, DELETED_LOG_CAP)} onOpenChange={(v)=>{ if(v){ let n = 0; let m = 0; try{ n = countLocalChartsLiveTrash(); m = countDeletedLogEntries(); }catch(e){ n = 0; } this.setState({ batchRemoveTrashLive: n, batchRemoveLogCount: m }); } }} onConfirm={this.clickBatchRemove}>
 							<XQButton size='small'>批量删除</XQButton>
-						</Popconfirm>
+						</XQPopconfirm>
 						<XQButton size='small' onClick={()=>{this.setState({ batchTagOpen: true, batchTags: [] });}}>批量打标签</XQButton>
-						<Dropdown
+						<XQDropdown
 							trigger={['click']}
 							menu={{
 								items: [
@@ -983,7 +1035,7 @@ class ChartList extends Component{
 							}}
 						>
 							<XQButton size='small'>导出 ▾</XQButton>
-						</Dropdown>
+						</XQDropdown>
 						<XQButton size='small' onClick={()=>{this.setState({ selectedKeys: [], selectedRows: [] });}}>取消选择</XQButton>
 					</div>
 				) : null}
@@ -1078,17 +1130,17 @@ class ChartList extends Component{
 									{ title: '操作', key: 'op', width: 140, render: (text, rec)=>(
 										<span style={actionCellStyle}>
 											<a href={null} onClick={(evt)=>{this.handleOpClick(evt, ()=>{this.clickRestoreTrash(rec);});}}>恢复</a>
-											<Popconfirm title={`彻底删除后回收站里不再有这一条，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={()=>{this.clickPurgeTrash(rec);}}>
+											<XQPopconfirm title={`彻底删除后回收站里不再有这一条，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={()=>{this.clickPurgeTrash(rec);}}>
 												<a href={null} style={{ color: '#cf1322' }}>彻底删除</a>
-											</Popconfirm>
+											</XQPopconfirm>
 										</span>
 									) },
 								]}
 							/>
 							<div style={{ marginTop: 10, textAlign: 'right' }}>
-								<Popconfirm title={`清空回收站将彻底删除 ${this.state.trashList.length} 条记录，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={this.clickClearTrash}>
+								<XQPopconfirm title={`清空回收站将彻底删除 ${this.state.trashList.length} 条记录，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={this.clickClearTrash}>
 									<XQButton>清空回收站</XQButton>
-								</Popconfirm>
+								</XQPopconfirm>
 							</div>
 						</div>
 					)}
@@ -1115,6 +1167,7 @@ class ChartList extends Component{
 					/>
 				</Modal>
 				{this.renderDeleteConfirmModal()}
+				{this.renderBackupBodyAskModal()}
 				<StorageHealthModal visible={this.state.healthOpen} onClose={()=>this.setState({ healthOpen: false })} />
 				<RecordLinkModal
 					visible={!!(this.state.linkPair && this.state.linkPair.length === 2)}

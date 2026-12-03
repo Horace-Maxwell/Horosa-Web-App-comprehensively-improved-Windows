@@ -85,7 +85,9 @@ function diffFacts(a, b){
 
 // 声明的补缺纯增行(审计:左栏信息卡内容此前显示了但快照没有)。本夹具 chart 只有 zidou+gender
 // (无 bazi/lifeMaster/bodyMaster/doujun/nongli.year),故新增恰为这两行——多一行少一行都算证明失败。
-const DECLARED_NEW_LINES = ['子斗：子', '命局：男'];
+// 命主:缺省取法改为命宫支(《全书》「安命主」)后,缺省盘也经 applyLifeMasterOption 按命宫支取值 —— 本夹具 chart 没带 lifeMaster,
+// 命宫寅 → 禄存,于是多出这一行(真 Java 盘自带同值,后处理幂等)。
+const DECLARED_NEW_LINES = ['子年斗君：子', '命局：男', '命主：禄存'];
 
 function withDeclaredAdditions(oldFacts){
 	const merged = new Map(oldFacts);
@@ -96,7 +98,7 @@ function withDeclaredAdditions(oldFacts){
 }
 
 describe('紫微 v2 数值不变证明(基线 fixture ↔ 新 builder)', () => {
-	it('默认盘:旧事实零丢失,新增恰为声明的补缺行(子斗/命局)', async () => {
+	it('默认盘:旧事实零丢失,新增恰为声明的补缺行(子年斗君/命局)', async () => {
 		const now = await buildZiweiSnapshotForParams({ ...BASE_PARAMS });
 		const diff = diffFacts(withDeclaredAdditions(extractFacts(baseline.plain)), extractFacts(stripOverview(now)));
 		expect(diff).toEqual([]);

@@ -299,8 +299,8 @@ public class NongliHelper {
 	}
 
 	// 八字 / 六壬等控制器结果缓存的历法口径代次:这些结果缓存在本地文件里(1 天,跨版本保留),键里带上它;
-	// 历法口径一变就升一格,升级后不再返回旧口径的缓存结果。cal2 = 时刻串秒数进位 / 农历随时间算法 / 交节精确时刻 / 北京农历表;cal3 = 置闰按日期定冬至所在月。
-	public static final String CALENDAR_CACHE_REV = "cal3";
+	// 历法口径一变就升一格,升级后不再返回旧口径的缓存结果。cal2 = 时刻串秒数进位 / 农历随时间算法 / 交节精确时刻 / 北京农历表;cal3 = 置闰按日期定冬至所在月;cal4 = 年柱 / 月柱 / 起运 / 节气按出生的绝对时刻比交节(真太阳时只改日柱时柱)、八字卦释配卦表。
+	public static final String CALENDAR_CACHE_REV = "cal4";
 
 	// 农历编算用的标准时区(北京时间);逐日农历一律查这份朔日表。
 	private static final String NONGLI_TABLE_ZONE = "+08:00";
@@ -437,6 +437,49 @@ public class NongliHelper {
 		return getNongLi(orgad, birth, zone, lon, after23NewDay, directTime, null, true, lateZiHourUseNextDay);
 	}
 
+	// 交节相关字段(节气年、月柱、所在节气、交节时刻、节后天数、节序)从按钟表时刻算的那份拷过来;节气年纳音随之重算
+	public static void copyJieqiFields(NongLi to, NongLi from) {
+		to.yearJieqi = from.yearJieqi;
+		to.monthGanZi = from.monthGanZi;
+		to.jieqi = from.jieqi;
+		to.jieqiTime = from.jieqiTime;
+		to.jieqiJdn = from.jieqiJdn;
+		to.chef = from.chef;
+		to.jiedelta = from.jiedelta;
+		to.jieord = from.jieord;
+		if(to.yearJieqi != null) {
+			to.jieqiYearNaying = StemBranch.getNaYing(to.yearJieqi);
+			to.jieqiYearNayingElement = StemBranch.getNaYingElement(to.yearJieqi).toString();
+		}
+	}
+
+	// 按农历年月与所在节气序号定节气年(yearJieqi)与月柱(monthGanZi):节气月与农历月不同步时,按节换年 / 换月
+	private static void deriveJieqiYearMonth(NongLi nongli) {
+		int m = NongliMonth.get(nongli.month);
+		int jiem = nongli.jieord / 2 + 1;
+		if(jiem != nongli.monthInt) {
+			if(m == 12 && jiem == 1) {
+				m = 1;
+				int org = StemBranch.JiaZiIndex.get(nongli.year);
+				int idx = (org + 1) % 60;
+				nongli.yearJieqi = StemBranch.JiaZi[idx];
+			}else if(jiem < nongli.monthInt) {
+				m -= 1;				
+			}
+			if(jiem == 12) {
+				if(m != 11) {
+					m = 12;
+					int org = StemBranch.JiaZiIndex.get(nongli.year);
+					int idx = (org - 1 + 60) % 60;
+					nongli.yearJieqi = StemBranch.JiaZi[idx];					
+				}
+			}else if(jiem > nongli.monthInt) {
+				m = jiem;
+			}
+		}
+		nongli.monthGanZi = BaZiHelper.getMonthGanziStr(nongli.yearJieqi, m);
+	}
+
 	public static List<NongLi> getNongLiSeries(int orgad, List<String> births, String zone, String lon, boolean after23NewDay, boolean directTime){
 		List<NongLi> list = new ArrayList<NongLi>(births.size());
 		NongliBatchContext ctx = new NongliBatchContext();
@@ -466,30 +509,15 @@ public class NongliHelper {
 			nongli.birth = realBirth;
 			nongli.jdn = DateTimeUtility.getDateNum(realBirth, zone);
 		nongli.monthInt = NongliMonth.get(nongli.month);
-		int m = NongliMonth.get(nongli.month);
-		int jiem = nongli.jieord / 2 + 1;
-		if(jiem != nongli.monthInt) {
-			if(m == 12 && jiem == 1) {
-				m = 1;
-				int org = StemBranch.JiaZiIndex.get(nongli.year);
-				int idx = (org + 1) % 60;
-				nongli.yearJieqi = StemBranch.JiaZi[idx];
-			}else if(jiem < nongli.monthInt) {
-				m -= 1;				
-			}
-			if(jiem == 12) {
-				if(m != 11) {
-					m = 12;
-					int org = StemBranch.JiaZiIndex.get(nongli.year);
-					int idx = (org - 1 + 60) % 60;
-					nongli.yearJieqi = StemBranch.JiaZi[idx];					
-				}
-			}else if(jiem > nongli.monthInt) {
-				m = jiem;
-			}
+		deriveJieqiYearMonth(nongli);
+		// 交节是天文瞬间:节气年、月柱、所在节气、「某节后第 N 天」按出生的钟表时刻(绝对时刻)取;
+		// 真太阳时只改日柱、时柱与农历日期。此前整份按视时取,远离时区中央经线的地方交节前后月柱、节气年随算法跳。
+		if(!realBirth.equals(birth)) {
+			NongLi clock = new NongLi(NongliHelper.getNongli(ad, birth, zone, lon, ctx, persistCache));
+			clock.monthInt = NongliMonth.get(clock.month);
+			deriveJieqiYearMonth(clock);
+			copyJieqiFields(nongli, clock);
 		}
-		
-		nongli.monthGanZi = BaZiHelper.getMonthGanziStr(nongli.yearJieqi, m);
 		boolean after23H = DateTimeUtility.isAfter23Hour(realBirth);
 		nongli.dayGanZi = BaZiHelper.getDayGanziStr(ad, realBirth, zone, after23H, after23NewDay);
 		nongli.time = BaZiHelper.getTimeGanziStr(nongli.dayGanZi, realBirth, after23NewDay, lateZiHourUseNextDay);

@@ -17,13 +17,18 @@ const LOT_CN = {
 	'Pars Father': '父亲点', 'Pars Mother': '母亲点', 'Pars Brothers': '兄弟点', 'Pars Diseases': '疾厄点',
 	'Pars Death': '死亡点', 'Pars Travel': '旅行点', 'Pars Friends': '朋友点', 'Pars Enemies': '仇敌点',
 	'Pars Saturn': '土星点', 'Pars Jupiter': '木星点', 'Pars Mars': '火星点', 'Pars Venus': '金星点',
-	'Pars Mercury': '水星点', 'Pars Horsemanship': '骑术点', 'Pars Life': '生命点', 'Pars Radix': '本源点',
+	'Pars Mercury': '水星点', 'Pars Horsemanship': '骑术点', 'Pars Life': '生命点', 'Pars Radix': '光耀点',
 	// 希腊化补全六点(「根基点」专指 Basis,与择日点引擎/词汇表/显赫指标同名)
 	'Pars Basis': '根基点', 'Pars Exaltation': '擢升点', 'Pars Sons Valens': '儿子点',
 	'Pars Daughters': '女儿点', 'Pars Praxis': '事业点', 'Pars Wedding Dorothean': '婚姻点(通式)',
 	'Pars Eros': '爱欲点', 'Pars Necessity': '必然点', 'Pars Courage': '勇气点', 'Pars Victory': '胜利点',
 	'Pars Nemesis': '报应点',
 };
+
+// 「空亡 Void」一行的说法随后端窗口口径:本座义 = 离座前;古典义 = 前方固定 30°、不限本座(后端 void_classical)
+export function voidLineText(mode){
+	return mode === 'classical' ? '前方 30° 内不再成精确相位(不限本座)' : '离座前不再成精确相位';
+}
 
 class AstroAnalysisLab extends Component{
 	constructor(props){
@@ -257,9 +262,9 @@ class AstroAnalysisLab extends Component{
 		const has = dory.length || over.length || bes.length;
 		// 字形定宽盒:占星字体里各字形进距不一(狮子等很窄),统一居中定宽,避免相互挤压/括号被吞。
 		const g = (id) => <span style={{display: 'inline-block', minWidth: '1.3em', textAlign: 'center'}}>{astroSymbol(id)}</span>;
-		const sgn = (s) => (s ? <span style={{opacity: 0.7}}>（{g(s)}）</span> : null);
+		const sgn = (s) => (s ? <span style={{color: 'var(--horosa-text-secondary)'}}>（{g(s)}）</span> : null);
 		const word = (txt) => <span style={{margin: '0 4px'}}>{txt}</span>;
-		const muted = (txt) => <span style={{opacity: 0.7, marginLeft: 4}}>{txt}</span>;
+		const muted = (txt) => <span style={{color: 'var(--horosa-text-secondary)', marginLeft: 4}}>{txt}</span>;   // 次要正文色,不叠透明(叠 .7 后只有 3.4:1)
 		const sub = (title, items, fn) => (items.length ? (
 			<div style={{marginBottom: 6}}>
 				<strong>{title}</strong>
@@ -300,7 +305,7 @@ class AstroAnalysisLab extends Component{
 	// WI-12 吉化/凶化:每关键星被吉/凶星会合·凌驾处置。
 	renderBonification(rows){
 		const list = rows || [];
-		const seg = (items, cls)=> items.map((d, i)=> <span key={i} style={{marginRight: 8}}>{astroSymbol(d.by)}<span style={{opacity: 0.7, fontSize: 11}}>{d.rel}</span></span>);
+		const seg = (items, cls)=> items.map((d, i)=> <span key={i} style={{marginRight: 8}}>{astroSymbol(d.by)}<span style={{color: 'var(--horosa-text-secondary)', fontSize: 11}}>{d.rel}</span></span>);
 		return (
 			<div style={cardStyle}>
 				<div className="horosa-info-card-title">吉化 / 凶化 Bonification / Maltreatment</div>
@@ -344,7 +349,7 @@ class AstroAnalysisLab extends Component{
 					<div>
 						{sub('传光 Translation', translation, (d)=> <span>{astroSymbol(d.mover)} 自 {astroSymbol(d.from)} 传光予 {astroSymbol(d.to)}</span>)}
 						{sub('聚光 Collection', collection, (d)=> <span>{astroSymbol(d.collector)} 聚 {astroSymbol(d.p1)} {astroSymbol(d.p2)} 之光</span>)}
-						{sub('空亡 Void', voidList, (d)=> <span>{astroSymbol(d.planet)} 离座前不再成精确相位{muted(`${d.mode === 'classical' ? '古典义' : '本座义'}·窗口 ${fmtNum(d.window, 1)}°`)}</span>)}
+						{sub('空亡 Void', voidList, (d)=> <span>{astroSymbol(d.planet)} {voidLineText(d.mode)}{muted(`${d.mode === 'classical' ? '固定 30° 窗' : '按本座余度'}·窗口 ${fmtNum(d.window, 1)}°`)}</span>)}
 						{sub('阻止 Prohibition', prohibition, (d)=> <span>{astroSymbol(d.blocker)} 抢先入相 {astroSymbol(d.to)}，截断 {astroSymbol(d.between)}{muted(`剩 ${fmtNum(d.rBlocker, 1)}° < ${fmtNum(d.rOriginal, 1)}°`)}</span>)}
 						{sub('挫败 Frustration', frustration, (d)=> <span>{astroSymbol(d.frustrated)} 入相 {astroSymbol(d.via)}，然 {astroSymbol(d.via)} 先成 {astroSymbol(d.to)} 而移情{muted(`剩 ${fmtNum(d.rDefect, 1)}° < ${fmtNum(d.rOriginal, 1)}°`)}</span>)}
 						{sub('收回 Refranation', refranation, (d)=> <span>{astroSymbol(d.planet)} 入相 {astroSymbol(d.to)} 中途留停而撤离{muted(`剩 ${fmtNum(d.r, 1)}°`)}</span>)}

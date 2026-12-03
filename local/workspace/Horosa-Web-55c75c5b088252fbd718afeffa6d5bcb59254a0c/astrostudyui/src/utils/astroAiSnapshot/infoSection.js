@@ -22,7 +22,7 @@ const CLS_CALIBRE_LABELS = {
 	cazimiOrb: { label: '日心 cazimi', fmt: (v) => `${Math.round(Number(v) * 60)}′` },
 	combustOrb: { label: '燃烧上界', fmt: (v) => `${v}°` },
 	underBeamsOrb: { label: '日光束外界', fmt: (v) => `${v}°` },
-	vocMode: { label: '空亡口径', map: { by_orb: '容许度12°30′', by_sign_perfect: '本座内须完成(现代)', by_sign_orb: '本座内入容许度(16c)', kenodromia: '30°法(希腊化)', exempt4: '无入相+四座豁免(中世纪)' } },
+	vocMode: { label: '空亡口径', map: { by_orb: '容许度12°30′', by_sign_perfect: '本座内须完成(现代)', by_sign_orb: '出座前逼近容许度(16c)', kenodromia: '30°法(希腊化)', exempt4: '无入相+四座豁免(中世纪)' } },
 	vocIncludeOuter: { label: '空亡计三王星', map: { 1: '开' } },
 	fixedStarOrb: { label: '恒星平轨', fmt: (v) => `${v}°` },
 	fixedStarOrbMode: { label: '恒星轨档', map: { byMagnitude: '按星等' } },
@@ -47,7 +47,7 @@ const CLS_CALIBRE_LABELS = {
 	planetaryHourMethod: { label: '行星时', map: { unequal: '昼夜不等时(传统)', equal24: '廿四时等分' } },
 	// 容许度体系批
 	orbSystem: { label: '容许度体系', map: { byAspect: '按相位名', wholeSign: '整星座位相', wholeSignMoiety: '整星座内半距和' } },
-	luminaryOrbBonus: { label: '发光体·四轴加成', fmt: (v) => `${v}%` },
+	luminaryOrbBonus: { label: '发光体轨加成', fmt: (v) => `${v}%` },
 	// 相位对象扩展
 	aspectIncludeCusps: { label: '宫头相位', map: { 1: '开(≤3°)' } },
 	aspectIncludeLots: { label: '点位相位', map: { 1: '开(受体·≤3°)' } },

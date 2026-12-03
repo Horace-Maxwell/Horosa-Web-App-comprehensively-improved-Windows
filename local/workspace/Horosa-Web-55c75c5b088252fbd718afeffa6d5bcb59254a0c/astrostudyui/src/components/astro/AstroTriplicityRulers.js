@@ -15,9 +15,15 @@ const TRIP_SYSTEM_OPTIONS = Object.keys(TRIPLICITY_SYSTEMS).map((k) => ({ value:
 const ANGULARITY_COLOR = { angular: 'var(--horosa-direction-level-1, #2e7d32)', succedent: 'var(--horosa-direction-level-3, #b8860b)', cadent: 'var(--horosa-cinnabar, #b71c1c)' };
 const ANGULARITY_CN = { angular: '角宫·旺', succedent: '续宫·中', cadent: '果宫·衰' };
 
+// 划分法禁用说明的 id 序号(每个实例一个,同页开两份也不撞;不用随机数)
+let divisionHintSeq = 0;
+
 class AstroTriplicityRulers extends Component{
 	constructor(props){
 		super(props);
+		// 划分法禁用说明的 id(每个实例一个,同页开两份也不撞)
+		divisionHintSeq += 1;
+		this.divisionHintId = `horosa-trip-division-na-${divisionHintSeq}`;
 		// 三分体系初值单源=本盘排盘实用值(chartObj.params.triplicity,即 fields.triplicity 回显);
 		// 缺则取 app.tripSystem 镜像(流派预设);再缺用现状默认 Dorothean(零回归)。
 		const chartTrip = props.value && props.value.params ? props.value.params.triplicity : null;
@@ -125,14 +131,16 @@ class AstroTriplicityRulers extends Component{
 				<div style={{ marginBottom: 12 }}>
 					<div className="horosa-balbillus-label">三分体系</div>
 					<XQSegmented value={opts.system} options={TRIP_SYSTEM_OPTIONS} onChange={(e) => this.changeOpt('system', e && e.target ? e.target.value : e)} />
-					<div style={{ fontSize: 11, color: 'var(--horosa-text-secondary)', lineHeight: '16px', marginTop: 6 }}>{TRIPLICITY_SYSTEM_HINTS[opts.system] || TRIPLICITY_SYSTEM_HINTS.Dorothean}</div>
+					<div className="horosa-balbillus-hint">{TRIPLICITY_SYSTEM_HINTS[opts.system] || TRIPLICITY_SYSTEM_HINTS.Dorothean}</div>
 				</div>
 				<Row gutter={12} style={{ marginBottom: 12 }}>
 					<Col span={14}>
 						<div className="horosa-balbillus-label">划分法</div>
-						<Select value={opts.division} onChange={(v) => this.changeOpt('division', v)} style={{ width: '100%' }}>
+						{/* 划分法只对多罗特三主有意义:托勒密体系只有二主(或单主),按上下半生分,两档算出来一样 —— 不适用时禁用并写明 */}
+						<Select value={opts.division} onChange={(v) => this.changeOpt('division', v)} style={{ width: '100%' }} disabled={opts.system !== 'Dorothean'} aria-describedby={opts.system !== 'Dorothean' ? this.divisionHintId : undefined}>
 							{Object.keys(TRIPLICITY_DIVISIONS).map((k) => <Option value={k} key={k}>{TRIPLICITY_DIVISIONS[k]}</Option>)}
 						</Select>
+						{opts.system !== 'Dorothean' ? <div id={this.divisionHintId} className="horosa-balbillus-hint">划分法只对多罗特三主起作用。托勒密体系是二主各掌上下半生（区间光体落在单主的座时一主贯穿全程）</div> : null}
 					</Col>
 					<Col span={10}>
 						<div className="horosa-balbillus-label">寿命基准（岁）</div>

@@ -2,7 +2,7 @@
 // 只被 components/astro/IndiaChartMain.js 与同目录 indiaMain/ 下的兄弟模块引用。
 import moment from 'moment';
 import * as AstroConst from '../../../constants/AstroConst';
-import { DASHA_CONDITIONAL_KEYS } from './optionState';
+import { DASHA_CONDITIONAL_KEYS, JYOTISH_PLANET_CN } from './optionState';
 import { civilJdnOfYmd, civilYmdOfJdn, gregJdnOfYmd, gregYmdOfJdn } from '../../../utils/civilCalendar';
 import { parseDateTimeParts, parseLocalDateTimeMs } from '../../../utils/dateTimeParse';
 import { segmentIndex } from '../../../utils/segmentIndex';
@@ -514,13 +514,17 @@ function buildCharaDasha(chartObj, fields){
 			antardashas = m.antardashas.map((a, ai)=>{
 				const dur = durs[ai];
 				const aEnd = addDashaYears(cur, dur) || cur.clone();
-				const row = { lord: { label: a.rasiLabel, en: a.rasi, key: a.rasi }, years: dur, start: dashaIsoOf(cur), end: dashaIsoOf(aEnd), startIso: dashaIsoOf(cur), endIso: dashaIsoOf(aEnd) };
+				const aLord = a.lord ? (JYOTISH_PLANET_CN[a.lord] || `${a.lord}`) : '';   // 中运各座的座主,与大运行同口径(第 3 级由大运环推出,本来就带)
+				const row = { lord: { label: a.rasiLabel, en: aLord ? `主 ${aLord}` : a.rasi, key: a.rasi }, years: dur, start: dashaIsoOf(cur), end: dashaIsoOf(aEnd), startIso: dashaIsoOf(cur), endIso: dashaIsoOf(aEnd) };
 				cur = aEnd;
 				return row;
 			});
 		}
+		// 座主(该座期长数到的那颗星;天蝎 / 水瓶双主按所选口径取)放进座名下的灰色小字位(原英文座名位),看得出年数是数到哪颗星,不挤日期列
+		const seatLord = m.lord ? (JYOTISH_PLANET_CN[m.lord] || `${m.lord}`) : '';
 		const item = {
-			lord: { label: m.rasiLabel, en: m.rasi, key: m.rasi },
+			lord: { label: m.rasiLabel, en: seatLord ? `主 ${seatLord}` : m.rasi, key: m.rasi },
+			seatLord: m.lord || '',
 			years: yrs,
 			start: start.clone(),
 			end: end.clone ? end.clone() : start.clone(),

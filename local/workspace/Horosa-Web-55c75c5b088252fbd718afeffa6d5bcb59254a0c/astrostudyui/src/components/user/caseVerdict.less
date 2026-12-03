@@ -1,0 +1,42 @@
+// =========================================================
+// 事盘「断语与结果」对话框与列表里的结果格。经 app.less @import 全局加载;必须 :global 包裹(否则类名被哈希)。
+// 只用全站令牌,亮 / 暗随主题走;结果档位靠字 + 细边框区分(不只靠颜色),不用左侧彩色竖条。
+// =========================================================
+:global {
+	.case-verdict-label { padding-top: 6px; color: var(--horosa-text-soft); text-align: right; }
+	.case-verdict-note { margin: -4px 0 12px; color: var(--horosa-warn); font-size: var(--horosa-fs-small); }
+	.case-outcome-flag { color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+	.case-verdict-who { margin: 0 0 12px; color: var(--horosa-muted); font-size: var(--horosa-fs-small); }
+	// 事盘编辑表单:世俗盘事盘另存的「问事时刻」(起课时间行下的一句说明)
+	.case-ask-moment { margin-top: 6px; color: var(--horosa-muted); font-size: var(--horosa-fs-small); line-height: 1.5; }
+	.case-verdict-grid {
+		display: grid;
+		grid-template-columns: 5.5em minmax(0, 1fr);
+		gap: 14px 14px;
+		align-items: start;
+		> label { padding-top: 6px; color: var(--horosa-text-soft); text-align: right; }
+	}
+	.case-verdict-help { display: block; margin-top: 4px; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+	.case-verdict-locked { padding: 6px 0 0; color: var(--horosa-text); line-height: 1.6; p { margin: 0; } small { display: block; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); } .ant-btn-link { padding: 0; height: auto; } }
+	.case-verdict-muted { color: var(--horosa-muted); }
+	.case-verdict-foot { display: flex; justify-content: flex-end; gap: 8px; }
+	.case-ask-cat { color: var(--horosa-muted); font-size: var(--horosa-fs-small); margin-right: 2px; }
+	.case-time { display: flex; flex-wrap: wrap; column-gap: 0.5em; > span { white-space: nowrap; } }
+	.case-time-zone { flex-basis: 100%; color: var(--horosa-muted); font-size: var(--horosa-fs-small); }
+	.case-outcome-cell { display: grid; gap: 2px; justify-items: start; min-width: 0; overflow: hidden; }
+	.case-outcome-st {
+		padding: 0 8px;
+		border: 1px solid var(--horosa-border-strong, var(--horosa-border));
+		border-radius: 999px;
+		font-size: var(--horosa-fs-small);
+		line-height: 20px;
+		white-space: nowrap;
+		&.is-ok { color: var(--horosa-jade, var(--horosa-accent-strong)); border-color: var(--horosa-jade, var(--horosa-accent)); }
+		&.is-bad { color: var(--horosa-danger); border-color: var(--horosa-danger); }
+		&.is-warn { color: var(--horosa-warn); border-color: var(--horosa-warn); }
+		&.is-muted { color: var(--horosa-muted); }
+	}
+	.case-outcome-date { color: var(--horosa-text-soft); font-size: var(--horosa-fs-small); }
+	.case-nowrap { white-space: nowrap; }
+	.case-outcome-j { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--horosa-muted); font-size: var(--horosa-fs-small); }
+}

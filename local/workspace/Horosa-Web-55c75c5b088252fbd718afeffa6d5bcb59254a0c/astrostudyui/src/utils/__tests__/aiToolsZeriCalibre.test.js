@@ -100,3 +100,53 @@ describe('六壬 / 太乙 / 七政 / 印度:工作台口径取宿主的出厂完
 		expect(ind.defaults()).toMatchObject({ ayanamsa: 'lahiri', nodeType: 'mean' });
 	});
 });
+
+describe('本次指定的工作台参数(options)', ()=>{
+	test('八字:合法项叠在出厂口径上、改变扫描结果;回包写明用上的与没用上的', async ()=>{
+		const base = await runTool('search_zeri', { school: 'bazi', start: '2026-03-01 22:00', end: '2026-03-02 02:00', place: '北京', conditions: { type: 'day_ganzhi', params: { values: ['乙'] } } }, ctx());
+		const alt = await runTool('search_zeri', { school: 'bazi', start: '2026-03-01 22:00', end: '2026-03-02 02:00', place: '北京', conditions: { type: 'day_ganzhi', params: { values: ['乙'] } },
+			options: { after23NewDay: 0, nope: 1, timeAlg: 7 } }, ctx());
+		expect(base.ok && alt.ok).toBe(true);
+		expect(alt.data.appliedOptions).toEqual({ after23NewDay: 0 });
+		expect(alt.data.ignoredOptions.map((x)=>x.key).sort()).toEqual(['nope', 'timeAlg']);
+		expect(alt.data.ignoredOptions.find((x)=>x.key === 'timeAlg').allowed).toEqual([0, 3, 1]);
+		expect(alt.data.calibre).toContain('本次指定:换日=24点算第二天');
+		expect(JSON.stringify(alt.data.intervals)).not.toBe(JSON.stringify(base.data.intervals));   // 23 点换日与 24 点换日,乙日的区间不同
+		expect(base.data.appliedOptions).toBeUndefined();
+	});
+	test('紫微:紫微页的排盘口径可只对这一次指定(与紫微择日同一份字段表),回包口径随之写明', async ()=>{
+		const r = await runTool('explain_zeri', { school: 'ziwei', time: '2026-03-01 10:00', place: '北京', conditions: { type: 'wuxing_ju', params: { values: ['2'] } }, options: { sanPan: 'ren', yearBoundary: 'lichun', huoling: 'bogus' } }, ctx());
+		expect(r.ok).toBe(true);
+		expect(r.data.appliedOptions).toEqual({ sanPan: 'ren', yearBoundary: 'lichun' });
+		expect(r.data.ignoredOptions.map((x)=>x.key)).toEqual(['huoling']);
+		expect(r.data.calibre).toContain('三盘');
+		expect(r.data.calibre).toContain('定年界线');
+	});
+	test('八字:八字页的扫描口径(南半球月令 / 命宫起法 / 天医口径)也可只对这一次指定', async ()=>{
+		const r = await runTool('search_zeri', { school: 'bazi', start: '2026-03-01', end: '2026-03-01', place: '北京', conditions: { type: 'day_ganzhi', params: { values: ['甲'] } }, options: { southMonth: 'chong' } }, ctx());
+		expect(r.ok).toBe(true);
+		expect(r.data.appliedOptions).toEqual({ southMonth: 'chong' });
+		expect(r.data.calibre).toContain('南半球月令对冲');
+	});
+	test('奇门没有工作台参数:如实回报去哪改', async ()=>{
+		const r = await runTool('explain_zeri', { school: 'qimen', time: '2026-03-01 10:00', place: '北京', conditions: { type: 'ju_yinyang', params: { value: 'yang' } }, options: { school: '飞盘' } }, ctx());
+		expect(r.data && r.data.ignoredOptions ? r.data.ignoredOptions[0].reason : (r.message || '')).toMatch(/奇门页|条件/);
+	});
+	test('list_zeri_conditions 回工作台参数目录(键 / 出厂值 / 可选值)', async ()=>{
+		const r = await runTool('list_zeri_conditions', { school: 'qizheng' }, ctx());
+		expect(r.ok).toBe(true);
+		const node = r.data.params.find((x)=>x.key === 'nodeMode');
+		expect(node.default).toBe('northKetuSouthRahu');
+		expect(node.options.map((x)=>x.value)).toEqual(['northKetuSouthRahu', 'northRahuSouthKetu']);
+		const h = await runTool('list_zeri_conditions', { school: 'huangli' }, ctx());
+		expect(h.data.params).toBeUndefined();
+	});
+});
+
+describe('六壬择日参数目录含六壬页的扫描口径四项(方案交回 search_zeri 时不再进 ignoredOptions)', ()=>{
+	it('分昼夜 / 涉害取舍 / 涉害起讫 / 始入课 都在', async ()=>{
+		const { loadZeriParamFields } = require('../aiTools/zeriSchools');
+		const keys = (await loadZeriParamFields('liureng')).map((f)=>f.key);
+		['fenZhouYe', 'seHaiMethod', 'seHaiBoundary', 'shiRuKe'].forEach((k)=>expect(keys).toContain(k));
+	});
+});

@@ -211,7 +211,7 @@
         color: var(--horosa-text-secondary);
         font-size: var(--horosa-fs-caption);
         line-height: 1.5;
-        opacity: 0.82;
+        /* 不再叠 opacity 0.82:11px 小字叠透明后暗色只有 3.9:1,低于正文 4.5:1(WCAG 1.4.3);次要感靠字色与字号 */
     }
 
     /* 三维分列(得令/得地/得势)胶囊行:得=金调、失/不得=弱化;悬浮展开逐维明细 */
@@ -240,7 +240,7 @@
     .horosa-workspace-shell .horosa-bazi-dim-pill.is-miss {
         color: var(--horosa-text-secondary);
         border: 1px dashed var(--horosa-border);
-        opacity: 0.85;
+        /* 「失令」用虚线框区分,不再叠 opacity(暗色 11px 小签只有 4.1:1) */
     }
 
     /* 成败救应徽章行:成格金/破格红/败中复成青/待复核灰 */

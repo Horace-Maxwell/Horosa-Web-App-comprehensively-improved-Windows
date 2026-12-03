@@ -11,7 +11,7 @@ import ChuangChart from '../liureng/ChuangChart';
 import GodChart from '../liureng/GodChart';
 import * as LRConst from '../liureng/LRConst';
 import { getSignZi, LRChart_Circle, LRChart_Square, TaiSui, shortTianJiang, tianJiangShortAttrs} from '../liureng/LRConst';
-import { ZSList, ZhangSheng, } from '../liureng/LRZhangSheng';
+import { ZSList, zhangShengBranchOf, zhangShengKeyShort } from '../liureng/LRZhangSheng';
 import { resolveLiuRengTwelvePanStyle } from '../liureng/LRPanStyle';
 import { HourZi, } from '../gua/GuaConst';
 import { visualFloorPx } from '../../utils/zoomDomain';
@@ -46,7 +46,7 @@ function getStemColor(value){
 		return 'var(--horosa-bazi-earth, #c08a4c)';
 	}
 	if(stem === '庚' || stem === '辛'){
-		return 'var(--horosa-bazi-metal, #eda34a)';
+		return 'var(--horosa-bazi-metal, #aab9c9)';
 	}
 	if(stem === '壬' || stem === '癸'){
 		return 'var(--horosa-bazi-water, #5f8fff)';
@@ -66,7 +66,7 @@ function getBranchColor(value){
 		return 'var(--horosa-bazi-earth, #c08a4c)';
 	}
 	if(branch === '申' || branch === '酉'){
-		return 'var(--horosa-bazi-metal, #eda34a)';
+		return 'var(--horosa-bazi-metal, #aab9c9)';
 	}
 	if(branch === '亥' || branch === '子'){
 		return 'var(--horosa-bazi-water, #5f8fff)';
@@ -97,7 +97,7 @@ class RengChart {
 		this.svgTopgroup = null;
 		this.svg = null;
 
-		this.bgColor = 'var(--horosa-astro-panel, #090b0e)';
+		this.bgColor = 'var(--horosa-astro-panel, #161410)';
 		this.color = 'var(--horosa-liureng-square-line, rgba(231, 189, 117, 0.18))';
 		this.fontSize = 20;
 
@@ -943,7 +943,7 @@ class RengChart {
 			['旺衰', this.getData(this.liureng.season)],
 			['支煞', this.getData(this.liureng.godsZi)],
 			['年煞', this.getYearGods()],
-			[`${this.zhangshengElem}十二长生`, this.getZhangSheng()],
+			[`${zhangShengKeyShort(this.zhangshengElem)}十二长生`, this.getZhangSheng()],
 			['基础神煞', this.getData(this.liureng.gods)],
 			['干煞', this.getData(this.liureng.godsGan)],
 			['月煞', this.getData(this.liureng.godsMonth)],
@@ -960,7 +960,7 @@ class RengChart {
 		}, {});
 		const leftTop = ['行年', '旬日', '旺衰'].map((key)=>byTitle[key]).filter(Boolean);
 		const leftBottom = ['基础神煞', '干煞', '月煞'].map((key)=>byTitle[key]).filter(Boolean);
-		const rightTall = ['支煞', '年煞', `${this.zhangshengElem}十二长生`].map((key)=>byTitle[key]).filter(Boolean);
+		const rightTall = ['支煞', '年煞', `${zhangShengKeyShort(this.zhangshengElem)}十二长生`].map((key)=>byTitle[key]).filter(Boolean);
 
 		if(leftTop.length + leftBottom.length + rightTall.length >= sections.length){
 			const leftW = Math.max(320, Math.min(cord.w * 0.48, cord.w - 360));
@@ -1036,7 +1036,7 @@ class RengChart {
 			['月煞', this.getData(this.liureng.godsMonth)],
 			['支煞', this.getData(this.liureng.godsZi)],
 			['年煞', this.getYearGods()],
-			[`${this.zhangshengElem}十二长生`, this.getZhangSheng()],
+			[`${zhangShengKeyShort(this.zhangshengElem)}十二长生`, this.getZhangSheng()],
 		];
 		const gap = 8;
 		const padX = this.margin / 2;
@@ -1070,7 +1070,7 @@ class RengChart {
 		let x2 = x1 + w;
 		this.drawMetaButton({ x, y, width: w - this.margin/2, height: h * 2 - this.margin }, '支煞', this.getData(this.liureng.godsZi), true);
 		this.drawMetaButton({ x: x1, y: y1, width: w - this.margin/2, height: h * 2 - this.margin }, '年煞', this.getYearGods(), true);
-		this.drawMetaButton({ x: x2, y: y2, width: w - this.margin/2, height: h * 2 - this.margin }, this.zhangshengElem + '十二长生', this.getZhangSheng(), true);
+		this.drawMetaButton({ x: x2, y: y2, width: w - this.margin/2, height: h * 2 - this.margin }, zhangShengKeyShort(this.zhangshengElem) + '十二长生', this.getZhangSheng(), true);
 	}
 
 	getMetaSummary(gods){
@@ -1132,13 +1132,10 @@ class RengChart {
 	}
 
 	getZhangSheng(){
-		let res = ZSList.map((item, idx)=>{
-			let k = this.zhangshengElem + '_' + item;
-			return {
-				key: item,
-				value: ZhangSheng.wxphase[k],
-			};
-		});
+		let res = ZSList.map((item)=>({
+			key: item,
+			value: zhangShengBranchOf(this.zhangshengElem, item),   // 五行或天干(十干长生)
+		}));
 		return res;
 	}
 

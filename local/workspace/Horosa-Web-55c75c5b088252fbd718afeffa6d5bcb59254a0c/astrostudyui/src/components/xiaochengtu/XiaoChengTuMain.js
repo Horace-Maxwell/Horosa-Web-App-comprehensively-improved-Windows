@@ -12,7 +12,7 @@ import { buildPan, zhengTuiText, tuiDao, shuZhan, siXiang, siXiangOfHex, fuDu, z
 import { YONG_GONG_OPTIONS, DI_PAN, ZHONG_GONG_NOTE, SI_XIANG_BASE, SI_XIANG_DEF_TEXT, PI_KOUJING_LABEL, STOCK_QI_GUA_TEXT, GONG_ZHU, GONG_INFO, YAN_PAN_RULES, SHENG_JIANG_TEXT, QU_BI_TEXT, HUI_LIN_TEXT, PANG_TUI_ZONG_TEXT, QI_GUA_TIANDI_TEXT, TIAN_DI_SHU_GAN, TIAN_DI_SHU_GUA, XIAN_TIAN_GUA } from './core/xiaochengtuConst';
 import { saveModuleAISnapshot, clearModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { openKentangCaseDrawer, getKentangSavedCasePayload } from '../../utils/kentangCaseSave';
-import { safeJsonStringifyToStorage, safeJsonParseFromStorage } from '../../utils/safeStorage';
+import { definePageSettings } from '../../utils/pageSettingsStore';
 import SpaceTimePanel, { buildDateTimeFromFields } from '../comp/SpaceTimePanel';
 import { sideSectionIcon } from '../../constants/sideSectionIcons';
 import { subscribeRemoteNongli, timePatchFromDateTime, geoPatchFromRec, snapshotMetaFromFields, buildQiKeTimeLines } from '../../utils/divinationTimeDraft';
@@ -27,6 +27,15 @@ const GUA8 = ['乾', '兑', '离', '震', '巽', '坎', '艮', '坤'];
 const LUOSHU_ROWS = [[4, 9, 2], [3, 5, 7], [8, 1, 6]]; // 洛书九宫排布(5 中宫无卦)
 // piKoujing:「闢(离心)」一象之辞两传本相反 —— zheng=正传(乙本原文:得配害/失配利,默认)、yiwen=异文。
 const DEFAULT_SETTINGS = { qiguaFa: 'manual', qiguaShu: 'tiandi', yongGong: 1, piKoujing: 'zheng' };
+// 排盘设置跨会话保留(全站单源件;旧版自己写的平铺格式读一次即换成统一格式)。
+// 起卦法只留不靠逐卦数字的几档(手动本卦带缺省本卦、大衍 / 摇钱当场起):两数配卦 / 股价起卦离不开每一卦的数,
+// 只留法不留数 = 重开后一个空输入的起法,不进候选(选了照常用,只是不记)。本卦 / 两数 / 开收盘价 / 问事是每一卦的输入,不进。
+export const XIAOCHENGTU_PAGE_SETTINGS = definePageSettings('horosa.xiaochengtu.settings.v1', {
+	qiguaFa: { label: '起卦法', def: 'manual', oneOf: ['manual', 'dayan', 'yaoqian'] },
+	qiguaShu: { label: '配数流派', def: 'tiandi', oneOf: ['tiandi', 'xiantian'] },
+	yongGong: { label: '用宫', def: 1, oneOf: YONG_GONG_OPTIONS.map((o)=>o.value) },
+	piKoujing: { label: '劈卦口诀传本', def: 'zheng', oneOf: ['zheng', 'yiwen'] },
+}, { legacyFlat: true });
 
 /** 卦画(三爻;阳=通条、阴=两段) —— 中栏宫格徽记。 */
 function GuaGlyph({ name }){
@@ -163,9 +172,8 @@ class XiaoChengTuMain extends Component {
 
 	constructor(p){
 		super(p);
-		const stored = safeJsonParseFromStorage(STORE_KEY);
 		this.state = {
-			settings: { ...DEFAULT_SETTINGS, ...(stored || {}) },
+			settings: { ...DEFAULT_SETTINGS, ...XIAOCHENGTU_PAGE_SETTINGS.load() },
 			inputs: { up: '乾', lo: '兑', dongYaosText: '', upNum: null, loNum: null, open: '', close: '', askEvent: '', seed: null, countsText: '', klineBody: null, klineUpper: false, klineLower: false },
 			qi: null, error: '',
 			// [自由起盘] 占问时刻·地点草稿(小成图起卦不吃占时:手动卦/两数/股价;此仅作事盘/AI 快照的时地上下文,不改卦象)。
@@ -284,7 +292,7 @@ class XiaoChengTuMain extends Component {
 	setSettings(patch){
 		const settings = { ...this.state.settings, ...patch };
 		this.setState({ settings }, ()=>{ if(this.state.qi){ this.saveSnap(); } });
-		safeJsonStringifyToStorage(STORE_KEY, settings);
+		XIAOCHENGTU_PAGE_SETTINGS.save(patch);
 	}
 	getPan(){
 		const { qi } = this.state;

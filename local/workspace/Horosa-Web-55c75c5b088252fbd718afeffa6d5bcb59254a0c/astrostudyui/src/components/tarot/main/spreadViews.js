@@ -74,8 +74,9 @@ export const spreadViewMethods = {
 		return (
 			<div key={`${draw.position.i}-${draw.cardId}`} className="horosa-tarot-card" style={{ borderColor: color, cursor: 'pointer' }} title="点击看牌详情" {...pressable(() => this.setState({ detailCard: card }))}>
 				<div className="horosa-tarot-card-pos">{draw.position.label}</div>
-				<div className="horosa-tarot-card-face" style={{ color, transform: draw.isReversed ? 'rotate(180deg)' : 'none' }}>
-					<div className="horosa-tarot-card-visual">
+				{/* 逆位只倒转牌面图案;下面的中英牌名是本软件的说明文字,保持正向可读(与正位牌同一行高对齐) */}
+				<div className="horosa-tarot-card-face" style={{ color }}>
+					<div className="horosa-tarot-card-visual" style={{ transform: draw.isReversed ? 'rotate(180deg)' : 'none' }}>
 						{imgUrl ? <img className="horosa-tarot-card-img" src={imgUrl} alt={cnName} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; const s = e.currentTarget.parentElement.querySelector('.horosa-tarot-card-symbol'); if(s){ s.style.display = ''; } }} /> : null}
 						<span className="horosa-tarot-card-symbol" style={imgUrl ? { display: 'none' } : null}>{card.symbol}</span>
 					</div>

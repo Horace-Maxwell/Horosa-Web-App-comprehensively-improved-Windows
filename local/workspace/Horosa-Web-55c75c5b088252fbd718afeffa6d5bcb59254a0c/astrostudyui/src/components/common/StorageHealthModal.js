@@ -4,7 +4,8 @@
 // 损坏内容留档(某项数据读不出来时原样另存的一份:可导出为文件、确认不需要后删除)。
 import { parseDateTimeMs } from '../../utils/dateTimeParse';
 import React, { useEffect, useState } from 'react';
-import { Modal, Descriptions, Button, Tooltip, Popconfirm, message } from 'antd';
+import { Modal, Descriptions, Button, Tooltip, message } from 'antd';
+import { XQPopconfirm } from '../xq-ui';
 import { safeLocalStorageGet, listCorruptArchives, removeCorruptArchive, listCorruptUnarchivedKeys, abandonCorruptUnarchived } from '../../utils/safeStorage';
 import { getShadowMirrorStatus, getShadowAhead, mergeShadowAhead, discardShadowAhead, shadowAheadCids } from '../../utils/shadowMirror';
 import { listLocalCharts, listLocalChartsTrash } from '../../utils/localcharts';
@@ -175,9 +176,9 @@ export default function StorageHealthModal({ visible, onClose }){
 							<div key={u.key} data-corrupt-unarchived={u.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0' }}>
 								<span style={{ flex: 1 }}>{`${corruptArchiveSourceLabel(u.key)} · ${u.size * 2 < 1024 ? '不到 1 KB' : fmtBytes(u.size * 2)}`}</span>
 								<Button size='small' onClick={()=>exportCorruptArchive({ key: u.key, sourceKey: u.key, at: '' })}>导出原内容</Button>
-								<Popconfirm title='放弃之后本机就没有这份原内容了，只剩你导出的文件。确定已经导出、放弃本机这份？' onConfirm={()=>{ if(abandonCorruptUnarchived(u.key)){ message.success('已放弃本机这份，这一项恢复写入'); }else{ message.error('没能放弃'); } bump(); }}>
+								<XQPopconfirm title='放弃之后本机就没有这份原内容了，只剩你导出的文件。确定已经导出、放弃本机这份？' onConfirm={()=>{ if(abandonCorruptUnarchived(u.key)){ message.success('已放弃本机这份，这一项恢复写入'); }else{ message.error('没能放弃'); } bump(); }}>
 									<Button size='small' danger>已导出，放弃本机这份</Button>
-								</Popconfirm>
+								</XQPopconfirm>
 							</div>
 						))}
 					</Descriptions.Item>
@@ -189,9 +190,9 @@ export default function StorageHealthModal({ visible, onClose }){
 							<div key={a.key} data-corrupt-archive={a.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0' }}>
 								<span style={{ flex: 1 }}>{`${corruptArchiveSourceLabel(a.sourceKey)} · ${fmtArchiveAt(a.at) || '时间不明'} · ${a.size * 2 < 1024 ? '不到 1 KB' : fmtBytes(a.size * 2)}`}</span>
 								<Button size='small' onClick={()=>exportCorruptArchive(a)}>导出为文件</Button>
-								<Popconfirm title='删掉这份留档后就找不回里面的原内容了，建议先导出。确定删除？' onConfirm={()=>{ if(removeCorruptArchive(a.key)){ message.success('已删除这份留档'); }else{ message.error('没能删除'); } bump(); }}>
+								<XQPopconfirm title='删掉这份留档后就找不回里面的原内容了，建议先导出。确定删除？' onConfirm={()=>{ if(removeCorruptArchive(a.key)){ message.success('已删除这份留档'); }else{ message.error('没能删除'); } bump(); }}>
 									<Button size='small' danger>删除</Button>
-								</Popconfirm>
+								</XQPopconfirm>
 							</div>
 						))}
 					</Descriptions.Item>

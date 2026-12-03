@@ -28,7 +28,7 @@ import { getStore } from './storageutil';
 import { isEarlyBootMode } from './backendBootGate';
 
 // 随机起卦(guazhan=六爻)、取现时(planetarium)、流式(aianalysis)、浏览/查询型
-// (astrodata/xuanshi)—— 时间步进不是这些页的交互模型。
+// (astrodata/xuanshi/dianji/verify)—— 时间步进不是这些页的交互模型。
 // ⚠️ Mac 差异化:较 Windows 版多一个 zeri —— 择日页(天星征象搜索+奇门找局工作台)的
 //    fields 全程自持(DivinationChartShell/QimenZeriWorkbench),全局武装读 store.astro.fields
 //    构 /chart 对它是错轴白打;其步进预取由 DivinationChartShell 本地预取器负责,
@@ -37,7 +37,7 @@ import { isEarlyBootMode } from './backendBootGate';
 //    卜 · 其他各技法的自由起盘时间),或压根没有时间轴(资料页、风水、塔罗、合盘)—— 却每次进页都按全局时间武装
 //    6 个 /chart 预取,页面一个都不用,白占排盘引擎一轮。进页不再武装;它们自己的请求不受影响。
 const NO_ARM_TABS = new Set([
-	'guazhan', 'planetarium', 'aianalysis', 'astrodata', 'xuanshi',
+	'guazhan', 'planetarium', 'aianalysis', 'astrodata', 'xuanshi', 'dianji', 'verify',
 	'zeri',
 	'calendar', 'cntradition', 'fengshui', 'tarot', 'relativechart', 'jieqichart', 'cnyibu',
 ]);

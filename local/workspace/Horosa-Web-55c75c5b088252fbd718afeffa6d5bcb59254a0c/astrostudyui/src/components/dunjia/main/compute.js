@@ -15,6 +15,7 @@ import DateTime from '../../comp/DateTime';
 import { convertLatToStr, convertLonToStr } from '../../astro/AstroHelper';
 import { resolveGeoZone } from '../../../utils/timezone';
 import { calcDunJia, fetchQimenPan, isQimenLocalRoute, needJieqiYearSeed, jieqiSeedYears, jieqiSeedSignature, normalizeKinqimenData } from '../DunJiaCalc';
+import { qijuMethodOptionPatch } from '../calc/options';
 import { BAGONG_PALACE_ORDER } from '../DunJiaBaGongRules';
 import { safe, resolveCalcGeo, buildDisplaySolarParams, getNongliKey } from '../qimenPageShared';
 import { DEFAULT_OPTIONS, DUNJIA_PAGE_SETTINGS, normalizeKenQimenOptions } from './options';
@@ -767,14 +768,16 @@ export const computeMethods = {
 			lockDayBoundary(this, 'lateZi');
 		}
 		const nextVal = key === 'timeAlg' ? normalizeTimeAlg(value) : value;
+		// 选「阴盘·时间起局」时隐干连带换(规则见 qijuMethodOptionPatch),两项一起落盘
+		const patch = qijuMethodOptionPatch(key, nextVal, this.state.options);
 		// 用户亲手改的口径 → 落盘(全局广播带 fromGlobal、程序同步带 programmatic,都不落;非设置键会被 store 忽略)。
 		// 独立遁甲页与奇门择日内嵌实例同用(理由见 DUNJIA_PAGE_SETTINGS 注);择日工作台下发口径不经本入口。
 		if(!(opts && (opts.fromGlobal || opts.programmatic))){
-			DUNJIA_PAGE_SETTINGS.save({ [key]: nextVal });
+			DUNJIA_PAGE_SETTINGS.save(patch);
 		}
 		const options = normalizeKenQimenOptions({
 			...this.state.options,
-			[key]: nextVal,
+			...patch,
 		});
 		const nextState = { options };
 		// 切 排盘体例/盘式/起局 → 八宫子选复位到默认宫(右栏各 tab 数据本就随 resolved pan 重算,此处只复位子选避免停留旧宫)。

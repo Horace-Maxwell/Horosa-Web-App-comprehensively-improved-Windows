@@ -18,9 +18,11 @@
     只留展示层,判定禁用。主页另有七档(恒星/赤道/授时历古法等)coverage/帮助明示 gap。
   · 十二宫=回归黄经 12 等分(地支宫,戌宫起白羊,与前端 PALACE_LORD 地支序同源);
     命宫=ASC 所落地支宫(lifeMode=asc 档)。
-  · 罗计=平/真交点两档(nodeType);🔴 罗睺=升交点(swisseph node 直取)、计都=+180°,
-    与 Java QizhengMoiraRuleService「North Node→罗」/AstroConst NORTH_NODE→罗睺/
-    flatlib 全链同口径(曾互换,审查实抓);月孛=平/真远地点(lilithType);
+  · 罗计=平/真交点两档(nodeType)+ 南北两档(nodeMode,与七政页「罗计南北」同值同义):
+    缺省 northKetuSouthRahu = 北计南罗 —— 计都在升交点(swisseph node 直取)、罗睺 = +180°
+    (星命家沿用的旧说);northRahuSouthKetu = 北罗南计(印度占星、清初新法同向)。七政页对盘上
+    两交点按同一档对调 id 后再送 Java 判读规则(QizhengMoiraRuleService「North Node→罗」照表认 id),
+    两条链同口径;月孛=平/真远地点(lilithType);
     紫炁=28 年平行度(flatlib ephem.tools.pcLon 同式,主页盘唯一口径;曾错用
     OSCU_APOG 振荡远地点,与主页差 ~99° 且 lilithType=true 时紫炁≡月孛)。
 """
@@ -45,6 +47,7 @@ MAX_INTERVALS = 1000
 
 
 # 11 曜(七政+四余;键=中文,前端条件参数同名)。
+NODE_MODE_NORTH_RAHU = 'northRahuSouthKetu'   # 北罗南计;缺省 northKetuSouthRahu = 北计南罗
 QIZHENG_BODIES = ['日', '月', '金', '木', '水', '火', '土', '罗睺', '计都', '月孛', '紫炁']
 _SWE = {
     '日': swisseph.SUN, '月': swisseph.MOON, '金': swisseph.VENUS, '木': swisseph.JUPITER,
@@ -66,6 +69,8 @@ class QizhengScanContext(object):
             raise ValueError('su28Mode {0!r} not supported by scan (only 2/3)'.format(self.su28_mode))
         node_type = str(data.get('nodeType') or 'mean').lower()
         self.node_swe = swisseph.TRUE_NODE if node_type == 'true' else swisseph.MEAN_NODE
+        # 罗计南北:只认 northRahuSouthKetu 为北罗南计,其余(含缺省、旧请求没带这一项)= 北计南罗
+        self.north_rahu = str(data.get('nodeMode') or '') == NODE_MODE_NORTH_RAHU
         lilith_type = str(data.get('lilithType') or 'mean').lower()
         self.apog_swe = getattr(swisseph, 'OSCU_APOG', 13) if lilith_type == 'true' else swisseph.MEAN_APOG
         self.combust_orb = float(data.get('combustOrb') or 8.0)
@@ -135,13 +140,12 @@ class QizhengMoment(object):
         if body in _SWE:
             res, _f = swisseph.calc_ut(self.jd, _SWE[body], swisseph.FLG_SWIEPH | swisseph.FLG_SPEED)
             return _norm360(res[0]), res[3]
-        if body == '罗睺':
-            # 🔴 罗睺=升交点直取(Java QizhengMoiraRuleService「North Node→罗」全链同口径)
+        if body in ('罗睺', '计都'):
+            # 升交点直取;北计南罗(缺省)计都在升交点、罗睺在对冲,北罗南计反之
             res, _f = swisseph.calc_ut(self.jd, self.ctx.node_swe, swisseph.FLG_SWIEPH | swisseph.FLG_SPEED)
-            return _norm360(res[0]), res[3]
-        if body == '计都':
-            lon, sp = self._calc('罗睺')
-            return _norm360(lon + 180.0), sp
+            at_ascending = (body == '罗睺') == self.ctx.north_rahu
+            lon = res[0] if at_ascending else res[0] + 180.0
+            return _norm360(lon), res[3]
         if body == '月孛':
             res, _f = swisseph.calc_ut(self.jd, self.ctx.apog_swe, swisseph.FLG_SWIEPH | swisseph.FLG_SPEED)
             return _norm360(res[0]), res[3]

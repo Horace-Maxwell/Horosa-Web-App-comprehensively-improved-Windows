@@ -303,18 +303,18 @@ export default class DoubleMeiyiGuaSym extends Component{
                     </Select>                
                 </Col>
                 <Col span={4}>
-                    <GuaChartDiv value={gua64} height={30} width={40} />
+                    {gua64 ? <GuaChartDiv value={gua64} height={30} width={40} /> : null}
                 </Col>
                 <Col span={12}>{gua64descDom}</Col>   
 
                 <Col span={3}>上互卦</Col>
                 <Col span={2}>
-                    <GuaChartDiv value={huGuaUp} height={20} width={30} />
+                    {huGuaUp ? <GuaChartDiv value={huGuaUp} height={20} width={30} /> : null}
                 </Col>
                 <Col span={7}>{huGuaUp.name}--{huGuaUp.abrname}</Col>
                 <Col span={3}>下互卦</Col>
                 <Col span={2}>
-                    <GuaChartDiv value={huGuaDown} height={20} width={30} />
+                    {huGuaDown ? <GuaChartDiv value={huGuaDown} height={20} width={30} /> : null}
                 </Col>
                 <Col span={7}>{huGuaDown.name}--{huGuaDown.abrname}</Col>
             </Row>
@@ -359,12 +359,12 @@ export default class DoubleMeiyiGuaSym extends Component{
                 { fill ? <div style={{ flex: 'none' }}>{ huguadom }</div> : huguadom }
                 <Row gutter={6} style={fill ? { flex: '1 1 0', minHeight: 0 } : undefined}>
                     <Col span={12} style={colStyle}>
-                        <MeiyiGuaSym value={guaup} height={height} newValue={this.props.newValue} fill={fill}
+                        <MeiyiGuaSym value={guaup} placeholder="上卦" height={height} newValue={this.props.newValue} fill={fill}
                             onChange={this.changeUpValue}
                         />
                     </Col>
                     <Col span={12} style={colStyle}>
-                        <MeiyiGuaSym value={guadown} height={height} newValue={this.props.newValue} fill={fill}
+                        <MeiyiGuaSym value={guadown} placeholder="下卦" height={height} newValue={this.props.newValue} fill={fill}
                             onChange={this.changeDownValue}
                         />
                     </Col>

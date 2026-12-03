@@ -475,6 +475,8 @@ export const dashaPanelMethods = {
 		const stdOpts = DASHA_SYSTEM_OPTIONS.filter((o)=>DASHA_CONDITIONAL_KEYS.indexOf(o.value) < 0 && DASHA_JAIMINI_KEYS.indexOf(o.value) < 0);
 		const condOpts = DASHA_SYSTEM_OPTIONS.filter((o)=>DASHA_CONDITIONAL_KEYS.indexOf(o.value) >= 0);
 		const jaiminiOpts = DASHA_SYSTEM_OPTIONS.filter((o)=>DASHA_JAIMINI_KEYS.indexOf(o.value) >= 0);
+		// 星座大运(Jaimini 族)按座起运,「起点」(某点所在的宿 → 宿主 → 余额)不改这张表;但它仍作用于「五支」页的 Dasha 摘要与条件宿系大运 → 不置灰,给一行看得见的说明
+		const seedIdle = DASHA_JAIMINI_KEYS.indexOf(system) >= 0;
 		const selector = (
 			<div className="horosa-india-dasha-syssel">
 				<div className="horosa-india-dasha-syssel-row">
@@ -528,6 +530,7 @@ export const dashaPanelMethods = {
 					</label>
 				</div>
 				<div className="horosa-india-card-note">年长:{this.dashaYearDaysOf(dashaChartObj)} 日/年(全大运族统一取用)</div>
+				{seedIdle ? <div className="horosa-india-card-note">星座大运从上升(或强座)起运,不取这里的「起点」;起点仍作用于「五支」页的 Dasha 摘要与条件宿系大运</div> : null}
 			</div>
 		);
 		if(this.state.dashaLoading && !dasha){

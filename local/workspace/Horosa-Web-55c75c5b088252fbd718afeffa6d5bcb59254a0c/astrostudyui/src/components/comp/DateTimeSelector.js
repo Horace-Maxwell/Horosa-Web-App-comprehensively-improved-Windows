@@ -834,31 +834,34 @@ class DateTimeSelector extends Component{
 		const showSeconds = this.props.showSeconds !== false;
 		const count = 2 + (showZone ? 1 : 0) + (showSeconds ? 1 : 0);
 		const xl = this.state.narrow ? 12 : Math.floor(24 / count);
+		// 时那一格写成「10点巳」比「0分」「0秒」长:四格并排时时格多给一点(6 / 8 / 5 / 5),免得被截成「10…」;三格时 10 / 7 / 7
+		const SPANS = { 4: { zone: 6, hour: 8, minute: 5, second: 5 }, 3: showZone ? { zone: 7, hour: 10, minute: 7, second: 7 } : { hour: 10, minute: 7, second: 7 } };
+		const span = (k)=>(this.state.narrow ? 12 : ((SPANS[count] && SPANS[count][k]) || xl));
 
 		let zn = this.genZone();
 		let zone = (
-			<Col key="dts-zone" lg={12} xl={xl}>
+			<Col key="dts-zone" lg={12} xl={span('zone')}>
 				{zn}
 			</Col>
 		);
 		
 		let hour = this.genHour();
 		let h = (
-			<Col key="dts-hour" lg={12} xl={xl}>
+			<Col key="dts-hour" lg={12} xl={span('hour')}>
 				{hour}
 			</Col>
 		);
 
 		let minu = this.genMinute();
 		let m = (
-			<Col key="dts-minute" lg={12} xl={xl}>
+			<Col key="dts-minute" lg={12} xl={span('minute')}>
 				{minu}
 			</Col>
 		);
 		
 		let sec = this.genSecond();
 		let s = (
-			<Col key="dts-second" lg={12} xl={xl}>
+			<Col key="dts-second" lg={12} xl={span('second')}>
 				{sec}
 			</Col>
 		);

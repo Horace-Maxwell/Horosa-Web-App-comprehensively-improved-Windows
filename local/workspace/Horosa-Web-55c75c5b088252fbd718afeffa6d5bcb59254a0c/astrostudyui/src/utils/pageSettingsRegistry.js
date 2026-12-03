@@ -137,6 +137,33 @@ export const PAGE_SETTINGS_REGISTRY = [
 		},
 	},
 	{
+		// 这四页的设置件(definePageSettings)都在页面里,控件绑 this.state.settings.X(render 里解构成 settings)/ 灵棋直绑 s.X
+		page: 'lingqi', storageKey: 'horosa.lingqi.settings.v1', file: 'components/lingqi/LingQiMain.js', exportName: 'LINGQI_PAGE_SETTINGS', changeVia: 'stateKey', stateAlias: 's',
+		fields: ['seedMode', 'display', 'category', 'zhuVisible'],
+		exempt: {
+			manualSeed: '手动种子是每一卦的输入',
+			manualMode: '手动摆棋是这一卦的起法(逐卦操作)',
+			question: '所问之事是每一卦的输入',
+		},
+	},
+	{
+		page: 'xiaoliuren', storageKey: 'horosa.xiaoliuren.settings.v1', file: 'components/xiaoliuren/XiaoLiuRenMain.js', exportName: 'XIAOLIUREN_PAGE_SETTINGS', changeVia: 'stateKey', stateAlias: 'settings',
+		fields: ['school', 'showOneThree'],
+		exempt: {},
+	},
+	{
+		page: 'xiaochengtu', storageKey: 'horosa.xiaochengtu.settings.v1', file: 'components/xiaochengtu/XiaoChengTuMain.js', exportName: 'XIAOCHENGTU_PAGE_SETTINGS', changeVia: 'stateKey', stateAlias: 'settings',
+		fields: ['qiguaFa', 'qiguaShu', 'yongGong', 'piKoujing'],
+		exempt: {},
+	},
+	{
+		page: 'feigong', storageKey: 'horosa.feigong.settings.v1', file: 'components/feigong/FeiGongMain.js', exportName: 'FEIGONG_PAGE_SETTINGS', changeVia: 'stateKey', stateAlias: 'settings',
+		fields: ['heKuiKoujing'],
+		exempt: {
+			qiMode: '起支法除占时外都离不开这一局的输入(支 / 数 / 生年支):只留法不留数,重开后会拿缺省输入起一局错盘;随事盘存、载档回填',
+		},
+	},
+	{
 		// 一身多技法:策天飞星 / 演禽 / 一掌经 / 数算诸法(邵子 · 铁板 · 鬼谷分定经 · 北极 · 南极 · 蠢子数 · 参评数 · 河洛理数 · 神数正传)
 		page: 'kinastro', storageKey: 'horosa.kinastro.settings.v1', file: 'components/kinastro/KinAstroMain.js', exportName: 'KINASTRO_PAGE_SETTINGS', changeVia: 'stateKey',
 		fields: ['cetianMethod', 'cetianLunarMode', 'cetianStarOrder', 'cetianShowWuXingJu', 'cetianShowSihua', 'cetianShowFlying', 'cetianShowBrightness', 'cetianShowSolarTerm', 'cetianBrightnessSchool', 'cetianShenGongMode', 'cetianDaxianMode', 'cetianTianluoMode', 'cetianPalaceNameMode', 'cetianLiunianQishaMode', 'cetianShowLiunian', 'cetianShowShensha', 'cetianShowZaYao', 'cetianShowDuanjue', 'cetianShowXiu', 'cetianShowBianyao', 'useKey', 'tiebanMethod', 'tiebanSchool', 'tiebanKeSystem', 'tiebanDayunSteps', 'chunziResultLimit', 'canpingMethod', 'canpingDayun', 'heluoQuHuaGong', 'heluoZiShu', 'heluoJiGong', 'heluoZhiZun', 'heluoPureGanKun', 'heluoLiunianStep2', 'heluoLiuYueMode', 'heluoHuangdiOffset', 'heluoShowLiuRi', 'zhengchuanSchool', 'yizhangjingPreset', 'yizhangjingShunni', 'yizhangjingMingGong', 'yizhangjingDayunLen', 'yizhangjingStartAge', 'yizhangjingXiaoStart', 'yizhangjingXiaoDir', 'yizhangjingAnnual', 'yizhangjingFlowSet', 'yizhangjingTongxian', 'yizhangjingChongfan', 'yizhangjingDingYue', 'yizhangjingLeapRule', 'yizhangjingZaoZi', 'yizhangjingStarNaming', 'yizhangjingDaoTerm', 'yizhangjingGradeSet', 'yizhangjingShensha'],
@@ -178,6 +205,7 @@ export const PAGE_SETTINGS_REGISTRY = [
 		fields: ['westSchool', 'electionParams', 'zodiacal', 'siderealAyanamsa', 'hsys'],
 		exempt: {
 			...sameReason(['topicId', 'tradeSide', 'talismanStar', 'surgeryPart', 'surgeryPartOpposite', 'crisisBase'], '用事类型 / 买卖方 / 护符星 / 手术部位 / 危机盘基准是每一次择日的输入'),
+			natalRecordId: '合参的本命盘是这一次择日选的那一张(随事盘存档),不是页面口径',
 		},
 	},
 	{

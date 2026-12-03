@@ -128,7 +128,7 @@ export function previewImportBackup({
 }
 
 // 精确重复判据:cid 不同但「主检索字段+主时间字段」完全一致 —— 导入第四闸的
-// 识别面(默认跳过防重复灌库;Joplin「不查重全新 ID 追加」是社区长期抱怨的反面教材)。
+// 识别面(默认跳过防重复灌库;「不查重、全换新 ID 追加」会把同一批记录灌两遍)。
 export function isExactDuplicate({ searchField }, item, existing){
 	if(!item || !existing){
 		return false;

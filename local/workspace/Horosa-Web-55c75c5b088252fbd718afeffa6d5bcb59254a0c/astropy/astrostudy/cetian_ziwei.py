@@ -702,18 +702,12 @@ def _get_ziwei_branch(lunar_day: int, wu_xing_ju: int) -> int:
 
 
 def _get_solar_term(jd: float) -> str:
-    """計算出生時刻所處的節氣。"""
+    """計算出生時刻所處的節氣:太陽黃經到達某節氣的度數即入該節氣,直到下一節氣為止。
+    取「最近一個已過的」節氣(立春 315° 起每 15° 一氣);此前取黃經最近的一氣,節氣後半段會錯報成下一氣。"""
     sun_lon = _normalize(swe.calc_ut(jd, swe.SUN)[0][0])
-    closest_term = ""
-    min_diff = 999.0
-    for term_name, term_lon in CETIAN_SOLAR_TERMS.items():
-        diff = abs(sun_lon - term_lon)
-        if diff > 180:
-            diff = 360 - diff
-        if diff < min_diff:
-            min_diff = diff
-            closest_term = term_name
-    return closest_term
+    ordered = sorted(CETIAN_SOLAR_TERMS.items(), key=lambda kv: (kv[1] - 315.0) % 360.0)
+    idx = int(((sun_lon - 315.0) % 360.0) // 15.0) % 24
+    return ordered[idx][0]
 
 
 # ============================================================

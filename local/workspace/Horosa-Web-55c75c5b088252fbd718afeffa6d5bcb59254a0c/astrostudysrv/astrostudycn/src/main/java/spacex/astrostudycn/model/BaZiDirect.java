@@ -7,6 +7,7 @@ import boundless.utility.JsonUtility;
 import spacex.astrostudy.constants.PhaseType;
 import spacex.astrostudy.constants.Polarity;
 import spacex.astrostudy.constants.StemBranch;
+import spacex.astrostudy.helper.BaZiHelper;
 import spacex.astrostudy.helper.JdnHelper;
 import spacex.astrostudy.model.GanZi;
 import spacex.astrostudy.model.godrule.GodRule;
@@ -83,10 +84,7 @@ public class BaZiDirect extends BaZi {
 		this.directAge = this.nextJieSeconds * DirectTimeFactor / (365.25 * 24 * 3600);
 		int sec = ConvertUtility.getValueAsInt(this.nextJieSeconds * DirectTimeFactor);
 		
-		this.directTimeJdn = this.oldBirthJdn;
-		if(this.timeAlg != TimeZiAlg.DirectTime) {
-			this.directTimeJdn = this.birthJdn;
-		}
+		this.directTimeJdn = this.oldBirthJdn;   // 交节距离按绝对时刻算,交运时刻落在当地钟表上
 		this.directTimeJdn += (sec / 3600.0 / 24.0);
 		this.directTime = JdnHelper.getDateFromJdn(this.directTimeJdn, this.zone);
 		String cal = JdnHelper.getDateFromJdn(this.directTimeJdn, this.zone);
@@ -99,20 +97,18 @@ public class BaZiDirect extends BaZi {
 		this.smallDirection = new SmallFateDirect[smallAge + 1];
 		int tmidx = (StemBranch.JiaZiIndex.get(this.fourColumns.time.ganzi) + 1) % 60;
 
-		int[] smallCal = this.birthParts;
-		if(this.timeAlg == TimeZiAlg.DirectTime) {
-			smallCal = this.oldBirthParts;
-		}
+		int[] smallCal = this.oldBirthParts;   // 小运起年按出生的钟表年(与年柱同按绝对时刻)
 		int year = smallCal[0];
-		int yearIdx = StemBranch.JiaZiIndex.get(this.fourColumns.year.ganzi);
 		for(int i=0; i<=smallAge; i++) {
 			String ganzi = StemBranch.JiaZi[tmidx];
 			int y = addHistoricalYears(year, i);
+			// 小运每一格的流年 = 该钟表年的年干支(与大运下的流年同一取法 BaZiHelper.getYearGanzi);
+			// 此前取「年柱序号 + i」,立春前出生的人年柱是上一年,整列流年差一年
+			int yearIdx = StemBranch.JiaZiIndex.get(BaZiHelper.getYearGanzi(y));
 			this.smallDirection[i] = new SmallFateDirect(i, y, yearIdx, ganzi, this.fourColumns.day.stem.cell, phaseType, this);
 			this.smallDirection[i].yearGanzi.setupStarCharger(ming12);
 			this.smallDirection[i].setupGong12();
 			tmidx = (tmidx + 1) % 60;
-			yearIdx = (yearIdx + 1) % 60;
 		}
 		
 		int mainDirJiaziIdx = (monthIdx + 1) % 60;
@@ -139,10 +135,7 @@ public class BaZiDirect extends BaZi {
 		this.directAge = this.prevJieSeconds * DirectTimeFactor / (365.25 * 24 * 3600);
 		int sec = ConvertUtility.getValueAsInt(this.prevJieSeconds * DirectTimeFactor);
 		
-		this.directTimeJdn = this.oldBirthJdn;
-		if(this.timeAlg != TimeZiAlg.DirectTime) {
-			this.directTimeJdn = this.birthJdn;
-		}
+		this.directTimeJdn = this.oldBirthJdn;   // 交节距离按绝对时刻算,交运时刻落在当地钟表上
 		this.directTimeJdn += (sec / 3600.0 / 24.0);
 		this.directTime = JdnHelper.getDateFromJdn(this.directTimeJdn, this.zone);
 		String cal = JdnHelper.getDateFromJdn(this.directTimeJdn, this.zone);
@@ -154,20 +147,18 @@ public class BaZiDirect extends BaZi {
 		
 		this.smallDirection = new SmallFateDirect[smallAge + 1];
 		int tmidx = (StemBranch.JiaZiIndex.get(this.fourColumns.time.ganzi) + 59) % 60;
-		int[] smallCal = this.birthParts;
-		if(this.timeAlg == TimeZiAlg.DirectTime) {
-			smallCal = this.oldBirthParts;
-		}
+		int[] smallCal = this.oldBirthParts;   // 小运起年按出生的钟表年(与年柱同按绝对时刻)
 		int year = smallCal[0];
-		int yearIdx = StemBranch.JiaZiIndex.get(this.fourColumns.year.ganzi);
 		for(int i=0; i<=smallAge; i++) {
 			String ganzi = StemBranch.JiaZi[tmidx];
 			int y = addHistoricalYears(year, i);
+			// 小运每一格的流年 = 该钟表年的年干支(与大运下的流年同一取法 BaZiHelper.getYearGanzi);
+			// 此前取「年柱序号 + i」,立春前出生的人年柱是上一年,整列流年差一年
+			int yearIdx = StemBranch.JiaZiIndex.get(BaZiHelper.getYearGanzi(y));
 			this.smallDirection[i] = new SmallFateDirect(i, y, yearIdx, ganzi, this.fourColumns.day.stem.cell, phaseType, this);
 			this.smallDirection[i].yearGanzi.setupStarCharger(ming12);
 			this.smallDirection[i].setupGong12();
 			tmidx = (tmidx + 59) % 60;
-			yearIdx = (yearIdx + 1) % 60;
 		}
 		
 		int mainDirJiaziIdx = (monthIdx + 59) % 60;

@@ -5,7 +5,7 @@ import { safeLocalStorageSet } from '../../../utils/safeStorage';
 import { Tag } from 'antd';
 import { XQCard as Card, XQTabs as Tabs } from '../../xq-ui';
 import * as LRConst from '../../liureng/LRConst';
-import { liurengWangXiang, judgeKongWang } from '../../liureng/LRZhangSheng';
+import { liurengWangXiang, judgeKongWang, zhangShengKeyShort } from '../../liureng/LRZhangSheng';
 import { buildXiangContext } from '../../liureng/LRXiangDoc';
 import { computeFrontendShenSha, computeYearShenSha, computeMonthShenSha } from '../../liureng/LRShenShaDoc';
 import { detectJianChuan } from '../../liureng/LRJianChuanDoc';
@@ -101,7 +101,7 @@ export const rightTabMethods = {
 				if(cx2.wuxing){ rows.push(['五行', cx2.wuxing + (cx2.wuxingXiang ? `（${cx2.wuxingXiang.keyword}）` : '')]); }
 				if(cx2.direction){ rows.push(['方位', cx2.direction]); }
 				if(cx2.liuqin){ rows.push(['六亲', cx2.liuqin]); }
-				if(cx2.zhangsheng){ rows.push([`${cx2.zhangshengElem}·长生`, cx2.zhangsheng]); }
+				if(cx2.zhangsheng){ rows.push([`${zhangShengKeyShort(cx2.zhangshengElem)}·长生`, cx2.zhangsheng]); }
 				if(cx2.yima){ rows.push(['驿马', cx2.yima]); }
 				if(pin.jiang){ rows.push(['天将', pin.jiang]); }
 				const labelStyle = { color: 'var(--horosa-muted, #8c8c8c)', minWidth: 64, display: 'inline-block' };

@@ -42,7 +42,7 @@ def test_qipan_per_book_2006():
     assert B[c.ziwei_branch] == '巳'
     assert c.wu_xing_ju == 0  # 本書無五行局
     assert c.sihua == {} and c.star_flight == {} and c.active_patterns == []  # 臆造已刪
-    assert c.solar_term_influence == '寒露'  # 僅節氣名,無感傷詩
+    assert c.solar_term_influence == '秋分'  # 僅節氣名,無感傷詩;2006 寒露 10-08 才交(太陽黃經 195°),10-04 仍在秋分(舊取「最近一氣」誤報寒露)
     c_lit = compute_cetian_ziwei_chart(
         2006, 10, 4, 9, 58, 8.0, 30.83, 119.42, 'x', '男', shen_gong_mode='literal')
     assert B[c_lit.shen_gong_branch] == '丑'  # 舊口徑鎖存(安身例 p15-16 直讀)
@@ -102,3 +102,13 @@ def test_brightness_per_book_p112():
     assert bt['毛頭'].get(0) == '廟' and bt['毛頭'].get(3) == '廟'
     assert bt['天異'].get(4) == '樂'
     assert bt['天哭'].get(3) == '旺'
+
+
+def test_solar_term_is_the_one_in_force_not_the_nearest():
+    # 節氣自太陽黃經到達該氣度數起算,至下一氣止:取最近一個已過的,不是黃經最近的
+    import swisseph as swe
+    from astrostudy.cetian_ziwei import _get_solar_term
+    assert _get_solar_term(swe.julday(1990, 5, 18, 2.0)) == '立夏'   # 小滿 1990-05-21 才交
+    assert _get_solar_term(swe.julday(1990, 5, 21, 12.0)) == '小滿'
+    assert _get_solar_term(swe.julday(2026, 2, 3, 12.0)) == '大寒'   # 立春 2026-02-04 交
+    assert _get_solar_term(swe.julday(2026, 2, 5, 12.0)) == '立春'

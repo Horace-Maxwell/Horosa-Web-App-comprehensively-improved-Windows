@@ -1,4 +1,4 @@
-import { projectToDial, midpoint, dialSeparation, cursorReadout, midpointTree, spreadDialAngles, antiscion, contraAntiscion, planetaryPictures, midpointList, spiegelContacts, equalHouseFramework, planetHouse, sumPoint, arcOpening, sumList, differenceList, solarArcDirections, SA_RATE, crossContacts, rectificationHits, compositeChart, midpointHubs } from '../uranianDial';
+import { extendedAxesDistinct, projectToDial, midpoint, dialSeparation, cursorReadout, midpointTree, spreadDialAngles, antiscion, contraAntiscion, planetaryPictures, midpointList, spiegelContacts, equalHouseFramework, planetHouse, sumPoint, arcOpening, sumList, differenceList, solarArcDirections, SA_RATE, crossContacts, rectificationHits, compositeChart, midpointHubs } from '../uranianDial';
 
 test('90°盘投影 = lon mod 90 映 0..360', () => {
 	expect(projectToDial(207.958, 90)).toBeCloseTo(27.958 / 90 * 360, 2); // Cupido fixture ≈111.832
@@ -438,16 +438,29 @@ describe('spiegelContacts 扩展 15° 固定星座镜轴', () => {
 		const withOpts = spiegelContacts(P, 360, 1, { personal: new Set() });
 		expect(JSON.stringify(withOpts)).toBe(JSON.stringify(base360));
 	});
-	test('开启后 360° 模数盘追加 fixed15 行;90° 折叠盘与基本轴重合(同 sep 双行)', () => {
+	test('开启后:盘基不整除 90° 时追加 fixed15 行;整除 90° 时与基本轴重合、不另列(不再同误差出两遍)', () => {
 		const ext360 = spiegelContacts(P, 360, 1, { extendedAxes: true });
 		expect(ext360.length).toBe(1);
 		expect(ext360[0].axis).toBe('fixed15');
 		expect(ext360[0].sep).toBe(0);
-		// 90° 盘:基本轴 160 与 70 折叠同位(160 mod 90=70)→ 基本行也命中,扩展行与之同 sep。
+		// 90° 盘:基本轴 160 与 70 折叠同位(160 mod 90=70)→ 基本行命中;扩展式 90−λ 与之重合,不另列
 		const ext90 = spiegelContacts(P, 90, 1, { extendedAxes: true });
-		expect(ext90.length).toBe(2);
-		expect(ext90.filter((r) => r.axis === 'fixed15').length).toBe(1);
-		expect(ext90[0].sep).toBe(ext90[1].sep);
+		expect(ext90.length).toBe(1);
+		expect(ext90.filter((r) => r.axis === 'fixed15').length).toBe(0);
+		expect(JSON.stringify(ext90)).toBe(JSON.stringify(spiegelContacts(P, 90, 1)));
+		[45, 30, 22.5, 11.25].forEach((b) => {
+			expect(JSON.stringify(spiegelContacts(P, b, 1, { extendedAxes: true }))).toBe(JSON.stringify(spiegelContacts(P, b, 1)));
+		});
+		expect([90, 45, 22.5, 360, 120].map(extendedAxesDistinct)).toEqual([false, false, false, true, true]);
+	});
+	test('另一条 15° 轴(狮子—宝瓶,270−λ):盘基不整除 180° 时也列;整除 180° 时与 90−λ 重合只列一式', () => {
+		const Q = [{ id: 'A', lon: 10.3 }, { id: 'B', lon: 259.7 }];   // 270−10.3=259.7 → B 恰中;90−10.3=79.7 不中
+		const e360 = spiegelContacts(Q, 360, 1, { extendedAxes: true });
+		const f360 = e360.filter((r) => r.axis === 'fixed15');
+		expect(f360.length).toBe(1);
+		expect(f360[0].sep).toBeCloseTo(0, 9);   // 此前只算 90−λ,这一对漏掉
+		const e180 = spiegelContacts(Q, 180, 1, { extendedAxes: true });
+		expect(e180.filter((r) => r.axis === 'fixed15').length).toBe(1);                  // 180° 盘上 270−λ ≡ 90−λ,只出一行
 	});
 });
 

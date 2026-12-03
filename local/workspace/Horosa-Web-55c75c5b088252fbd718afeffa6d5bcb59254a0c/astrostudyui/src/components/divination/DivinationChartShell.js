@@ -79,6 +79,15 @@ function stepDt(dt, unit, dir){
 	return nd;
 }
 
+// 宿主可给 saveOmitExtraKeys:页面「存为事盘」时不随 extra 存下去的键(载入的事盘可能带着只对建档那一刻作数的键,
+// 页面存的事盘按定义以页面所见为准 —— 如世俗盘的问事时刻对 castTime / castTimeFor)。不给 = 原样存。
+function omitExtraKeys(extra, keys){
+	if(!Array.isArray(keys) || !keys.length || !extra || typeof extra !== 'object'){ return extra; }
+	const out = { ...extra };
+	keys.forEach((k)=>{ delete out[k]; });
+	return out;
+}
+
 // 卜卦盘 / 择日盘 共用的自包含三栏页（左设置+调时 / 中圆盘 / 右判断）。
 // 时间/地点/设置全部用本地 state，独立于「占星」主盘，不回灌父级 astro model。
 class DivinationChartShell extends Component{
@@ -204,7 +213,7 @@ class DivinationChartShell extends Component{
 				dispatch: this.props.dispatch,
 				fields: this.state.fields,
 				module: this.props.saveModule,
-				extra: this.state.extra,
+				extra: omitExtraKeys(this.state.extra, this.props.saveOmitExtraKeys),
 				aiSnapshot,
 			});
 		}finally{
@@ -675,7 +684,7 @@ class DivinationChartShell extends Component{
 				</XQButton>
 				{(this.props.dispatch && this.props.saveModule) ? (
 					<XQButton size="small" iconName="save" onClick={this.saveCase} style={{ marginTop: 6 }}>
-						存为事件盘
+						存为事盘
 					</XQButton>
 				) : null}
 			</div>

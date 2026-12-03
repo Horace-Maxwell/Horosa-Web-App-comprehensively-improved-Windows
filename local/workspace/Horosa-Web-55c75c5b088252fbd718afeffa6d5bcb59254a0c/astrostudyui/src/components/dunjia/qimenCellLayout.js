@@ -142,7 +142,7 @@ function itemSpecs(c, g){
 	const specs = [];
 	const style = g.style || 'ruby';
 	if(c.anGan){
-		const title = `暗干 ${c.anGan}${c.anZhi ? ` · 暗支 ${c.anZhi}` : ''}`;
+		const title = `${g.titlePrefix || ''}暗干 ${c.anGan}${c.anZhi ? ` · 暗支 ${c.anZhi}` : ''}`;
 		const words = [word(c.anGan)].concat(c.anZhi ? [word(c.anZhi)] : []);
 		const forms = [];
 		if(g.anPrefix){ forms.push({ tokens: [word('暗', true)].concat(words) }); }
@@ -170,7 +170,7 @@ function itemSpecs(c, g){
 		// 推演标记要的是整条链:先保全部标记,放不下才只留第一个(其余进 title,图例与右栏卡仍有)
 		const forms = [{ tokens: tags.map(tok), sep: TAG_GAP_EM }];
 		if(tags.length > 1){ forms.push({ tokens: [tok(tags[0])], short: true }); }
-		specs.push({ key: 'tuiYan', kind: 'tag', forms, formFirst: true, title: tags.map(describeTuiYanTag).join('；') });
+		specs.push({ key: 'tuiYan', kind: 'tag', forms, formFirst: true, title: `${g.titlePrefix || ''}${tags.map(describeTuiYanTag).join('；')}` });
 	}
 	return specs;
 }
@@ -279,6 +279,51 @@ export function sanshiSideGeometry({ unitPx, scale, cell }){
 			}
 			: { sideAll: { ...rect(pad, pad, U - pad, U - pad), ax: U / 2, valign: 'center' } },
 		plan: both ? { anGan: ['sideTop'], tuiYan: ['sideBottom'] } : { anGan: ['sideAll'], tuiYan: ['sideAll'] },
+		avoid: [],
+	};
+}
+
+// 三式盘盘心(六壬四课三传那一块)的排字尺寸 —— 盘与下面的盘心几何共用这一份(纯函数;boardSize = 盘的设计边长)。
+//   盘心块边长 = 盘边 × 33.4%(含 1.6px 边线);四课、三传各三行,六行合占盘心可用高度约 85%,字号随盘缩放。
+export const SANSHI_CENTER = { ratio: 0.334, border: 1.6, edge: 2 };
+export function sanshiCenterMetrics(boardSize){
+	const B = boardSize || 500;
+	const centerPx = Math.max(140, Math.round(B * SANSHI_CENTER.ratio));
+	const availableH = Math.max(90, centerPx - SANSHI_CENTER.edge * 2);
+	const centerScale = clamp((boardSize || 600) / 600, 0.62, 1.35);
+	const targetTextH = Math.max(72, Math.round(availableH * 0.85));
+	const linePx = clamp(Math.round(targetTextH / 6), 12, 52);
+	const txtSize = clamp(Math.min(Math.round(linePx * 0.95), Math.round(30 * centerScale)), 11, 46);
+	return { centerPx, linePx, sectionH: linePx * 3, txtSize, edgePad: SANSHI_CENTER.edge };
+}
+// 奇门中五宫在三式盘上没有自己的格子(盘心画的是六壬)。暗干起法把暗干排入中五宫时(时干加值使·飞布 / 满盘旋转飞),
+// 这个暗干、以及落到中宫的推演标记,放在盘心里本来空着的两块:
+//   右上 = 四课(靠左上,四列各 1.02em、列缝 1px、三行)的右侧、三传的上方;
+//   左下 = 三传(靠右下,三列各 1.02em、三行)的左侧、四课的下方。
+// 暗干先试右上、推演标记先试左下,各自放不下再试另一块;都放不下才收起(进 title,右栏卡片仍有全文)。
+// 写法与格旁空格同一套(前缀小「暗」、同一首选字号);坐标系 = 盘心块的内容区(边线以内)。
+export function sanshiCenterGeometry({ boardSize, scale }){
+	const B = boardSize || 500;
+	const m = sanshiCenterMetrics(B);
+	const W = B * SANSHI_CENTER.ratio - SANSHI_CENTER.border * 2;
+	const E = m.edgePad;
+	const U = B / 9;
+	const safe = Math.max(3, Math.round(U * 0.07 * 10) / 10);
+	const minor = clamp(Math.round(U * 0.2 * 10) / 10, 8, 13);
+	const ke = { x: E, y: E, w: 4 * 1.02 * m.txtSize + 3, h: m.sectionH };
+	const chuanW = 3 * 1.02 * m.txtSize;
+	const chuan = { x: W - E - chuanW, y: W - E - m.sectionH, w: chuanW, h: m.sectionH };
+	const tr = rect(right(ke) + safe, E + safe, W - E - safe, Math.min(bottom(ke), chuan.y - safe));
+	const bl = rect(E + safe, Math.max(bottom(ke) + safe, chuan.y), chuan.x - safe, W - E - safe);
+	return {
+		w: W, h: W, scale, safe, style: 'ruby', anPrefix: true, titlePrefix: '奇门中五宫 ',
+		minorFont: minor, tagFont: Math.max(8, Math.round(minor * 0.92 * 10) / 10),
+		ke, chuan,
+		slots: {
+			centerTopRight: { ...tr, ax: tr.x + tr.w / 2, valign: 'center' },
+			centerBottomLeft: { ...bl, ax: bl.x + bl.w / 2, valign: 'center' },
+		},
+		plan: { anGan: ['centerTopRight', 'centerBottomLeft'], tuiYan: ['centerBottomLeft', 'centerTopRight'] },
 		avoid: [],
 	};
 }

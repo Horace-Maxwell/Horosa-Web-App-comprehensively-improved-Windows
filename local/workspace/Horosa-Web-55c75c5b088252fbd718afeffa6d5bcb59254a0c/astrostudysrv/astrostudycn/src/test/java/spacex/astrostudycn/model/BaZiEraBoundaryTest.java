@@ -6,6 +6,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import spacex.astrostudy.constants.PhaseType;
+import spacex.astrostudy.helper.BaZiHelper;
 import spacex.astrostudycn.constants.TimeZiAlg;
 
 /**
@@ -54,5 +55,18 @@ public class BaZiEraBoundaryTest {
 		for (int i = 0; i < 12; i++) {
 			Assert.assertEquals(1990 + i, bz.smallDirection[i].year);
 		}
+	}
+
+	// 小运每一格的流年 = 那一年的年干支(与大运下的流年同一取法);立春前出生(年柱是上一年)此前整列差一年
+	@Test
+	public void smallLuckYearGanziFollowsCalendarYear() {
+		for (String birth : new String[] {"1990-01-20 10:00:00", "1990-05-18 10:00:00", "-0005-01-20 10:00:00"}) {
+			BaZiDirect bz = direct(birth);
+			for (int i = 0; i < 12; i++) {
+				SmallFateDirect sd = bz.smallDirection[i];
+				Assert.assertEquals(birth + " 第 " + i + " 格", BaZiHelper.getYearGanzi(sd.year), sd.yearGanzi.ganzi);
+			}
+		}
+		Assert.assertEquals("庚午", direct("1990-01-20 10:00:00").smallDirection[0].yearGanzi.ganzi);
 	}
 }

@@ -9,6 +9,7 @@
 
 // ── 通用 CSV 模板导入(自家规格自家定,最可靠通道) ────────────────────────────────
 // 模板列:姓名,性别(男/女/空),生辰(YYYY-MM-DD HH:mm[:ss]),时区(+08:00 可空),纬度,经度,地点
+import { OUTCOME_LABEL, outcomeStatusOf } from './caseOutcomeStatus';
 const CSV_BIRTH_RE = /^-?\d{1,5}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/;
 export function parseCsvCharts(text){
 	const records = [];
@@ -201,6 +202,13 @@ export function recordsToMarkdown(records, kind){
 		}
 		if(r.memo){
 			out.push('', `> ${`${r.memo}`.split('\n').join('\n> ')}`);
+		}
+		// 事盘的断语与结果(见 utils/caseOutcome.js;没记过的不写)
+		if(!isChart && (r.askCategory || (r.judgment && r.judgment.text) || (r.outcome && r.outcome.status && r.outcome.status !== 'pending'))){
+			const o = r.outcome || {};
+			if(r.askCategory){ out.push(`- 问事类别：${r.askCategory}`); }
+			if(r.judgment && r.judgment.text){ out.push(`- 当时的断语：${r.judgment.text}${r.judgment.at ? `（记于 ${r.judgment.at}）` : ''}`); }
+			out.push(`- 结果：${OUTCOME_LABEL[outcomeStatusOf(r)]}${o.date ? ` · 应期 ${o.date}` : ''}${o.note ? ` · ${o.note}` : ''}`);
 		}
 		if(Array.isArray(r.journal) && r.journal.length){
 			out.push('', '**断事日志**', '');

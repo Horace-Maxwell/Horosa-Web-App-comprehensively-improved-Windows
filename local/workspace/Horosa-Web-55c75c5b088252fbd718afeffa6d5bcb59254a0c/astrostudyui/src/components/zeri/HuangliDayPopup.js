@@ -3,10 +3,12 @@
 import { buildHuangliDay } from '../../components/calendar/huangliDay';
 import HuangLiDayCard from '../calendar/HuangLiDayCard';
 import { ZeriFloatClose } from './ZeriFloatPanel';
+import { useRef } from 'react';
 import { useEscapeClose } from '../../utils/useEscapeClose';
 
 export default function HuangliDayPopup({ row, onClose }){
-	useEscapeClose(onClose, !!row);   // 遮罩是 presentation(不进 Tab 序),键盘用户按 Esc 关
+	const rootRef = useRef(null);
+	useEscapeClose(onClose, !!row, rootRef);   // 遮罩是 presentation(不进 Tab 序),键盘用户按 Esc 关;页签切走看不见时不吞别页的 Esc
 	if(!row){
 		return null;
 	}
@@ -20,7 +22,7 @@ export default function HuangliDayPopup({ row, onClose }){
 		}
 	}
 	return (
-		<div className="horosa-zeri-daycard-mask" onClick={onClose} role="presentation">
+		<div ref={rootRef} className="horosa-zeri-daycard-mask" onClick={onClose} role="presentation">
 			<div className="horosa-zeri-float horosa-zeri-daycard" onClick={(e)=>e.stopPropagation()} role="presentation">
 				<div className="horosa-zeri-float-head">
 					<span className="horosa-zeri-float-title">{row.start}{row.days > 1 ? ` ~ ${row.end}` : ''} · 日课</span>

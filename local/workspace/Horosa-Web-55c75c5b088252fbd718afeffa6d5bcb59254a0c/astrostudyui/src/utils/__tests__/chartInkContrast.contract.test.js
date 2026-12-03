@@ -195,7 +195,8 @@ const CHART_VAR_TEXT = [
 	'--horosa-ziwei-kinastro-liunian',
 	'--horosa-liureng-square-main', '--horosa-liureng-square-muted', '--horosa-liureng-square-jiang', '--horosa-liureng-square-accent',
 ];
-const CHART_VAR_NON_TEXT = /^--horosa-(ziwei-(duigong-line|house-line|chart-bg|sanhe-bg|duigong-bg|selected-bg)|liureng-square-(line|center-bg|active-bg))$/;
+// 运限选中芯片(chip-sel-*)不压在盘面底上:芯片字在芯片实底上 ≥ 4.5:1 由 themeContrastContract「实底上的字」成对算
+const CHART_VAR_NON_TEXT = /^--horosa-(ziwei-(duigong-line|house-line|chart-bg|sanhe-bg|duigong-bg|selected-bg|chip-sel-(top|bottom|fg|shadow))|liureng-square-(line|center-bg|active-bg))$/;
 describe('② 盘面主题变量 · 紫微四化徽标', ()=>{
 	it('主题块里每个盘面变量都登记了(画字 / 非字)', ()=>{
 		const all = new Set([...Object.keys(LIGHT), ...Object.keys(DARK), ...Object.keys(CLASSIC)].filter((k)=>/^--horosa-(ziwei-|liureng-square-)/.test(k)));
@@ -567,7 +568,7 @@ function scanFile(abs, srcOverride){
 const LOCAL_PALETTES = [
 	{ file: 'components/guolao/GuoLaoMoiraWheel.less', root: '.horosa-guolao-moira-wheel', prefix: '--moira-', bg: '--moira-bg',
 		nonText: /^--moira-(bg|line|tooltip-bg|tooltip-border|pale)$/, pairs: { '--moira-tooltip-text': '--moira-tooltip-bg' },
-		pageBg: { light: '#fdfbf6', dark: '#090b0e' } },
+		pageBg: { light: '#fdfbf6', dark: '#161410' } },
 ];
 describe('②′ 组件自带的盘面调色板', ()=>{
 	const blockOf = (t, sel)=>{ const i = t.indexOf(`${sel} {`); if(i < 0){ return null; } const j = t.indexOf('}', i); const out = {}; t.slice(t.indexOf('{', i) + 1, j).replace(/(--[\w-]+)\s*:\s*([^;]+);/g, (m, k, v)=>{ out[k] = v.trim(); return m; }); return out; };

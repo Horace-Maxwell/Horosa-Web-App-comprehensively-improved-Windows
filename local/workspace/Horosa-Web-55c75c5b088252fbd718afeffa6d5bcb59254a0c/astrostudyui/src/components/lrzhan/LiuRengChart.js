@@ -249,7 +249,7 @@ class LiuRengChart extends Component{
 		let chartstyle = {
 			width: this.props.width ? this.props.width : '100%',
 			height: this.props.height ? this.props.height : '100%',
-			backgroundColor: 'var(--horosa-astro-panel, #090b0e)',
+			backgroundColor: 'var(--horosa-astro-panel, #161410)',
 		};
 
 		if(this.props.style){

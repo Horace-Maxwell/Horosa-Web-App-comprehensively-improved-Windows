@@ -7,7 +7,7 @@ describe('盘面细节设置进源层缓存签名', ()=>{
 
 	it('缺省设置不改签名;改了任一项签名就变', ()=>{
 		const base = sourceContextCacheStamp();
-		expect(base.formatVersion.startsWith('2:')).toBe(true);
+		expect(Number(base.formatVersion.split(':')[0])).toBeGreaterThanOrEqual(2);   // 2 起含「盘面细节」段(之后改源层文字再升版)
 		CHART_DETAIL_SETTINGS.save({ detailLunar: 'tithi' });
 		const changed = sourceContextCacheStamp();
 		expect(changed.calibreSig).not.toBe(base.calibreSig);

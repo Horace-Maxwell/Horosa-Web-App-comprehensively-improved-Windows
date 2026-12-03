@@ -57,12 +57,21 @@ describe('紫微择日(扫描口径读紫微设置单例;点结果行不回写�
 		ZWEngineOptions.huoling = 'nanpai';
 		expect(stale(h)).toBe(false);
 	});
-	test('页面口径进扫描之前存的旧存案(不带页面键):设置是出厂值 → 不亮;设置改过 → 亮', ()=>{
+	test('页面口径进扫描之前存的旧存案(不带页面键)按当时的出厂值补:设置是当时的出厂值 → 不亮;改过 → 亮', ()=>{
 		const h = mkHost(ZM.default);
+		// 当时的出厂值:月马、命主按生年支(天马 / 命主的缺省后来改按《全书》)
+		ZWEngineOptions.tianmaBasis = 'month';
+		ZWEngineOptions.lifeMasterBy = 'year_branch';
 		loadCase('ziweizeri', { cfg: CFG, tree: h.state.tree, options: { timeAlg: 1, gender: 1 }, results: RESULTS });
 		expect(restoreZeriWorkbenchFromCase(h, 'ziweizeri')).toBe(true);
 		expect(stale(h)).toBe(false);
 		ZWEngineOptions.starSet = 'north18';
+		expect(stale(h)).toBe(true);
+	});
+	test('🔴 旧存案(不带页面键)对今天的出厂值:天马 / 命主口径已不同 → 亮过期', ()=>{
+		const h = mkHost(ZM.default);
+		loadCase('ziweizeri', { cfg: CFG, tree: h.state.tree, options: { timeAlg: 1, gender: 1 }, results: RESULTS });
+		expect(restoreZeriWorkbenchFromCase(h, 'ziweizeri')).toBe(true);
 		expect(stale(h)).toBe(true);
 	});
 	test('出厂值表与紫微设置单例的出厂值逐键相同', ()=>{
@@ -200,7 +209,9 @@ test('紫微:过期提示写明本结果的排盘口径与现在的紫微设置(
 	expect(note).toContain('火铃');
 	expect(note).toContain('现在是');
 	expect(ziweiStaleCalibreNote(now, now)).toBe('');
-	expect(ziweiStaleCalibreNote({ timeAlg: 1, gender: 1 }, now)).toBe('');   // 旧存案不带页面键 = 出厂口径
+	// 旧存案不带页面键 = 当时的出厂口径(月马 / 生年支命主):对今天的出厂口径写明两者
+	expect(ziweiStaleCalibreNote({ timeAlg: 1, gender: 1 }, now)).toContain('月马');
+	expect(ziweiStaleCalibreNote({ timeAlg: 1, gender: 1 }, ziweiZeriScanOptions(base, { ...ZWEngineOptions, tianmaBasis: 'month', lifeMasterBy: 'year_branch' }))).toBe('');
 	const t = require('../../../utils/__tests__/helpers/zeriWorkbenchSource').readWorkbench('ZiweiZeriWorkbench.js');   // 派文件 + 共用壳(结果表过期提示在壳里)
 	expect(t).toContain('{staleCalibreNote ? <div className="horosa-zeri-stale-calibre"');
 });

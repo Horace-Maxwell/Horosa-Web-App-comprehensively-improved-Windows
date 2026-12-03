@@ -3,7 +3,7 @@
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import { XQButton as Button, XQSelect as Select, XQSideSection } from '../../xq-ui';
 import * as AstroConst from '../../../constants/AstroConst';
-import { PAIPAN_OPTIONS, ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS, qijuMethodOptionsFor, qijuMethodSelectValue, KONG_MODE_OPTIONS, MA_MODE_OPTIONS, YIXING_OPTIONS, SCHOOL_OPTIONS, ZHIRUN_LEAP_OPTIONS, CHART_CATEGORY_OPTIONS, GODS_PRESET_OPTIONS, ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS, SHIFT_ZHIFU_OPTIONS, DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS, YEARJIA_JU_OPTIONS, qijuMethodUsesJieqiFa, FEI_MEN_ZHONG_CAN_LABELS, MIX_LAYER_LABELS, mixLayerDefaultLabel } from '../../dunjia/DunJiaCalc';
+import { PAIPAN_OPTIONS, ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS, qijuMethodOptionsFor, qijuMethodSelectValue, KONG_MODE_OPTIONS, MA_MODE_OPTIONS, YIXING_OPTIONS, SCHOOL_OPTIONS, ZHIRUN_LEAP_OPTIONS, CHART_CATEGORY_OPTIONS, GODS_PRESET_OPTIONS, ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS, SHIFT_ZHIFU_OPTIONS, DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS, YEARJIA_JU_OPTIONS, qijuMethodUsesJieqiFa, FEI_MEN_ZHONG_CAN_LABELS, MIX_LAYER_LABELS, mixLayerDefaultLabel, godsPresetApplies } from '../../dunjia/DunJiaCalc';
 import DateTime from '../../comp/DateTime';
 import SpaceTimePanel from '../../comp/SpaceTimePanel';
 import { getHousesOption } from '../../comp/CompHelper';
@@ -169,7 +169,7 @@ class SanShiInputPanel extends Component{
 						    且在时家选了阴盘再切年家会锁死在阴盘、报数定局继续生效却退不出去。 */}
 						<label className="horosa-sanshi-select-field">
 							<span>起局</span>
-							<Select size="small" value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)} onChange={(v)=>this.props.onOptionChange('qijuMethod', v)}>
+							<Select size="small" value={qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod)} onChange={(v)=>this.props.onOptionChange('qijuMethod', v)} onSelect={(v)=>{ if(v === qijuMethodSelectValue(opt.paiPanType, opt.qijuMethod) && v !== opt.qijuMethod){ this.props.onOptionChange('qijuMethod', v); } }} dropdownMatchSelectWidth={false}>
 								{qijuMethodOptionsFor(opt.paiPanType).map((item)=><Option key={item.value} value={item.value}>{item.label}</Option>)}
 							</Select>
 						</label>
@@ -278,7 +278,7 @@ class SanShiInputPanel extends Component{
 						) : null}
 						<label className="horosa-sanshi-select-field">
 							<span>八神取神</span>
-							<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} onChange={(v)=>this.props.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
+							<Select size="small" value={opt.godsPreset || 'baihu_xuanwu'} disabled={!godsPresetApplies(opt)} title={godsPresetApplies(opt) ? undefined : '飞盘 / 神层取飞的九神按飞布本身取神,八神取神不起作用'} onChange={(v)=>this.props.onOptionChange('godsPreset', v)} dropdownMatchSelectWidth={false}>
 								{GODS_PRESET_OPTIONS.map((item)=><Option key={`gp_${item.value}`} value={item.value}>{item.label}</Option>)}
 							</Select>
 						</label>
@@ -290,8 +290,8 @@ class SanShiInputPanel extends Component{
 						</label>
 						<label className="horosa-sanshi-select-field">
 							<span>暗干</span>
-							<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.props.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false}>
-								{ANGAN_MODE_OPTIONS.map((item)=><Option key={`ag_${item.value}`} value={item.value}>{item.label}</Option>)}
+							<Select size="small" value={opt.anGanMode || 'off'} onChange={(v)=>this.props.onOptionChange('anGanMode', v)} dropdownMatchSelectWidth={false} optionLabelProp="label">
+								{ANGAN_MODE_OPTIONS.map((item)=><Option key={`ag_${item.value}`} value={item.value} label={item.short || item.label}>{item.label}</Option>)}
 							</Select>
 						</label>
 						<label className="horosa-sanshi-select-field">

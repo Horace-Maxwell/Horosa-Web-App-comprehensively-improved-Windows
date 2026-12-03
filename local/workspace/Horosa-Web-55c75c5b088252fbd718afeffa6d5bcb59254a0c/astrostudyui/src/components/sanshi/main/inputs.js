@@ -12,6 +12,7 @@ import { sendScopedFields } from '../../../utils/scopedFieldsSink';
 import { safe } from '../../dunjia/qimenPageShared';
 import { normalizeAscRaMode } from '../../../utils/ascRaMode';
 import { normalizeKenQimenOptions, SANSHI_PAGE_SETTINGS, SANSHI_RECALC_OPTION_KEYS } from './options';
+import { qijuMethodOptionPatch } from '../../dunjia/calc/options';
 import { normalizeTimeAlg, normalizeZoneOffset } from './format';
 import { buildOuterData } from './outerRing';
 
@@ -167,16 +168,18 @@ export const inputMethods = {
 			}
 			// 用户亲手改的口径 → 落盘(全局广播带 fromGlobal,不落;非设置键会被 store 忽略)。
 			// 太乙流派是一张表:只落这次亲手改的那个子键(opts.subKey),以库里那份为底 —— 当前 state 里的表可能刚被事盘回灌过。
+			// 奇门起局换成「阴盘·时间起局」时隐干连带换(与独立奇门页同一规则 qijuMethodOptionPatch)
+			const patch = qijuMethodOptionPatch(key, value, this.state.options);
 			if(!(opts && opts.fromGlobal) && this.usesSavedSettings()){
 				if(key === 'taiyiSchool' && opts && opts.subKey){
 					SANSHI_PAGE_SETTINGS.saveMapEntry('taiyiSchool', opts.subKey, (value || {})[opts.subKey]);
 				}else{
-					SANSHI_PAGE_SETTINGS.save({ [key]: value });
+					SANSHI_PAGE_SETTINGS.save(patch);
 				}
 			}
 			const options = normalizeKenQimenOptions({
 				...(this.state.options || {}),
-				[key]: value,
+				...patch,
 			});
 		this.setState({ options }, ()=>{
 			if(key === 'after23NewDay' || key === 'lateZiHourUseNextDay' || key === 'paiPanType' || key === 'qijuMethod'){

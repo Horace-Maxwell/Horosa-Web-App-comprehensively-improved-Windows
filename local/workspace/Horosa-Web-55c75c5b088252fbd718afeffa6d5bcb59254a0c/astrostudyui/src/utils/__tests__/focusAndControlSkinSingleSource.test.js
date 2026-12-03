@@ -54,7 +54,9 @@ describe('焦点环单一口径', ()=>{
 			expect(t).toMatch(/role="presentation"/);
 			expect(t).not.toMatch(/tabindex/i);
 		});
-		expect((html.match(/role="tab"[^>]*tabindex="0"/g) || []).length).toBe(2);
+		// 页签列只占一个 Tab 停点(当前页签;WAI-ARIA APG《Tabs》),其余页签 tabindex=-1、用方向键走到
+		expect((html.match(/role="tab"[^>]*tabindex="0"/g) || []).length).toBe(1);
+		expect((html.match(/role="tab"[^>]*tabindex="-1"/g) || []).length).toBe(1);
 	});
 	it('地点选择:点击直接挂在触发按钮上,不再外包一层可聚焦的 span', ()=>{
 		const GeoCoordModal = require('../../components/amap/GeoCoordModal').default;

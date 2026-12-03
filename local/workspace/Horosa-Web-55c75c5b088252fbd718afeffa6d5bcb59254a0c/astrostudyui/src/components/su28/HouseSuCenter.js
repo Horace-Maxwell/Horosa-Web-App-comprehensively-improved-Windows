@@ -72,6 +72,12 @@ class HouseSuCenter extends HouseSu{
 		if(evlfz < fz){
 			fz = evlfz;
 		}
+		// 宽度也要放得下:最长的一行(含左右各一字的边距)不出框 —— 此前只按高度定字号,「四柱:…时」一行在窄框里越过框线
+		if(this.width > 0){
+			const longest = data.reduce((m, t)=>Math.max(m, `${t}`.length), 1);
+			const evlw = this.width / (longest + 2) / 0.95;
+			if(evlw < fz){ fz = evlw; }
+		}
 		let x = this.x + fz;
 		let y = this.y + fz*2;
 		let h = fz + this.margin * 2;

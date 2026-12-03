@@ -6,7 +6,9 @@
 // 结果行跳盘/判读/概览恒用冻结值,不受此后面板改动影响;_scanUiJson 指纹驱动 resultsStale 黄条。
 import { Component } from 'react';
 import DunJiaMain, { dunjiaFactoryOptions } from '../dunjia/DunJiaMain';
+import { applyQijuMethodPatch } from '../dunjia/DunJiaCalc';
 import QimenZeriWorkbench from './QimenZeriWorkbench';
+import { zeriGeoFromPick } from './zeriHostUtils';
 import ZeriHostEntry from './ZeriHostEntry';
 import DateTime from '../comp/DateTime';
 import { getStore } from '../../utils/storageutil';
@@ -42,6 +44,7 @@ export default class QimenZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: 0,
 		};
 		this.unmounted = false;
@@ -136,10 +139,12 @@ export default class QimenZeriMain extends Component{
 		if(hasResults){
 			next.results = zeri.results;
 			next.truncated = !!zeri.truncated;
+			next.cancelled = zeri.cancelled && typeof zeri.cancelled === 'object' ? { at: `${zeri.cancelled.at || ''}` } : null;   // 中途取消的部分结果仍标明
 		}else{
 			// 存案没带结果:清成「没扫过」(与其它择日宿主同,见 zeriCaseRestore);此前会话里上一次的结果照留,判读却按存案口径
 			next.results = null;
 			next.truncated = false;
+			next.cancelled = null;
 		}
 		// 按行号缓存的判读(工作台「详情」按 扫描代次:行号 取)换代,否则上一轮那一行的判读套到存案的同一行上
 		next.scanEpoch = (this.state.scanEpoch || 0) + 1;
@@ -298,32 +303,15 @@ export default class QimenZeriMain extends Component{
 		this.setState(patch);
 	}
 
-	onDraftOptionsChange(options){
-		this.setState({ draftOptions: { ...options } });
+	onDraftOptionsChange(options, meta){
+		// 起局换成 / 换走「阴盘·时间起局」时连带盘式 / 寄宫 / 八神 / 暗干(与奇门页左栏同一规则)
+		this.setState((s)=>({ draftOptions: { ...applyQijuMethodPatch(s.draftOptions, options, meta) } }));
 	}
 
 	onGeoChange(rec){
-		if(!rec){
-			return;
-		}
-		// GeoCoordModal 原始 rec(gpsLng/lng 键)与方案库归一形({gpsLon,...})双形兼容。
-		if(rec.gpsLng !== undefined || rec.lng !== undefined){
-			const gpsLat = rec.gpsLat !== undefined ? rec.gpsLat : rec.lat;
-			const gpsLon = rec.gpsLng !== undefined ? rec.gpsLng : rec.lng;
-			this.setState({
-				geo: {
-					...(this.state.geo || {}),
-					gpsLat,
-					gpsLon,
-					lat: convertLatToStr(gpsLat),
-					lon: convertLonToStr(gpsLon),
-					pos: rec.name || (this.state.geo && this.state.geo.pos) || '',
-					zone: rec.zone !== undefined && rec.zone !== null ? rec.zone : (this.state.geo && this.state.geo.zone),
-				},
-			});
-			return;
-		}
-		this.setState({ geo: { ...(this.state.geo || {}), ...rec } });
+		// 选地点 → 时区按新地点在时间范围起始日求(zeriHostUtils.zeriGeoFromPick,九家同一口径)
+		const geo = zeriGeoFromPick(this.state.geo, rec, this.state.cfg && this.state.cfg.startDate);
+		if(geo){ this.setState({ geo }); }
 	}
 
 	buildGeoParams(geo){
@@ -411,6 +399,7 @@ export default class QimenZeriMain extends Component{
 		}
 		// 运行代次:找局途中载入存案会作废这一次,之后的进度 / 结果 / 收尾都不再写
 		const run = beginScanRun(this);
+		this._scanAt = '';
 		this._abort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort(){ this.signal.aborted = true; } };
 		this.setState({
 			scanning: true,
@@ -418,6 +407,7 @@ export default class QimenZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: this.state.scanEpoch + 1,
 		});
 		try{
@@ -431,6 +421,7 @@ export default class QimenZeriMain extends Component{
 					if(this.unmounted || !scanRunIsCurrent(this, run)){
 						return;
 					}
+					this._scanAt = (p && p.at) || this._scanAt;   // 已扫到的那一刻(取消时写明只扫到哪)
 					this.setState({ progress: p, results: p.partial && p.partial.length ? p.partial : this.state.results });
 				},
 			});
@@ -445,7 +436,8 @@ export default class QimenZeriMain extends Component{
 				return;
 			}
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false, progress: null }, ()=>{ markPanelReady('zeri'); });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 存案 / 快照都写「只扫到 某刻」,不冒充完整结果)
+				this.setState({ scanning: false, progress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } }, ()=>{ markPanelReady('zeri'); });
 			}else{
 				this.setState({ scanning: false, progress: null, scanErr: (e && e.message) || '找局失败' }, ()=>{ markPanelReady('zeri'); });
 			}
@@ -534,6 +526,7 @@ export default class QimenZeriMain extends Component{
 				tree: this._scanUiTree || this.state.tree,	// 冻结树:与命中行同源(活树曾致条件描述≠结果,复审 F5)
 				results: this.state.results,
 				truncated: this.state.truncated,
+				cancelled: this.state.cancelled,
 				explainAt: (row)=>this.explainRowSync(row),   // 前 N 行判读树(全局可配)
 			});
 			return extra ? `${baseText}\n\n${extra}` : baseText;
@@ -556,8 +549,10 @@ export default class QimenZeriMain extends Component{
 				geo: geo ? { ...geo } : null,
 				options: options ? { ...options } : null,
 				tree: JSON.parse(JSON.stringify(tree)),
-				results: Array.isArray(this.state.results) ? this.state.results.slice(0, 200) : null,
+				// 结果全量存(与其余八家同):此前只存前 200 行却不标截断,载回显示「共 200 个」
+				results: Array.isArray(this.state.results) ? this.state.results : null,
 				truncated: !!this.state.truncated,
+				...(this.state.cancelled && Array.isArray(this.state.results) ? { cancelled: { at: `${this.state.cancelled.at || ''}` } } : {}),
 			},
 		};
 	}
@@ -613,6 +608,7 @@ export default class QimenZeriMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

@@ -31,6 +31,7 @@ import { buildTianxingSnapshot } from '../../divination/zeri/tianxingSnapshot';
 import ConditionBuilderModal from './ConditionBuilderModal';
 import { defaultAfter23NewDay } from '../../utils/dayBoundary';
 import { toSlashDate, datePartOf } from '../../utils/dateStrSafe';
+import { resolveGeoZone } from '../../utils/timezone';
 
 const TabPane = XQTabs.TabPane;
 
@@ -95,6 +96,7 @@ export default class TianxingElectionMain extends Component{
 			scanErr: '',
 			// horosa_zeri_render_slice_v1(W3b-Z2):右栏页签受控化(FreezeSubTab 需要 activeKey)。
 			sideTab: '1',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 		};
 		this._abort = null;
 		this._scanGeo = null;
@@ -143,6 +145,11 @@ export default class TianxingElectionMain extends Component{
 			if(s.cfgSeeded){
 				return { searchOpen: true };
 			}
+			// 左栏那张盘的时区是它那一刻的(夏令时可能不同):有经纬就按时间段起始日求、标「按地点自动」(之后随起始日重求)
+			const lat = Number(fv('gpsLat'));
+			const lon = Number(fv('gpsLon'));
+			const auto = Number.isFinite(lat) && Number.isFinite(lon) && fv('gpsLat') !== undefined && fv('gpsLon') !== undefined
+				? resolveGeoZone({ gpsLat: lat, gpsLng: lon }, s.cfg.startDate) : null;
 			return {
 				searchOpen: true,
 				cfgSeeded: true,
@@ -151,7 +158,8 @@ export default class TianxingElectionMain extends Component{
 					gpsLat: fv('gpsLat'),
 					gpsLon: fv('gpsLon'),
 					pos: fv('pos') || '',
-					zone: fv('zone') || '+08:00',
+					zone: auto || fv('zone') || '+08:00',
+					zoneAuto: !!auto,
 					hsys: Number(fv('hsys') || 0),
 					zodiacal: Number(fv('zodiacal') || 0),
 					siderealAyanamsa: fv('siderealAyanamsa') || '',
@@ -232,12 +240,16 @@ export default class TianxingElectionMain extends Component{
 		this._scanEpoch = (this._scanEpoch || 0) + 1;
 		// 冻结 UI 树(详情面「设定」列配冻结判读树)+ 失配指纹并入 cfg(改时间段/地点/黄道/宫制也亮黄条,九家同律)
 		this._scanUiTree = JSON.parse(JSON.stringify(this.state.tree));
+		this._scanCfg = { ...this.state.cfg };   // 冻结时段 / 地点 / 盘面:快照的「征象搜索配置」与命中区间同一次(九家同律)
 		this._scanUiJson = this.currentUiJson();
 		pushHistory(this.state.cfg, this.state.tree);
 		// 运行代次:只认最后一次开始的扫描(取消后立刻重扫、或卸载后,上一轮晚到的进度 / 结果 / 收尾不再写)
 		const run = beginScanRun(this);
 		this._abort = new AbortController();
-		this.setState({ scanning: true, scanErr: '', progress: null, results: null, truncated: false });
+		this._scanAt = '';
+		// 开扫即作废上一轮的快照判读(缓存清空 + 推进代次;理由同七政 / 印度宿主)
+		this._explainEpoch = (this._explainEpoch || 0) + 1;
+		this.setState({ scanning: true, scanErr: '', progress: null, results: null, truncated: false, cancelled: null, snapshotExplains: null });
 		try{
 			const out = await runScan({
 				base,
@@ -246,6 +258,7 @@ export default class TianxingElectionMain extends Component{
 				onProgress: (p) => {
 					if(this._unmounted || !scanRunIsCurrent(this, run)){ return; }
 					// 流式:部分区间边扫边上屏(重叶多段扫描时结果区不再空白)
+					this._scanAt = (p && p.at) || this._scanAt;
 					const patch = { progress: p };
 					if(p && p.partial){ patch.results = p.partial; }
 					this.setState(patch);
@@ -257,11 +270,27 @@ export default class TianxingElectionMain extends Component{
 		}catch(e){
 			if(this._unmounted || !scanRunIsCurrent(this, run)){ return; }
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false, progress: null });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 快照写「只扫到 某日」,不冒充完整结果)
+				this.setState({ scanning: false, progress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } }, ()=>{
+					this.prefetchSnapshotExplains(this.state.results);   // 部分结果也按本轮口径预取前 N 行判读
+				});
 				return;
 			}
 			this.setState({ scanning: false, progress: null, scanErr: e.message || '扫描失败' });
 		}
+	}
+
+	// AI 快照的搜索段:有结果时取扫描冻结的口径与条件树 —— 活树 / 活配置改过就与命中区间对不上(此前取活值;九家早已取冻结值)
+	aiSnapshotCtx(){
+		const hasResults = Array.isArray(this.state.results);
+		return {
+			cfg: (hasResults && this._scanCfg) || this.state.cfg,
+			tree: (hasResults && this._scanUiTree) || this.state.tree,
+			results: this.state.results,
+			truncated: this.state.truncated,
+			cancelled: this.state.cancelled,
+			explainAt: (row, i)=>(this.state.snapshotExplains ? this.state.snapshotExplains[i] || null : null),   // 预取缓存
+		};
 	}
 
 	cancelScan(){
@@ -502,13 +531,7 @@ export default class TianxingElectionMain extends Component{
 					showAstroMeaning={this.props.showAstroMeaning}
 					dispatch={this.props.dispatch}
 					saveModule="tianxing"
-					buildAiSnapshot={(chart, fields, extra) => buildTianxingSnapshot(chart, fields, extra, {
-						cfg: this.state.cfg,
-						tree: this.state.tree,
-						results: this.state.results,
-						truncated: this.state.truncated,
-						explainAt: (row, i)=>(this.state.snapshotExplains ? this.state.snapshotExplains[i] || null : null),   // 预取缓存
-					})}
+					buildAiSnapshot={(chart, fields, extra) => buildTianxingSnapshot(chart, fields, extra, this.aiSnapshotCtx())}
 					renderLeftExtra={(args) => this.renderLeftExtra(args)}
 					renderRight={(args) => this.renderRight(args)}
 				/>
@@ -534,6 +557,7 @@ export default class TianxingElectionMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

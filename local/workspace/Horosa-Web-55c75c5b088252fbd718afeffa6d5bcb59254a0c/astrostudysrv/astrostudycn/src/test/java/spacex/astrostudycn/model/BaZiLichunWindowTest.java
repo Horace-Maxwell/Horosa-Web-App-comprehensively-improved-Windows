@@ -2,6 +2,8 @@ package spacex.astrostudycn.model;
 
 import org.junit.Assert;
 import org.junit.Test;
+import spacex.astrostudy.helper.NongliHelper;
+import spacex.astrostudy.model.NongLi;
 
 import spacex.astrostudy.constants.PhaseType;
 import spacex.astrostudy.model.FourColumns;
@@ -61,28 +63,35 @@ public class BaZiLichunWindowTest {
 	}
 
 	@Test
-	public void solarTimeCrossingLichunAddsNoExtraYear() {
+	public void solarTimeDoesNotMoveLichun() {
 		// 126°38′E:真太阳时约 +10 分、平太阳时约 +24 分;1990 年立春 02-04 10:14(+08:00)。
-		// 钟表 10:08 在立春前,换算后在立春后 → 庚午戊寅(此前换算跨立春再进一年 → 辛未庚寅)
-		Assert.assertEquals("庚午戊寅", yearMonth(direct("1990-02-04 10:08:00", ZONE, "126e38", "45n45", TimeZiAlg.RealSun)));
-		Assert.assertEquals("庚午戊寅", yearMonth(direct("1990-02-04 10:08:00", ZONE, "126e38", "45n45", TimeZiAlg.LocalMao)));
+		// 交节是天文瞬间:钟表 10:08 这一刻在立春前,三种时间算法年柱、月柱都是己巳丁丑(换算只改日柱、时柱)
+		Assert.assertEquals("己巳丁丑", yearMonth(direct("1990-02-04 10:08:00", ZONE, "126e38", "45n45", TimeZiAlg.RealSun)));
+		Assert.assertEquals("己巳丁丑", yearMonth(direct("1990-02-04 10:08:00", ZONE, "126e38", "45n45", TimeZiAlg.LocalMao)));
 		Assert.assertEquals("己巳丁丑", yearMonth(direct("1990-02-04 10:08:00", ZONE, "126e38", "45n45", TimeZiAlg.DirectTime)));
+		// 钟表 10:20 在立春后:三种算法都是庚午戊寅
+		Assert.assertEquals("庚午戊寅", yearMonth(direct("1990-02-04 10:20:00", ZONE, "126e38", "45n45", TimeZiAlg.RealSun)));
+		Assert.assertEquals("庚午戊寅", yearMonth(direct("1990-02-04 10:20:00", ZONE, "126e38", "45n45", TimeZiAlg.DirectTime)));
 	}
 
 	@Test
-	public void shiftedBirthOutsideClockWindowRefetches() {
-		// 87°36′E 真太阳时 / 平太阳时约 −2 小时:1990 年芒种 06-06 06:46(+08:00)后 40 分钟出生,换算后在交节前
-		// → 辛巳月,不再报「节气窗不够」;八字、六壬、四柱农历同一口径
-		for (TimeZiAlg alg : new TimeZiAlg[] {TimeZiAlg.RealSun, TimeZiAlg.LocalMao}) {
-			Assert.assertEquals(alg.name(), "庚午辛巳", yearMonth(direct("1990-06-06 07:26:30", ZONE, "87e36", "43n48", alg)));
+	public void farWestSolarTimeKeepsAbsoluteJie() {
+		// 87°36′E 真太阳时 / 平太阳时约 −2 小时:1990 年芒种 06-06 06:46(+08:00)后 40 分钟出生。
+		// 交节按出生的绝对时刻比:已过芒种 → 壬午月(换算后的视时虽在 06:46 前,也不退回辛巳);八字、六壬、四柱农历同一口径
+		for (TimeZiAlg alg : new TimeZiAlg[] {TimeZiAlg.RealSun, TimeZiAlg.LocalMao, TimeZiAlg.DirectTime}) {
+			Assert.assertEquals(alg.name(), "庚午壬午", yearMonth(direct("1990-06-06 07:26:30", ZONE, "87e36", "43n48", alg)));
 			LiuReng lr = new LiuReng(1, "1990-06-06 07:26:30", ZONE, "87e36", "43n48", alg, false, "日", true, true);
 			lr.calculate(PhaseType.ShuiTu);
-			Assert.assertEquals(alg.name(), "庚午辛巳", yearMonth(lr));
+			Assert.assertEquals(alg.name(), "庚午壬午", yearMonth(lr));
 			OnlyFourColumns of = new OnlyFourColumns(1, "1990-06-06 07:26:30", ZONE, "87e36", "43n48", true, BaZiGender.Male, alg, false, true);
 			FourColumns fc = (FourColumns) of.getNongli().get("bazi");
-			Assert.assertEquals(alg.name(), "庚午辛巳", fc.year.ganzi + fc.month.ganzi);
+			Assert.assertEquals(alg.name(), "庚午壬午", fc.year.ganzi + fc.month.ganzi);
 		}
-		// 换算后仍在交节后:壬午月
-		Assert.assertEquals("庚午壬午", yearMonth(direct("1990-06-06 10:36:30", ZONE, "87e36", "43n48", TimeZiAlg.RealSun)));
+		// 钟表在交节前:辛巳月
+		Assert.assertEquals("庚午辛巳", yearMonth(direct("1990-06-06 06:30:00", ZONE, "87e36", "43n48", TimeZiAlg.RealSun)));
+		// 共用农历入口(/nongli/time 等)同口径:真太阳时的节气年、月柱、所在节气按钟表时刻,不随视时退回小满
+		NongLi nl = NongliHelper.getNongLi(1, "1990-06-06 07:26:30", ZONE, "87e36", true, false, true);
+		Assert.assertEquals("壬午", nl.monthGanZi);
+		Assert.assertEquals("芒种", nl.jieqi);
 	}
 }

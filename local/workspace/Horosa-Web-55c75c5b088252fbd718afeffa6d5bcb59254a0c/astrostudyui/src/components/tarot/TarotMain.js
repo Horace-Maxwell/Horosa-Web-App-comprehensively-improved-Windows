@@ -37,6 +37,8 @@ class TarotMain extends Component{
 			spreadType: DEFAULT_SPREAD,
 			seedMode: 'random', manualSeed: 0, question: '',
 			reading: null, lastSeed: '', rightPanelTab: 'overview',
+			// 实体牌局:drawn = 这一局按报出的牌面成阵([{ id, reversed }],null = 洗牌抽牌);drawnInput = 左栏「实体牌」录入格([{ sid, reversed }])
+			drawn: null, drawnInput: [],
 			useReversals: dd.reversals, useDignities: dd.dignities, variant: dd.variant, showCorrespondences: dd.showCorrespondences,
 			sig: { mode: 'none', gender: 'male', age: 30, sign: '', manualId: 'wands_king' },
 			birth: { year: '', month: '', day: '', refYear: '' },
@@ -118,6 +120,7 @@ class TarotMain extends Component{
 						return (
 							<QuickDockBar
 								page="tarot"
+								kind="bu"
 								className="horosa-tarot-quick-dock"
 								hasResult={dc.hasResult !== undefined ? !!dc.hasResult : false}
 								primary={dc.primary}

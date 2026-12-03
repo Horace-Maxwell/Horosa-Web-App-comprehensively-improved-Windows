@@ -289,8 +289,13 @@ class JinKouPanChart {
 		const y = option.y;
 		const w = option.w;
 		const h = option.h;
-		const fontSize = option.fontSize ? option.fontSize : 16;
+		const baseFont = option.fontSize ? option.fontSize : 16;
 		const padding = option.padding !== undefined ? option.padding : 6;
+		// 放不下先缩字号(到 baseFont 的 70%、不小于 10px),还放不下才截成「…」—— 此前直接截,贵神 / 将神名成了「天…」「功…」
+		const rawLen = option.text === undefined || option.text === null ? 0 : `${option.text}`.length;
+		const room = Math.max(1, w - padding * 2);
+		const fitFont = rawLen > 0 ? room / (rawLen * 0.95) : baseFont;
+		const fontSize = Math.max(Math.min(baseFont, fitFont), Math.max(10, Math.round(baseFont * 0.7)));
 		const align = option.align ? option.align : 'center';
 		const color = option.color ? option.color : AstroConst.AstroColor.TextStroke;
 		const fontWeight = option.fontWeight ? option.fontWeight : (option.bold ? 650 : 400);

@@ -126,3 +126,47 @@ describe('③ 延迟写与导出 / 恢复', ()=>{
 		expect(onDrop).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('④ 合并前本机那份坏了:先留档再合并,留不成档就跳过', ()=>{
+	const KEY = 'horosa.dianji.notes.v1';
+	const incoming = JSON.stringify([{ id: 'n1', book: 'b', updatedAt: 1 }]);
+	const archives = ()=>Object.keys(window.localStorage).filter((k)=>k.indexOf(`horosa.corrupt.${KEY}.`) === 0);
+	it('🔴 本机这把键读不出来:预览写明、不留档;恢复先把坏原串原样另存一份,再按备份写入', async ()=>{
+		window.localStorage.setItem(KEY, '{坏了');
+		const m = { format: FMT, version: 2, raw: { [KEY]: incoming } };
+		const pre = row(previewUnifiedRestore(m), KEY);
+		expect(pre.detail).toContain('读不出来');
+		expect(archives()).toEqual([]);
+		const res = row(await restoreUnifiedBackup(m), KEY);
+		expect(res.ok).toBe(true);
+		expect(res.detail).toContain('另存一份留档');
+		expect(archives().map((k)=>window.localStorage.getItem(k))).toEqual(['{坏了']);
+		expect(JSON.parse(window.localStorage.getItem(KEY)).map((x)=>x.id)).toEqual(['n1']);
+	});
+	it('🔴 形状不对(该是列表却是对象)同样算坏;删除日志、回收站同一口径', async ()=>{
+		window.localStorage.setItem(KEY, '{"a":1}');
+		window.localStorage.setItem('horosa.deleted.log.v1', 'not json');
+		window.localStorage.setItem('horosa.localCharts.trash.v1', '{"x":1}');
+		const m = { format: FMT, version: 2, raw: { [KEY]: incoming, 'horosa.deleted.log.v1': '[]' }, trash: { charts: '[]' } };
+		await restoreUnifiedBackup(m);
+		expect(archives().length).toBe(1);
+		expect(Object.keys(window.localStorage).filter((k)=>k.indexOf('horosa.corrupt.horosa.deleted.log.v1.') === 0).length).toBe(1);
+		expect(Object.keys(window.localStorage).filter((k)=>k.indexOf('horosa.corrupt.horosa.localCharts.trash.v1.') === 0).length).toBe(1);
+	});
+	it('🔴 留不成档(写满了):不合并,本机坏原串原样留着,结果行如实写', async ()=>{
+		window.localStorage.setItem(KEY, '{坏了');
+		const proto = Object.getPrototypeOf(window.localStorage);
+		const orig = proto.setItem;
+		const spy = jest.spyOn(proto, 'setItem').mockImplementation(function(k, v){
+			if(`${k}`.indexOf('horosa.corrupt.') === 0){ const e = new Error('full'); e.name = 'QuotaExceededError'; e.code = 22; throw e; }
+			return orig.call(this, k, v);
+		});
+		try{
+			const res = row(await restoreUnifiedBackup({ format: FMT, version: 2, raw: { [KEY]: incoming } }), KEY);
+			expect(res.ok).toBe(false);
+			expect(res.detail).toContain('没有合并');
+		}finally{ spy.mockRestore(); }
+		expect(window.localStorage.getItem(KEY)).toBe('{坏了');
+		expect(archives()).toEqual([]);
+	});
+});

@@ -62,7 +62,7 @@ class ZiWeiChart extends Component{
 			tooltipId: 'div' + randomStr(8),
 		};
 
-		this.zwchart = new ZWChart(svgid, null, this.props.fields, this.state.tooltipId, this.props.onTipClick, this.props.onCenterInfoClick);
+		this.zwchart = new ZWChart(svgid, null, this.props.fields, this.state.tooltipId, this.props.onTipClick, this.props.onCenterInfoClick, (name)=>{ if(typeof this.props.onTaijiChange === 'function'){ this.props.onTaijiChange(name); } });
 
 		this.drawChart = this.drawChart.bind(this);
 		this.handleResize = this.handleResize.bind(this);

@@ -33,13 +33,14 @@ class RichEditor extends Component{
 
 	render(){
 		let height = this.props.height ? this.props.height : 400;
-		let edheight = height - 20;
 		let readonly = this.props.readOnly ? true : false;
 		let val = this.props.value ? this.props.value : '';
 
+		// 外框一圈主题边线;工具条与正文上下排,正文占满剩下的高度、自己滚(此前外框是 3px 立体凹边、正文高 = 外框高 − 20,
+		// 没扣掉 42px 的工具条 → 正文溢出外框,下面多出一个空框;工具条边线是写死的浅灰,暗色下很扎眼)
 		return (
-			<div className={styles.scrollbar} style={{height: height, borderStyle:'inset'}}>
-				<ReactQuill style={{height: edheight}}
+			<div className={`horosa-rich-editor ${styles.scrollbar}`} style={{height: height}}>
+				<ReactQuill
 					theme="snow" 
 					readOnly={readonly}
 					placeholder={this.props.placeholder}

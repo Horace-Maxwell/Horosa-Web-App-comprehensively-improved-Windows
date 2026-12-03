@@ -129,7 +129,7 @@ export const createCelebrityChartTool = {
 		if(dup){
 			// 已有的那条在归档里:如实说(此前只说「已存在」,用户在默认列表里找不到)
 			const archived = dup.archived === true;
-			return { ok: true, data: { cid: dup.cid, created: false, duplicate: true, persisted: recordStorePersisted('chart'), ...(archived ? { archived: true } : {}), record: { name: dup.name, birth: dup.birth, zone: dup.zone, pos: dup.pos } }, message: archived ? `该名人的档案「${dup.name}」已存在,在归档里(星盘列表切到「已归档」视图可见),未重复新建` : `已存在该名人的档案「${dup.name}」,未重复新建`, summary: `已有档案 ${dup.name}` };
+			return { ok: true, data: { cid: dup.cid, created: false, duplicate: true, persisted: recordStorePersisted('chart'), ...(archived ? { archived: true } : {}), record: { name: dup.name, birth: dup.birth, zone: dup.zone, pos: dup.pos } }, message: archived ? `该名人的档案「${dup.name}」已存在,在归档里(命盘列表切到「已归档」视图可见),未重复新建` : `已存在该名人的档案「${dup.name}」,未重复新建`, summary: `已有档案 ${dup.name}` };
 		}
 		// 与名人库页「加入命盘」同一构造(备注来源行 / 分组 / 时辰未知说明 / 新盘缺省设置 + 代次标记)
 		const base = {

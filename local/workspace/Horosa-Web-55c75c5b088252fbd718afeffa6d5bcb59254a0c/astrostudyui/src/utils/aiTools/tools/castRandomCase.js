@@ -8,6 +8,7 @@ import { caseFieldSnapshot } from '../../kentangCaseSave';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../dayBoundary';
 import { normalizeGender } from '../normalize/gender';
 import { resolveCaseTimePlace, persistCaseRecord } from './createCaseRecord';
+import { caseDefaultEvent } from '../../caseDefaultTitle';
 import { castDivinationCaseTool } from './castDivinationCase';
 import { GUIDE, aiOriginOf } from './_shared';
 
@@ -101,7 +102,7 @@ export const castRandomCaseTool = {
 		try{ snapshot = `${(await ctxMod.regenerateCaseTechniqueSnapshot(recordLike, type, { module: type, options })) || ''}`.trim(); }catch(e){ snapshot = ''; }
 		if(!snapshot){ return { ok: false, code: 'E_CAST_BACKEND_FAILED', message: `${LABELS[type]}没起出来(部分技法需本机计算服务在线)`, retryable: true }; }
 		const fieldsLike = { after23NewDay: { value: defaultAfter23NewDay() }, lateZiHourUseNextDay: { value: defaultLateZiHourUseNextDay() } };
-		const event = `${args.event || `${LABELS[type]}占断 ${divTime.slice(0, 16)}`}`.trim();
+		const event = `${args.event || caseDefaultEvent(type, divTime) || `${LABELS[type]}占断 ${divTime}`}`.trim();   // 缺省标题与页面同式(见 utils/caseDefaultTitle)
 		const values = { event, caseType: type, divTime, zone: z.zone, lat: geo.lat, lon: geo.lon, gpsLat: geo.gpsLat, gpsLon: geo.gpsLon, pos, memo: args.question || undefined,
 			payload: { module: type, version: 1, savedAt: new Date().toISOString(), fieldSnapshot: caseFieldSnapshot(fieldsLike), createdBy: 'ai-assistant', options, snapshot, randomCast: { ...randomCast, method: 'seed' } },
 			sourceModule: type, aiOrigin: aiOriginOf(ctx, 'cast_random_case', {}) };

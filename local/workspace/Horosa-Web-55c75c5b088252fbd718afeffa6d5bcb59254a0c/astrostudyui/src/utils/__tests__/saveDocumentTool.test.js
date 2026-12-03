@@ -68,3 +68,53 @@ test('🔴 用户按工具名禁用了 cast_technique:save_document kind=techniq
 	expect([r.ok, r.code]).toEqual([false, 'E_APPROVAL_DENIED']);
 	expect(written).toEqual([]);
 });
+
+describe('档案与对话的数据格式', ()=>{
+	const localcharts = require('../localcharts');
+	const localcases = require('../localcases');
+	const textOf = (i)=>Buffer.from(written[i].b64, 'base64').toString('utf8');
+	test('命盘存 csv / ndjson / json / md:内容是选中的那几条;json 是档案页「导出备份」的同一信封', async ()=>{
+		const a = localcharts.upsertLocalChart({ name: '导出甲', birth: '1990-01-01 08:00:00', zone: '+08:00', memo: '备注甲' });
+		const b = localcharts.upsertLocalChart({ name: '导出乙', birth: '1991-02-02 09:00:00', zone: '+08:00' });
+		const csv = await runTool('save_document', { kind: 'records', format: 'csv' }, ctx());
+		expect([csv.ok, csv.data.records, /\.csv$/.test(csv.data.fileName)]).toEqual([true, 2, true]);
+		expect(textOf(0)).toContain('导出甲'); expect(textOf(0)).toContain('备注甲'); expect(textOf(0)).toContain('导出乙');
+		const nd = await runTool('save_document', { kind: 'records', format: 'ndjson', recordIds: [b.cid] }, ctx());
+		expect(nd.data.records).toBe(1);
+		expect(textOf(1).split('\n').map((l)=>JSON.parse(l).name)).toEqual(['导出乙']);
+		await runTool('save_document', { kind: 'records', format: 'json', recordIds: [a.cid] }, ctx());
+		const env = JSON.parse(textOf(2));
+		expect([env.format, env.total, env.charts.map((r)=>r.cid)]).toEqual([localcharts.exportLocalChartsBackup().format, 1, [a.cid]]);
+		expect(localcharts.validateLocalChartsBackup(env).ok).toBe(true);   // 能在档案页导回
+		await runTool('save_document', { kind: 'records', format: 'md' }, ctx());
+		expect(textOf(3)).toContain('# 命盘档案');
+	});
+	test('事盘分开导;编号不在这一类里 / 没有档案 / 格式配不上 → 如实拒', async ()=>{
+		const c = localcases.upsertLocalCase({ event: '问面试', caseType: 'liureng', divTime: '2026-11-20 10:00:00', zone: '+08:00' });
+		const ok = await runTool('save_document', { kind: 'records', format: 'csv', recordKind: 'case' }, ctx());
+		expect(ok.ok).toBe(true);
+		expect(textOf(0)).toContain('问面试');
+		const cross = await runTool('save_document', { kind: 'records', format: 'csv', recordIds: [c.cid] }, ctx());
+		expect([cross.ok, cross.code]).toEqual([false, 'E_RECORD_NOT_FOUND']);
+		expect((await runTool('save_document', { kind: 'records', format: 'docx' }, ctx())).code).toBe('E_ARGS_INVALID');
+		expect((await runTool('save_document', { kind: 'technique', format: 'csv', technique: 'bazi', source: { kind: 'timepoint' } }, ctx())).code).toBe('E_ARGS_INVALID');
+		expect(written.length).toBe(1);
+	});
+	test('档案含备注:外部客户端要先开「私人内容可读」', async ()=>{
+		localcharts.upsertLocalChart({ name: '私', birth: '1990-01-01 08:00:00', zone: '+08:00' });
+		setPrivateReadEnabled(false);
+		const r = await runTool('save_document', { kind: 'records', format: 'csv' }, ctx('mcp'));
+		expect([r.ok, r.code, written.length]).toEqual([false, 'E_TOOL_DISABLED', 0]);
+		setPrivateReadEnabled(true);
+		expect((await runTool('save_document', { kind: 'records', format: 'csv' }, ctx('mcp'))).ok).toBe(true);
+	});
+	test('对话存 json:对话信息与消息原样', async ()=>{
+		const conv = await putStoreRecord(AI_ANALYSIS_STORES.conversations, { title: '问感情', techniqueKeys: ['bazi'], sourceRef: { id: 'local-x', sourceType: 'chart', title: '张三' } }, 'conv');
+		await putStoreRecord(AI_ANALYSIS_STORES.messages, { conversationId: conv.id, role: 'user', content: '何时结婚', createdAt: '2026-11-15T00:00:01Z' }, 'msg');
+		await putStoreRecord(AI_ANALYSIS_STORES.messages, { conversationId: conv.id, role: 'assistant', content: '后年', createdAt: '2026-11-15T00:00:02Z', streamStatus: 'done' }, 'msg');
+		const r = await runTool('save_document', { kind: 'conversation', format: 'json', conversationId: conv.id }, ctx());
+		expect(r.ok).toBe(true);
+		const j = JSON.parse(textOf(0));
+		expect([j.format, j.conversation.title, j.conversation.techniques, j.conversation.source.recordId, j.messages.map((m)=>m.content)]).toEqual(['horosa-conversation', '问感情', ['bazi'], 'local-x', ['何时结婚', '后年']]);
+	});
+});

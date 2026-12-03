@@ -44,9 +44,12 @@ test('各处农历行都走单源(不再就地拼「leap ? 闰」+ 中文月名)
 });
 
 describe('闰月月名自带「闰」的同类判据', ()=>{
-	test('紫微跨年判据:本地历算给「闰冬月 / 闰腊月」时同样认作冬月 / 腊月', ()=>{
-		const src = require('fs').readFileSync(require('path').join(__dirname, '../../components/ziwei/ZWChart.js'), 'utf8');
-		expect(src).toContain("let nongliM = `${this.chartObj.nongli.month || ''}`.replace(/^闰/, '');");
+	test('紫微跨年判据:不看月名(闰冬月 / 闰腊月 / 冬月 / 腊月都一样),按本盘生年干支定生年', ()=>{
+		// 盘面宫内流年与右栏运限同一单源:生年 = 本盘生年干支对应的公历年(公历一月、农历仍在上一年的,取上一年)
+		const { ziweiBirthYearOf } = require('../../components/ziwei/ZiWeiHelper');
+		expect(ziweiBirthYearOf({ birth: '2034-01-10 10:00:00', yearGan: '癸', yearZi: '丑', nongli: { month: '闰冬月' } })).toBe(2033);
+		expect(ziweiBirthYearOf({ birth: '2034-01-25 10:00:00', yearGan: '癸', yearZi: '丑', nongli: { month: '腊月' } })).toBe(2033);
+		expect(ziweiBirthYearOf({ birth: '2034-03-01 10:00:00', yearGan: '甲', yearZi: '寅', nongli: { month: '正月' } })).toBe(2034);
 	});
 	test('日期换算点日历格:闰月读出「农历闰六月…」', ()=>{
 		const DateCalc = require('../../components/commtools/DateCalc').default;

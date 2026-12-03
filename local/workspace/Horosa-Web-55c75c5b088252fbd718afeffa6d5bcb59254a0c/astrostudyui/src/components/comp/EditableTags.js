@@ -1,6 +1,6 @@
 import { Component } from 'react';
-import { Tag, Popconfirm, } from 'antd';
-import { XQInput } from '../xq-ui';
+import { Tag } from 'antd';
+import { XQInput, XQPopconfirm } from '../xq-ui';
 import XQIcon from '../xq-icons';
 // horosa_stable_react_keys_v1(PERF-R9):本文件的 React key 已从 randomStr(8) 改为内容派生的稳定 key。
 // 随机 key 每次渲染都变 → React 无法 diff → 整棵子树卸载重建。此标记供 apply.sh 的
@@ -67,7 +67,7 @@ class EditableTags extends Component{
 		if(this.props.needConfirm){
 			if(editable){
 				tagdom = (
-					<Popconfirm
+					<XQPopconfirm
 						key={index}
 						title={`确定删除 ${txt} 吗？`}
 						onConfirm={(e)=>this.closeTag(tag)}
@@ -75,7 +75,7 @@ class EditableTags extends Component{
 						<Tag key='tag' closable={false}>
 							{txt}
 						</Tag>
-					</Popconfirm>
+					</XQPopconfirm>
 	
 				);				
 			}else{

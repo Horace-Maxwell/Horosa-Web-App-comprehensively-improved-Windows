@@ -112,6 +112,10 @@ public class ZiWeiPattern {
 		if ("inMing".equals(op)) {
 			return ctx.idx(str(cond, "star")) == ctx.life;
 		}
+		if ("inBody".equals(op)) {
+			// 坐身宫(「守身命」之身)
+			return ctx.idx(str(cond, "star")) == ctx.c.bodyHouseIndex;
+		}
 		if ("inTrine".equals(op)) {
 			return ctx.trine.contains(ctx.idx(str(cond, "star")));
 		}
@@ -141,13 +145,16 @@ public class ZiWeiPattern {
 			return first >= 0;
 		}
 		if ("sameAnyOf".equals(op)) {
-			int base = ctx.idx(str(cond, "star"));
-			if (base < 0) {
+			// 按「星落宫的集合」求交:截空 / 旬空各占两支(正、副都算),只查单个下标会漏掉另一支(且前后端取到的不是同一支)
+			Set<Integer> base = ctx.houses(str(cond, "star"));
+			if (base.isEmpty()) {
 				return false;
 			}
 			for (String s : list(cond, "others")) {
-				if (ctx.idx(s) == base) {
-					return true;
+				for (Integer i : ctx.houses(s)) {
+					if (base.contains(i)) {
+						return true;
+					}
 				}
 			}
 			return false;
@@ -289,6 +296,42 @@ public class ZiWeiPattern {
 		int idx(String star) {
 			Integer i = c.starsHouseIndex.get(star);
 			return i == null ? -1 : i.intValue();
+		}
+
+		/** 某星落的全部宫(按盘上各宫星表扫,名去「副」前缀;两支星如截空 / 旬空的正副两支都在内)。 */
+		Set<Integer> houses(String star) {
+			Set<Integer> out = new HashSet<Integer>();
+			if (star == null) {
+				return out;
+			}
+			for (int h = 0; h < c.houses.length; h++) {
+				ZiWeiHouse house = c.houses[h];
+				if (house == null) {
+					continue;
+				}
+				List<List<ZiWeiStar>> groups = new ArrayList<List<ZiWeiStar>>();
+				groups.add(house.starsMain);
+				groups.add(house.starsAssist);
+				groups.add(house.starsEvil);
+				groups.add(house.starsOthersGood);
+				groups.add(house.starsOthersBad);
+				groups.add(house.starsSmall);
+				for (List<ZiWeiStar> g : groups) {
+					if (g == null) {
+						continue;
+					}
+					for (ZiWeiStar st : g) {
+						String nm = st == null ? null : st.name;
+						if (nm != null && nm.startsWith("副")) {
+							nm = nm.substring(1);
+						}
+						if (star.equals(nm)) {
+							out.add(h);
+						}
+					}
+				}
+			}
+			return out;
 		}
 
 		String zhiOf(int houseIdx) {

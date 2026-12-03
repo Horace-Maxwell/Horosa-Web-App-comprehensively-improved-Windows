@@ -29,6 +29,8 @@ import { recordSeedsForFieldWrite } from '../../utils/newChartSeeds';
 import { createDeferredResizeObserver } from '../../utils/deferredResizeObserver';
 import { FreezeSubTab } from '../comp/FreezeInactive';
 import { markPanelReady } from '../../utils/perfMark';
+import { getLocalChart } from '../../utils/localcharts';
+import QuickDockBar from '../common/QuickDockBar';
 
 const TabPane = Tabs.TabPane;
 
@@ -367,8 +369,18 @@ class AstroRelative extends Component{
 
 	}
 
+	// 星盘A 空着时用当前这张已存命盘填上(从别的页「同盘看 → 合盘」过来,A 就是这张盘;B 仍由用户选)
+	prefillChartA(){
+		if(this.state.chartA){ return; }
+		const f = this.props.fields;
+		const cid = f && f.cid && f.cid.value ? `${f.cid.value}` : '';
+		const rec = cid ? getLocalChart(cid) : null;
+		if(rec){ this.selectChartA({ ...rec }); }
+	}
+
 	componentDidMount(){
 		this._mounted = true;
+		this.prefillChartA();
 		// 挂载即回写子页签(与星运页同律):导航层切到合盘时 recallSubTab 才不会沿用辅盘的 germanytech。
 		rememberSubTab('relativechart', this.state.currentTab, RELATIVE_SUBTABS);
 		if(this.props.dispatch && this.props.currentSubTab !== this.state.currentTab){
@@ -472,6 +484,8 @@ class AstroRelative extends Component{
 	}
 
 	componentDidUpdate(prevProps, prevState){
+		const cidOf = (f)=>(f && f.cid && f.cid.value ? `${f.cid.value}` : '');
+		if(!this.state.chartA && cidOf(this.props.fields) && cidOf(this.props.fields) !== cidOf(prevProps.fields)){ this.prefillChartA(); }
 		if(
 			prevState.currentTab !== this.state.currentTab
 			|| prevState.currentRelative !== this.state.currentRelative
@@ -752,7 +766,7 @@ class AstroRelative extends Component{
 		const title = `${TAB_NAMES[tabKey] || '合盘'}${a || b ? ` · ${a || '星盘A'} × ${b || '星盘B'}` : ''}`;
 		this._relCtx = this._relCtx || {};
 		if(!this._relCtx[tabKey] || this._relCtx[tabKey].title !== title){
-			this._relCtx[tabKey] = { title, onRecalc: ()=>this.clickDoChart() };
+			this._relCtx[tabKey] = { title, kind: tabKey, onRecalc: ()=>this.clickDoChart() };
 		}
 		return this._relCtx[tabKey];
 	}
@@ -796,7 +810,7 @@ class AstroRelative extends Component{
 					</Col>
 				</Row>
 				{/* position:relative=角标定位上下文;宿主收敛处统一发请求,故角标只挂盘容器一处、不进各子盘 */}
-				<Row className="horosa-relative-chart-row" gutter={12} style={{marginTop: 10, position: 'relative'}} ref={this.chartRowRef}>
+				<Row className="horosa-relative-chart-row" style={{marginTop: 10, position: 'relative'}} ref={this.chartRowRef}>{/* 只有一列:不要栅格间距(右侧页签条才贴得到窗口右边) */}
 					<Col span={24}>
 						{this.state.updating && hook[this.state.currentTab] && hook[this.state.currentTab].result ? <UpdatingBadge /> : null}
 						{/* horosa_freeze_subtabs_v1:六个合盘子页签此前全部常驻重渲(每次排盘/改选项都画 6 套)。
@@ -960,6 +974,10 @@ class AstroRelative extends Component{
 							</Tabs>
 					</Col>
 				</Row>
+				{/* 本盘动作栏(与其他命类页同一条):当前盘 ▾ · 同盘看 · 常用 · 笔记 · 命主实况 · AI助手 */}
+				<QuickDockBar page="relativechart" kind="ming" className="horosa-relative-quick-dock"
+					note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }}
+					dispatch={this.props.dispatch} />
 			</div>
 		);
 	}

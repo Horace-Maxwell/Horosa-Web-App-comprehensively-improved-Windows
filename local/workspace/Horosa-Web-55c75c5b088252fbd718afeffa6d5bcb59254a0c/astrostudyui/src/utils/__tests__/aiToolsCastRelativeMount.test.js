@@ -74,4 +74,19 @@ describe('cast_relative 按两人各自的生效挂载设置', ()=>{
 		const opts = getPairSynastryText.mock.calls[0][2] || {};
 		expect([opts.optionsA && opts.optionsA.astrochart, opts.optionsB && opts.optionsB.astrochart]).toEqual([{ hsys: 0 }, { hsys: 0 }]);
 	});
+	it('🔴 单次覆盖:叠在同类默认之上、两人同用;齿轮里没有的键不下发并如实列出;不带时与此前一致', async ()=>{
+		const A = chart('张三', '1990-05-18 10:00:00');
+		const B = chart('李四', '1992-03-07 08:30:00');
+		saveMountTechniqueDefaults('astrochart', { hsys: 0 });
+		const r = await runTool('cast_relative', { a: { kind: 'record', cid: A.cid }, b: { kind: 'record', cid: B.cid }, modes: ['western'], options: { astrochart: { hsys: 1, 没有这一项: 9 } } }, ctx());
+		expect(r.ok).toBe(true);
+		const opts = getPairSynastryText.mock.calls[0][2] || {};
+		expect([opts.optionsA.astrochart, opts.optionsB.astrochart]).toEqual([{ hsys: 1 }, { hsys: 1 }]);
+		expect(r.data.ignoredOptions).toEqual([expect.objectContaining({ technique: 'astrochart', key: '没有这一项', reason: 'unknown' })]);
+		expect(JSON.stringify(r.assumptions)).toContain('没有生效');
+		getPairSynastryText.mockClear();
+		const plain = await runTool('cast_relative', { a: { kind: 'record', cid: A.cid }, b: { kind: 'record', cid: B.cid }, modes: ['western'] }, ctx());
+		expect((getPairSynastryText.mock.calls[0][2] || {}).optionsA.astrochart).toEqual({ hsys: 0 });
+		expect(plain.data.ignoredOptions).toBeUndefined();
+	});
 });

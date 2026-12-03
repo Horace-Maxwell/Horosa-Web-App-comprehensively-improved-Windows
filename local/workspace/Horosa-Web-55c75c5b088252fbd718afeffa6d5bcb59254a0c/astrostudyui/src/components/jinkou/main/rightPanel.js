@@ -9,6 +9,7 @@ import XQIcon from '../../xq-icons';
 import { deriveBenMingFromRunYear, deriveXuSuiFromRunYear } from './runYear';
 import { fmtValue } from './snapshot';
 import { FreezeSubTab } from '../../comp/FreezeInactive';
+import { zhangShengKeyLabel, zhangShengKeyShort } from '../../liureng/LRZhangSheng';
 const TabPane = Tabs.TabPane;
 
 export const rightPanelMethods = {
@@ -96,7 +97,7 @@ export const rightPanelMethods = {
 			...(this.state.jinkouError ? [['排盘来源', '排盘服务暂时不可用，已改用内置算法起课；四位与断法照常，三盘环等内容可能缺失。']] : []),
 			// 昼夜是贵神起例的分水岭,而两法(真实地平/时支粗判)在日出日落前后常打架 → 明写所依口径。
 			['昼夜', `${jinkouData.isDay ? '昼占' : '夜占'}（${fmtValue(jinkouData.dayBasisText)}）`],
-			['十二长生', `${this.state.wuxing}${this.state.wuxing === '土' ? `（${this.state.soilChangSheng === 'yin' ? '火土同宫·寅' : '水土同宫·申'}）` : ''}`],
+			['十二长生', `${zhangShengKeyLabel(this.state.wuxing)}${this.state.wuxing === '土' ? `（${this.state.soilChangSheng === 'yin' ? '火土同宫·寅' : '水土同宫·申'}）` : ''}`],
 			// 专题起式所用的属相/虚岁是派生值,写在此处便于核对(错了就是出生档填错)
 			['本命属相/虚岁', `${deriveBenMingFromRunYear(this.state.runyear) || '—'} / ${deriveXuSuiFromRunYear(this.state.runyear) === '' ? '—' : `${deriveXuSuiFromRunYear(this.state.runyear)}岁`}`],
 			// age 为 0（出生当年起课）是合法值,不能用 || 兜底——否则真 0 岁被显示成「—岁」。
@@ -754,7 +755,7 @@ export const rightPanelMethods = {
 						{this.renderShenshaGrid('支煞', godsZiRows)}
 						{this.renderShenshaGrid('年煞', godsYearRows)}
 						{this.renderFangWei(jinkouData)}
-						{this.renderShenshaGrid(`${this.state.wuxing}十二长生`, zsRows)}
+						{this.renderShenshaGrid(`${zhangShengKeyShort(this.state.wuxing)}十二长生`, zsRows)}
 					</div>
 					)}</FreezeSubTab>
 				</TabPane>

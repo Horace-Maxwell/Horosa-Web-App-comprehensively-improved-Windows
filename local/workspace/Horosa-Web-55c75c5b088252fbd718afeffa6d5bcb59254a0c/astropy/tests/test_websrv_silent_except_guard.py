@@ -32,6 +32,7 @@ SILENT_EXCEPT_ALLOW = {
 
 # astrostudy/ 的存量登记(新增未登记 = 红)。理由写明「失败时会怎样」;会让整段结果消失的块不许登记,改成落账。
 ASTROSTUDY_SILENT_EXCEPT_ALLOW = {
+    ('astrostudy/dianji/db.py', 'reset_for_tests'): (1, '测试复位时关旧连接:连接已失效就不必关,复位照常进行(不产出结果)'),
     ('astrostudy/acg/ACGraph.py', '_lotsLines'): (1, '希腊点线:所需行星缺(窄域天体)时不画这几条点线,其余线照出'),
     ('astrostudy/acg/ACGraph.py', '_customLot'): (1, '自定义点公式里某星缺:该星不进取值表,公式缺项时整点不画'),
     ('astrostudy/acg/ACGraph.py', '_starLines'): (1, '恒星不在星表 / 求位失败:这颗恒星不画线'),
@@ -81,7 +82,7 @@ ASTROSTUDY_SILENT_EXCEPT_ALLOW = {
     ('astrostudy/perchart_parts/timing.py', '_apparentSunEvent'): (1, '视日出没(上缘 + 折射)求不到(极昼极夜 / 星历异常)回 None,调用方回落日心口径迭代'),
     ('astrostudy/perpredict.py', '_fill_user_ayan'): (1, '自定义岁差附参缺失时按命名岁差'),
     ('astrostudy/perpredict.py', '_pdTimeKeyScale'): (1, '每盘常数型钥匙求日行失败时退回 Ptolemy 1.0'),
-    ('astrostudy/perpredict.py', '_pdExtraSignificatorPoints'): (4, '附加应星(下降 / 天底 / 朔望 / 灵点)逐个可选,缺即不进表'),
+    ('astrostudy/perpredict.py', '_pdExtraSignificatorPoints'): (4, '附加应星(下降 / 天底 / 朔望 / 精神点)逐个可选,缺即不进表'),
     ('astrostudy/perpredict.py', '_pdFixedStarPoints'): (1, '逐颗恒星,求位失败的不进表'),
     ('astrostudy/perpredict.py', '_pdLotPoints'): (1, '逐个希腊点,缺的不进表'),
     ('astrostudy/perpredict.py', '_pdIntermediateCuspPoints'): (1, '逐个中间宫头,缺的不进表'),

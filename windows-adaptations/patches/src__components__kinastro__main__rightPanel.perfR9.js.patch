@@ -1,10 +1,10 @@
 diff --git a/astrostudyui/src/components/kinastro/main/rightPanel.js b/astrostudyui/src/components/kinastro/main/rightPanel.js
-index 846db5a2..5002c76d 100644
+index 68dfcce6..973aea03 100644
 --- a/astrostudyui/src/components/kinastro/main/rightPanel.js
 +++ b/astrostudyui/src/components/kinastro/main/rightPanel.js
 @@ -15,6 +15,7 @@ import { fmtValue, buildSnapshotText, sectionByTitle } from './snapshot';
  import { formatGeoRowValue } from './ziweiChart';
- import { cetianDisplayToggles, YZJ_AUX_TABS } from './settings';
+ import { cetianDisplayToggles } from './settings';
  import { ZhengChuanMain } from './lazyPanels';
 +import { FreezeSubTab } from '../../comp/FreezeInactive';
  const { TabPane } = Tabs;
@@ -93,37 +93,3 @@ index 846db5a2..5002c76d 100644
  					</TabPane>
  				))}
  			</Tabs>
-@@ -301,29 +291,10 @@ export const rightPanelMethods = {
- 	},
- 
- 	renderBottomQuickDock(){
--		const snapshot = (()=>{ const base = buildSnapshotText(this.state.pan); const suffix = this.tiebanFrameworkSuffix(this.state.pan); return suffix ? `${base}\n\n${suffix}` : base; })();
--		const visibleTabs = this.config.tabs.filter((item)=>{
--			if(item.key === 'yanfa'){
--				return this.config.serviceKey === 'xianqin';
--			}
--			if(!this.state.pan){
--				return item.key === 'overview' || item.key === 'snapshot';
--			}
--			if(item.key === 'snapshot'){
--				return !!snapshot;
--			}
--			if(item.key === 'classics'){
--				const classics = this.state.pan && this.state.pan.classics;
--				return !!(classics && classics.sections && classics.sections.length);
--			}
--			if(item.key === 'settings'){
--				return this.config.serviceKey === 'cetian';
--			}
--			if(item.key === 'framework'){
--				return this.config.serviceKey === 'tieban' && !!this.state.pan;
--			}
--			return this.getTabSections(item.key).length > 0;
--		});
-+		// 与右栏同源(snapshotText/visibleTabsOf 带缓存):此前这里把快照拼接与页签过滤
-+		// 又整整算了第二遍,同一次重渲白付两倍。
-+		const snapshot = this.snapshotText();
-+		const visibleTabs = this.visibleTabsOf(snapshot);
- 		// 一掌经的右栏页签不在 config.tabs 里(它自己画),快捷栏照它的页签列,和其它技法同一种用法。
- 		const yzjTabs = this.config.serviceKey === 'yizhangjing'
- 			? YZJ_AUX_TABS.filter((item)=>item.key !== 'shensha' || this.state.yizhangjingShensha)

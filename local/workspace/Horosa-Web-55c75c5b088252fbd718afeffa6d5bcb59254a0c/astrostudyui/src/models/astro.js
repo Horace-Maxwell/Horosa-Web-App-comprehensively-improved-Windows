@@ -94,6 +94,7 @@ const model = {
 		memo: '',
 
 		deeplearn: null,
+		caseAddReturnTo: null,   // 「添加起课」表单存完去哪:caselist = 回事盘列表;其余留在盘面
 
 		predictHook:{
 			astrochart:{
@@ -427,6 +428,7 @@ const model = {
 					payload: { },
 				});
 			}else if(values.key === 'caseadd'){
+				yield put({ type: 'save', payload: { caseAddReturnTo: values.returnTo === 'caselist' ? 'caselist' : null } });
 				yield put({
 					type: 'user/newCurrentCase',
 					payload: values.record ? values.record : {},
@@ -1146,6 +1148,7 @@ const model = {
 				};
 				// 服务端 dlTrain 分支同上,收敛为本地唯一路径。写不进(存储满 / 原内容读不出又没能另存)如实提示
 				if(!saveLocalFateEvents(param)){ message.error('本机存储已满(或原有的命主实况读不出),没能保存这次填写'); }
+				else{ message.success('命主实况已保存'); }
 			}
 
             yield put({

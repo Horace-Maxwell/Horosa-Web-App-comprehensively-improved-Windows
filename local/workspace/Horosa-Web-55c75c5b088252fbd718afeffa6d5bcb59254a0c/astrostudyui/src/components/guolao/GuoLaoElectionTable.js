@@ -2,82 +2,45 @@ import React, { useState, useRef } from 'react';
 import { message } from 'antd';
 import { XQSelect as Select, XQButton as Button, XQInputNumber } from '../xq-ui';
 import { MOIRA_PLANET_DEFS } from './GuoLaoMoiraWheel';
-import { mountainPosition, applyDeclination, quickWheelAz } from './electionCore';
+import { guolaoElectionRows, dignityTone } from './electionRows';
 import { fetchQizhengEclipses, fetchQizhengAzimuthSearch } from '../../services/qizheng';
 
 const { Option } = Select;
 
 // 择日双列表(对照 Moira 右下行星表「日: 13未月23 | 08辛山21+」):
 // 静盘列=黄道宫内度(取流年 chartObj 同源);动盘列=山分度+高度号;殿旺喜庙取 moiraRules。
-const SIGN_CN = ['戌', '酉', '申', '未', '午', '巳', '辰', '卯', '寅', '丑', '子', '亥'];
-
 // 星曜→五行→色(与盘面同源五行观念;择日表用于星曜字符着色)。取明暗成对的主题色:
 // 旧的单套写死色只为暗底挑(日 #e0a340 在宣纸底 2.0:1、金 2.0:1、月 2.4:1)。
 const PLANET_ELEMENT = { 日: '日', 月: '月', 金: '金', 木: '木', 水: '水', 火: '火', 土: '土', 罗: '火', 计: '土', 炁: '木', 孛: '水' };
 const ELEMENT_COLOR = { 日: 'var(--horosa-planet-sun)', 月: 'var(--horosa-planet-moon)', 木: 'var(--horosa-bazi-wood)', 火: 'var(--horosa-bazi-fire)', 土: 'var(--horosa-bazi-earth)', 金: 'var(--horosa-bazi-metal)', 水: 'var(--horosa-bazi-water)' };
 function glyphColor(label){ return ELEMENT_COLOR[PLANET_ELEMENT[label]] || 'var(--horosa-astro-gold, #e7bd75)'; }
-// 庙旺殿喜=good(得地) / 失垣落陷=weak(失力) / 平·顺=plain(平和)。先判失力再判得力(「失垣」含「垣」防误命中)。
-function dignityTone(text){
-	const t = `${text || ''}`;
-	if(/失垣|落陷|陷|落|弱|难/.test(t)){ return 'weak'; }
-	if(/入垣|升殿|庙|旺|得地|喜/.test(t)){ return 'good'; }
-	return 'plain';
-}
-// 黄道星座序 0=白羊 → 地支镜像(白羊=戌…与盘面 DIGNITY 同源)
-function eclToBranchText(lon){
-	const v = ((Number(lon) % 360) + 360) % 360;
-	const sign = Math.floor(v / 30);
-	const inDeg = v - sign * 30;
-	const deg = Math.floor(inDeg);
-	const minute = Math.floor((inDeg - deg) * 60);
-	return `${String(deg).padStart(2, '0')}${SIGN_CN[sign]}${String(minute).padStart(2, '0')}`;
-}
-
+// 双列表行由 electionRows.guolaoElectionRows 出(与 AI 快照 [天星择日双轮] 同一份取数)
 export function GuoLaoElectionTable({ electionData, transitChartObj, moiraRules, election, declination }){
-	const data = electionData || {};
-	const planets = Array.isArray(data.planets) ? data.planets : [];
-	if(!planets.length){
+	const rows = guolaoElectionRows({ electionData, transitChartObj, moiraRules, election, declination });
+	if(!rows.length){
 		return <div className="horosa-guolao-moira-empty">择日双轮数据载入后显示(需本地计算服务)。</div>;
 	}
-	const ele = election || {};
-	const quick = ele.dynMode === 'quick';
-	const cusps = quick && data.housesBySystem ? (data.housesBySystem[ele.hsys] || data.housesBySystem.A) : null;
-	const dignityById = {};
-	((moiraRules && moiraRules.planets) || []).forEach((row)=>{ if(row && row.id != null){ dignityById[row.id] = row.dignity; } });
-	const chartObjects = (transitChartObj && transitChartObj.chart && transitChartObj.chart.objects) || [];
-	const labelToAstroId = {};
-	MOIRA_PLANET_DEFS.forEach((def)=>{ labelToAstroId[def.label] = def.id; });
 	return (
 		<div className="horosa-guolao-election">
 			<div className="horosa-guolao-election-table">
 				<div className="horosa-guolao-election-row horosa-guolao-election-head">
 					<span>星</span><span>黄道静盘</span><span>动盘</span><span>态</span>
 				</div>
-				{planets.map((pl)=>{
-					const dynAzRaw = quick ? quickWheelAz(pl.lonTropical, cusps || []) : pl.azimuth;
-					const dynAz = applyDeclination(dynAzRaw, ele.ziZheng === 'magnetic' ? 'magnetic' : 'true', Number(declination) || 0);
-					const mp = mountainPosition(dynAz, ele.plate || 'di');
-					const aboveHorizon = Number(pl.altitudeTrue) >= 0;
-					const astroId = labelToAstroId[pl.label];
-					const chartObj = chartObjects.find((o)=>o && o.id === astroId);
-					const staticLon = chartObj && Number.isFinite(Number(chartObj.lon)) ? Number(chartObj.lon) : pl.lonTropical;
-					const dignity = astroId !== undefined ? dignityById[astroId] : null;
-					return (
-						<div className="horosa-guolao-election-row" key={`ele-${pl.id}`}>
-							<span className="horosa-guolao-election-glyph" style={{ color: glyphColor(pl.label) }}>{pl.label}</span>
-							<span className="horosa-guolao-election-deg">{eclToBranchText(staticLon)}</span>
-							<span className="horosa-guolao-election-deg">
-								{mp.text}
-								<i className={`horosa-guolao-election-alt ${aboveHorizon ? 'is-up' : 'is-down'}`} title={aboveHorizon ? '地平以上' : '地平以下'}>{aboveHorizon ? '+' : '−'}</i>
-							</span>
-							<span className="horosa-guolao-election-state">
-								{dignity ? <em className={`horosa-guolao-election-tag tone-${dignityTone(dignity)}`}>{dignity}</em> : null}
-								{pl.retrograde ? <em className="horosa-guolao-election-tag tone-retro">逆</em> : null}
-								{!dignity && !pl.retrograde ? <em className="horosa-guolao-election-tag tone-plain">平</em> : null}
-							</span>
-						</div>
-					);
-				})}
+				{rows.map((r)=>(
+					<div className="horosa-guolao-election-row" key={`ele-${r.id}`}>
+						<span className="horosa-guolao-election-glyph" style={{ color: glyphColor(r.label) }}>{r.label}</span>
+						<span className="horosa-guolao-election-deg">{r.staticText}</span>
+						<span className="horosa-guolao-election-deg">
+							{r.dynText}
+							<i className={`horosa-guolao-election-alt ${r.above ? 'is-up' : 'is-down'}`} title={r.above ? '地平以上' : '地平以下'}>{r.above ? '+' : '−'}</i>
+						</span>
+						<span className="horosa-guolao-election-state">
+							{r.dignity ? <em className={`horosa-guolao-election-tag tone-${dignityTone(r.dignity)}`}>{r.dignity}</em> : null}
+							{r.retrograde ? <em className="horosa-guolao-election-tag tone-retro">逆</em> : null}
+							{!r.dignity && !r.retrograde ? <em className="horosa-guolao-election-tag tone-plain">平</em> : null}
+						</span>
+					</div>
+				))}
 			</div>
 		</div>
 	);

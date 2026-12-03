@@ -64,7 +64,7 @@ export function restoreRecord({ getByCid, upsert, searchField }, rec){
 	const record = { ...rec };
 	delete record.deletedAt;
 	if(record.cid && getByCid(record.cid)){
-		return upsert(toRecordCopy(record, { titleKey: searchField || 'name', suffix: '(恢复)' }));
+		return upsert(toRecordCopy(record, { titleKey: searchField || 'name', suffix: '(恢复)', keepVerdict: true }));   // 找回的是同一次问事:断语与结果照留
 	}
 	return upsert(record);
 }

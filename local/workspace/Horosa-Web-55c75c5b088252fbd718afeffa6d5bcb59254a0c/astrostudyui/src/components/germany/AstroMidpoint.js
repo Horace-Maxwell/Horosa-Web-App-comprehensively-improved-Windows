@@ -8,7 +8,7 @@ import { signDegMin, astroMsgText as msg } from '../astro/AstroHelper';
 import { classicalBackendOverridesFromFields, chartOrbOverridesFromFields } from '../../utils/classicalChartGlobals';
 import { buildAstroSnapshotContent, } from '../../utils/astroAiSnapshot';
 import { saveModuleAISnapshot, } from '../../utils/moduleAiSnapshot';
-import { planetaryPictures, midpointList, spiegelContacts, solarArcDirections, compositeChart, SA_RATE, planetHouse, rectificationHits, crossContacts } from '../../utils/uranianDial';
+import { focusedPlanetaryPictures, midpointList, spiegelContacts, extendedAxesDistinct, solarArcDirections, compositeChart, SA_RATE, planetHouse, rectificationHits, crossContacts } from '../../utils/uranianDial';
 import { parseDateParts, datePartOf, toSlashDate, civilJdnOfDateStr, civilDateStrOfJdn } from '../../utils/dateStrSafe';
 import { DEFAULT_PLANETS as GEPHEM_DEFAULT_PLANETS, natalLines as gephemNatalLines, storedGephemDisp, graphicEphemerisCrossings } from './UranianGraphicEphemeris';
 import moment from 'moment';
@@ -21,7 +21,7 @@ import { solveFormula, formulaHitText } from '../../utils/uranianFormula';
 import { personalSetForSchool, schoolToBackendParams, SCHOOL_OPTIONS, germanyMidpointRequestParams } from './UranianSchools';
 import { medicalMeaning, factorLabel } from '../../data/uranianMeanings';
 import { tnpReferenceList, TNP_CALIBRE_NOTE, TNP_GROUP_LABEL } from '../../data/uranianTnpReference';
-import { chartToPoints, firstSynastryPartnerParams } from './UranianDialMain';
+import { chartToPoints, firstSynastryPartnerParams, LIB_PREFIX, uranianOptionalPoints } from './UranianDialMain';
 import { markPanelReady } from '../../utils/perfMark';
 
 // AI 快照口径:个人点集随「90°中点盘」当前流派派生(与盘交互层一致,防口径分叉);TNP 集恒定。
@@ -103,8 +103,9 @@ function pickAstroSections(text, sectionNames){
 }
 
 // 汉堡学派要素(WP-8):流派 / 六宫框 / 差值表 / 医学四液,聚合入快照供 AI 读盘(赤纬接触另成独立段,见 buildDeclinationSection)。
-// 门控 showHamburg:用户介入任一汉堡功能即附加——非默认流派 / 差值表 / 十字指针 / 合盘叠加,
-// 以及映点(showAntiscia)/中点列表(showMidpointList)/行星图(showPlanetPicture)/和点(showSumPoints)/差距(showArcOpenings)。
+// 门控 showHamburg:只认与本段内容有关的介入——非默认流派 / 差值表 / 已选合盘叠加对象 / 严格因子集 / 东点 / 宿命点
+// (组合盘 / 戴维森盘两层要先选合盘叠加对象才有内容,单开不算);映点 / 中点列表 / 行星图 / 和点 / 差距 / 十字指针等显示开关
+// 的正文各自成段,拨了不顺带打开本段。
 // 注:只纳入「默认 false 的用户主动开关」;showHouseFrames/showDeclination 在 classic 默认即 true,不能进门控
 // (否则 classic 默认就触发汉堡段,破坏零回归)。默认 classic 且无任一开关 → 空数组,既有快照逐字零回归
 // (硬证见 __tests__/germanyHamburgSnapshot)。
@@ -115,9 +116,11 @@ export function buildHamburgLines(disp, dialPoints, result, snapOrb, extras){
 	}
 	const synLen = Array.isArray(disp.synastryPeople) ? disp.synastryPeople.length : 0;
 	// 门控追加第3组新开关:任一介入即附汉堡段(默认 classic 全关 → 返回空,金标零回归)。
-	const showHamburg = disp.school !== 'classic' || disp.showDiffList || disp.crossPointer || synLen > 0
-		|| disp.showAntiscia || disp.showMidpointList || disp.showPlanetPicture || disp.showSumPoints || disp.showArcOpenings
-		|| disp.showComposite || disp.showDavison || disp.strictFactors || disp.extendedAxes || disp.showEastPoint || disp.showVertex;
+	// 只认与本段内容有关的介入(流派 / 差值表 / 合盘叠加 / 严格因子集 / 东点 / 宿命点);页面上的映点 / 中点列表 / 行星图 /
+	// 和点 / 差距 / 十字指针 / 扩展映点轴七个显示开关与本段内容无关(那几段正文自己成段),拨了不再顺带把本段打开
+	// 组合盘 / 戴维森盘开关不单独计入:没选合盘叠加对象时这两层没有内容(选了就已由 synLen > 0 计入)
+	const showHamburg = disp.school !== 'classic' || disp.showDiffList || synLen > 0
+		|| disp.strictFactors || disp.showEastPoint || disp.showVertex;
 	if(!showHamburg){
 		return out;
 	}
@@ -134,11 +137,12 @@ export function buildHamburgLines(disp, dialPoints, result, snapOrb, extras){
 	// 口径行(第3组):开启的口径开关列出,使 AI 判读有据。
 	const calibres = [];
 	if(disp.strictFactors) calibres.push('严格因子集(剔黑月/紫气)');
-	if(disp.extendedAxes) calibres.push('扩展映点轴(15°固定星座;仅360°盘有别)');
+	if(disp.extendedAxes) calibres.push('扩展映点轴(15°固定星座;盘基不整除 90° 时才与基本轴有别)');
 	if(disp.showEastPoint) calibres.push('东点入点集');
 	if(disp.showVertex) calibres.push('宿命点入点集');
-	// saKey 三档(naibod 默认 / oneDeg / cardan)与 SA_RATE 单源同名;非默认才成行(缺省字节不变)。
-	if(disp.saKey && disp.saKey !== 'naibod') calibres.push(`太阳弧速率:${SA_KEY_LABEL[disp.saKey] || disp.saKey}`);
+	// saKey 三档(naibod 默认 / oneDeg / cardan)与 SA_RATE 单源同名;非默认、且真有消费方(差值表开着 / 有校时事件)才成行(缺省字节不变)。
+	const saUsed = !!disp.showDiffList || (Array.isArray(disp.rectifyEvents) && disp.rectifyEvents.some((e)=>e && e.date));
+	if(disp.saKey && disp.saKey !== 'naibod' && saUsed) calibres.push(`太阳弧速率:${SA_KEY_LABEL[disp.saKey] || disp.saKey}`);
 	if(calibres.length){
 		out.push(`口径：${calibres.join('；')}`);
 	}
@@ -342,8 +346,7 @@ export async function buildGermanySnapshotForFields(fields, dispOverride){
 			const pMp = pmData && pmData[Constants.ResultKey] ? pmData[Constants.ResultKey] : null;
 			const pPts = chartToPoints(pChart);
 			if(pMp && Array.isArray(pMp.tnp)) pMp.tnp.forEach((t)=>pPts.push({ id: t.id, lon: t.lon }));
-			const natalPts = chartToPoints(chartObj);
-			if(Array.isArray(result.tnp)) result.tnp.forEach((t)=>natalPts.push({ id: t.id, lon: t.lon }));
+			const natalPts = uranianNatalPoints(chartObj, result, dispReq);
 			const cpts = compositeChart(natalPts, pPts);
 			if(cpts.length) extras = { compositePts: cpts, partnerLabel: partnerParams.name || '叠盘对象' };
 		}catch(e){ /* 伙伴盘拉取失败 → 跳过组合段(仅数据可得时附) */ }
@@ -354,11 +357,39 @@ export async function buildGermanySnapshotForFields(fields, dispOverride){
 	// 时间层·行运接触:挂载给了目标时刻(transitAt)才出(缺省逐字节同旧)
 	if(dispReq.transitAt && parseDateParts(`${dispReq.transitAt}`.trim())){
 		try{
-			const natalPts = chartToPoints(chartObj);
-			if(Array.isArray(result.tnp)) result.tnp.forEach((t)=>natalPts.push({ id: t.id, lon: t.lon }));
+			const natalPts = uranianNatalPoints(chartObj, result, dispReq);
 			const tSec = await uranianTransitSection(params, dispReq, natalPts);
 			if(tSec){ text = `${text}\n\n${tSec}`; }
 		}catch(e){ /* 行运盘取不到 → 不出时间层 */ }
+	}
+	// 叠盘接触:只认挂载齿轮这一次给的叠盘对象(命盘库档案)—— 对方因子落本命单点 / 中点轴(与页面「叠盘」同一 crossContacts)。
+	// 不读 90° 盘页面存下的叠盘对象:页面快照本就没有这一段,读了就成了「在盘上叠过一次,此后每个人的无头快照都带上那个人」
+	const gearSyn = dispOverride && Array.isArray(dispOverride.synastryPeople) && dispOverride.synastryPeople.length ? dispOverride.synastryPeople : null;
+	const synPartner = gearSyn ? firstSynastryPartnerParams({ ...dispReq, synastryPeople: gearSyn }) : null;
+	if(synPartner){
+		try{
+			const [pcData, pmData] = await Promise.all([
+				request(`${Constants.ServerRoot}/chart`, { body: JSON.stringify({ ...synPartner, cid: null }), silent: true }),
+				request(`${Constants.ServerRoot}/germany/midpoint`, { body: JSON.stringify({ ...synPartner, ...schoolToBackendParams(dispReq.school) }), silent: true }),
+			]);
+			const pChart = pcData && pcData[Constants.ResultKey] ? pcData[Constants.ResultKey] : null;
+			if(pChart){
+				const pMp = pmData && pmData[Constants.ResultKey] ? pmData[Constants.ResultKey] : null;
+				const pPts = uranianPointsWithTnp(chartToPoints(pChart), pMp && pMp.tnp, dispReq);
+				const natalPts = uranianNatalPoints(chartObj, result, dispReq);
+				const base = Number(dispReq.dialBase) > 0 ? Number(dispReq.dialBase) : 90;
+				const orb = Number(dispReq.orb) > 0 ? Number(dispReq.orb) : 1;
+				text = `${text}\n\n${uranianCrossContactText(natalPts, pPts, { base, orb, title: '[叠盘接触]', note: `「${synPartner.name || '叠盘对象'}」的因子落本命单点 / 中点轴`, who: '对方', none: '容许度内无叠盘接触' })}`;
+			}
+		}catch(e){ /* 对方盘取不到 → 不出该段 */ }
+	}
+	// 时间层·次限推运接触:挂载给了推至时刻(progressedAt)才出(缺省逐字节同旧)
+	if(dispReq.progressedAt && parseDateParts(`${dispReq.progressedAt}`.trim())){
+		try{
+			const natalPts = uranianNatalPoints(chartObj, result, dispReq);
+			const pSec = await uranianProgressedSection(params, dispReq, natalPts);
+			if(pSec){ text = `${text}\n\n${pSec}`; }
+		}catch(e){ /* 推运取不到 → 不出该段 */ }
 	}
 	// 时间层·图形星历:挂载给了区间(ephemStart / ephemEnd)才出(缺省逐字节同旧)
 	if(gephemRangeOf(dispReq)){
@@ -431,9 +462,8 @@ export async function uranianTransitSection(params, disp, natalPts){
 	]);
 	const tChart = cData && cData[Constants.ResultKey] ? cData[Constants.ResultKey] : null;
 	if(!tChart){ return ''; }
-	const tPts = chartToPoints(tChart);
 	const tMp = mData && mData[Constants.ResultKey] ? mData[Constants.ResultKey] : null;
-	if(tMp && Array.isArray(tMp.tnp)) tMp.tnp.forEach((t)=>tPts.push({ id: t.id, lon: t.lon }));
+	const tPts = uranianPointsWithTnp(chartToPoints(tChart), tMp && tMp.tnp, disp);
 	return uranianTransitContactText(natalPts, tPts, { base: Number(disp.dialBase) > 0 ? Number(disp.dialBase) : 90, orb: Number(disp.orb) > 0 ? Number(disp.orb) : 1, at });
 }
 // 纯函数(jest 直测):回段文本;无接触也出段并说明(AI 知道查过了)
@@ -447,6 +477,65 @@ export function uranianTransitContactText(natalPts, transitPts, { base, orb, at 
 	});
 	if(hits.length > 30){ out.push(`  …另有 ${hits.length - 30} 条(按差距由小到大截前 30)`); }
 	return out.join('\n');
+}
+
+// 次限推运接触段:与 90° 盘「次限推运」环同一出口(/astroextra/progressions 的 secondary;一天 = 一年),
+// 推运因子落本命单点或中点轴容许度内即一条(crossContacts,与行运 / 叠盘接触同一函数);盘基 / 容许度随显示口径(挂载可覆盖)。
+export async function uranianProgressedSection(params, disp, natalPts){
+	const at = `${disp.progressedAt}`.trim();
+	const targetDate = datePartOf(at).replace(/\//g, '-');
+	const tm = (at.split(/[ T]/)[1] || '12:00').slice(0, 8);
+	const data = await request(`${Constants.ServerRoot}/astroextra/progressions`, {
+		body: JSON.stringify({ ...params, targetDate, targetTime: tm.length === 5 ? `${tm}:00` : tm, orb: 1.5 }), silent: true, timeoutMs: 45000,
+	});
+	const res = data && data[Constants.ResultKey] ? data[Constants.ResultKey] : null;
+	const sec = res && Array.isArray(res.methods) ? res.methods.find((m)=>m.method === 'secondary') : null;
+	const pts = uranianPointsWithTnp(sec && Array.isArray(sec.positions) ? sec.positions.filter((x)=>x && Number.isFinite(Number(x.lon))).map((x)=>({ id: x.id, lon: Number(x.lon) })) : [], null, disp);
+	if(!pts.length){ return ''; }
+	return uranianProgressedContactText(natalPts, pts, { base: Number(disp.dialBase) > 0 ? Number(disp.dialBase) : 90, orb: Number(disp.orb) > 0 ? Number(disp.orb) : 1, at, progressedDate: sec.progressedDate && sec.progressedDate.date ? `${sec.progressedDate.date}` : '' });
+}
+// 纯函数(jest 直测):回段文本;无接触也出段并说明
+export function uranianProgressedContactText(natalPts, progPts, { base, orb, at, progressedDate }){
+	return uranianCrossContactText(natalPts, progPts, { base, orb, title: '[次限推运接触]', note: `推至 ${at}${progressedDate ? ` · 推运日 ${progressedDate}` : ''};一天 = 一年;推运因子落本命单点 / 中点轴`, who: '推运', none: '容许度内无推运接触' });
+}
+// 外来因子(推运 / 叠盘对方)落本命单点 / 中点轴的接触段(crossContacts 同一判据;按差距由小到大截前 30)
+export function uranianCrossContactText(natalPts, otherPts, { base, orb, title, note, who, none }){
+	const hits = crossContacts(natalPts, otherPts, base, orb);
+	const out = [title, `(${note};盘基 ${dialBaseDegText(base)}·容许 ${orb}°)`];
+	if(!hits.length){ out.push(none); return out.join('\n'); }
+	hits.slice(0, 30).forEach((h)=>{
+		const target = h.a2 ? `本命 ${factorLabel(h.a1)}/${factorLabel(h.a2)} 中点` : `本命 ${factorLabel(h.a1)}`;
+		out.push(`  ${who} ${factorLabel(h.b)} → ${target}(差 ${Number(h.sep).toFixed(2)}°)`);
+	});
+	if(hits.length > 30){ out.push(`  …另有 ${hits.length - 30} 条(按差距由小到大截前 30)`); }
+	return out.join('\n');
+}
+
+// 挂载齿轮 → 显示仓同名键(regenChart 量化盘分支用;留空 = 随全局显示口径)。校时事件写成「事件名@YYYY-MM-DD[@类别]」
+// 齿轮开关只收快照里有载体的:TNP(剔不剔虚星)/ 宿命点(入不入点集)/ 组合盘 / 戴维森盘(给了叠盘对象才出段)。
+// 映点 / 中点排序表 / 行星图三段正文恒出(AI 完整读盘;页面上这三个开关只管右栏卡片),和点 / 差距 / 十字指针是指针读数,
+// 扩展映点轴只在 360° 盘有别(快照只有 ≤90° 折叠盘)—— 这七个在齿轮上拨了正文不变,已撤下;旧档里存着的也不再读。
+const URANIAN_GEAR_SWITCH_KEYS = ['showTnp', 'showVertex', 'showComposite', 'showDavison'];
+const RECTIFY_TYPE_OF = { 婚姻: 'marriage', 生育: 'children', 事业: 'career', 迁居: 'move', 丧亲: 'loss', 意外: 'accident', 其他: 'other' };
+export function parseRectifyEventsText(s){
+	return `${s || ''}`.split(/[;;\n]+/).map((x)=>x.trim()).filter(Boolean).map((seg)=>{
+		const [label, date, kind] = seg.split('@').map((x)=>`${x || ''}`.trim());
+		const d = date && /^-?\d{1,5}-\d{1,2}-\d{1,2}$/.test(date) && parseDateParts(date) ? date : '';   // 带符号 1–5 位年(公元前 / 五位年)
+		const type = RECTIFY_TYPE_OF[kind] || (Object.values(RECTIFY_TYPE_OF).indexOf(kind) >= 0 ? kind : 'other');
+		return d ? { label: label || '', date: d, type } : null;
+	}).filter(Boolean).slice(0, 20);
+}
+export function uranianGearOverride(record){
+	const r = record || {};
+	const has = (v)=>v !== undefined && v !== null && `${v}` !== '';
+	const out = {};
+	URANIAN_GEAR_SWITCH_KEYS.forEach((k)=>{ if(has(r[k])){ out[k] = (r[k] === 1 || r[k] === '1' || r[k] === true); } });
+	if(has(r.formula)){ out.formula = `${r.formula}`.trim().slice(0, 120); }
+	if(has(r.focusFactor)){ out.focusFactor = `${r.focusFactor}`; }
+	if(has(r.rectifyEvents)){ const ev = parseRectifyEventsText(r.rectifyEvents); if(ev.length){ out.rectifyEvents = ev; } }
+	if(has(r.synastryPartnerId)){ out.synastryPeople = [`${LIB_PREFIX}${`${r.synastryPartnerId}`.trim()}`]; }
+	if(has(r.progressedAt) && parseDateParts(`${r.progressedAt}`.trim())){ out.progressedAt = `${r.progressedAt}`.trim(); }
+	return out;
 }
 
 // 六宫框全框×全点落宫表:页签「六宫框」开着(disp.showHouseFrames≠false)即进快照,不受汉堡门控;
@@ -555,10 +644,46 @@ export function buildRectifySection(disp, params, dialPoints){
 	return out;
 }
 
+// TNP 判据与页面 filterByTnp 同:天王星派八虚星算 TNP,白羊点不算
+function isTnpFactor(id){ return AstroText.isUranian(id) && id !== AstroConst.ARIES_POINT; }
+function filterTnpAspects(aspects){
+	const out = {};
+	Object.keys(aspects || {}).forEach((k)=>{
+		if(isTnpFactor(k)){ return; }
+		out[k] = (aspects[k] || []).filter((asp)=>{
+			const mid = (asp && asp.midpoint) || {};
+			const a = mid.idA !== undefined ? mid.idA : (asp && asp.idA);
+			const b = mid.idB !== undefined ? mid.idB : (asp && asp.idB);
+			return !isTnpFactor(a) && !isTnpFactor(b);
+		});
+	});
+	return out;
+}
+// 外来 / 本命点集按 TNP 开关取舍(行运 / 推运 / 叠盘接触段与正文同一口径)
+export function uranianPointsWithTnp(points, tnps, disp){
+	const out = (points || []).slice();
+	if(disp && disp.showTnp === false){ return out.filter((p)=>!isTnpFactor(p.id)); }
+	(Array.isArray(tnps) ? tnps : []).forEach((x)=>out.push({ id: x.id, lon: x.lon }));
+	return out;
+}
+// 本命点集(与 90° 盘 natalPoints 同一口径):盘上各点 + 虚星(随 TNP 开关)+ 白羊点 + 开着的东点 / 宿命点。
+// 行运 / 推运 / 叠盘接触段与组合盘都用这一份(此前这几段漏了白羊点与两个可选点,与正文、页面不是同一组点)
+export function uranianNatalPoints(chartObj, result, disp){
+	const out = uranianPointsWithTnp(chartToPoints(chartObj), result && result.tnp, disp);
+	out.push({ id: AstroConst.ARIES_POINT, lon: 0 });
+	uranianOptionalPoints(disp, result && result.houseFrames).forEach((p)=>out.push(p));
+	return out;
+}
+
 export function buildGermanySnapshotText(params, chartObj, result, fields, extras, dispIn){
 	const lines = [];
-	const midpoints = result && result.midpoints ? result.midpoints : [];
-	const aspects = result && result.aspects ? result.aspects : {};
+	// 流派/容许度随「90°中点盘」存储派生(与盘一致);缺省 classic → 个人点含白羊+南交、orb 1°,即现状口径。
+	// 无头挂载路径传入合并口径 dispIn(全局仓 + 齿轮覆盖),正文与请求同源。
+	const disp = (dispIn && typeof dispIn === 'object') ? dispIn : getStoredUranianDisplay();
+	// TNP 关(与 90° 盘「全链路 TNP 过滤」同):虚星不进中点表 / 中点相位 / 折叠盘 / 读数(白羊点照留);缺省开 = 逐字节同旧
+	const hideTnp = disp.showTnp === false;
+	const midpoints = (result && result.midpoints ? result.midpoints : []).filter((m)=>!hideTnp || (!isTnpFactor(m.idA) && !isTnpFactor(m.idB)));
+	const aspects = hideTnp ? filterTnpAspects(result && result.aspects ? result.aspects : {}) : (result && result.aspects ? result.aspects : {});
 
 	lines.push('[起盘信息]');
 	lines.push(`日期：${params.date} ${params.time}`);
@@ -595,8 +720,10 @@ export function buildGermanySnapshotText(params, chartObj, result, fields, extra
 
 	lines.push('');
 	lines.push('[TNP星体]');
-	const tnpList = result && Array.isArray(result.tnp) ? result.tnp : [];
-	if(tnpList.length === 0){
+	const tnpList = hideTnp ? [] : (result && Array.isArray(result.tnp) ? result.tnp : []);
+	if(hideTnp){
+		lines.push('(TNP 显示已关:八颗超海王星不进盘面与读数,与 90° 盘同)');
+	}else if(tnpList.length === 0){
 		lines.push('暂无 TNP 数据');
 	}else{
 		lines.push('| 星体 | 位置 |');
@@ -643,6 +770,10 @@ export function buildGermanySnapshotText(params, chartObj, result, fields, extra
 	(innerChart.objects || []).forEach((o)=>{ if(DIAL_IDS.has(o.id)) pushFactor(o.id, o.lon); });
 	(innerChart.angles || []).forEach((o)=>{ if(DIAL_IDS.has(o.id)) pushFactor(o.id, o.lon); });
 	tnpList.forEach((t)=>pushFactor(t.id, t.lon));
+	if(dialFactors.length){ pushFactor(AstroConst.ARIES_POINT, 0); }   // 白羊点与下面的点集同一组(此前折叠表漏它,而行星图 / 映点 / 中点列表都算它);盘没取到时不单列它
+	// 东点 / 宿命点:开着且六宫框回包带了黄经才入(与 90° 盘同一函数;缺省关 = 逐字节同旧)
+	const optionalPts = uranianOptionalPoints(disp, result && result.houseFrames);
+	optionalPts.forEach((p)=>pushFactor(p.id, p.lon));
 	if(dialFactors.length === 0){
 		lines.push('暂无可折叠因子');
 	}else{
@@ -655,28 +786,30 @@ export function buildGermanySnapshotText(params, chartObj, result, fields, extra
 		});
 	}
 
-	// 行星图 / 映点 / 中点列表(与盘交互层同口径:base=90、orb=1 严格口径),供 AI 完整读盘。
+	// 行星图 / 映点 / 中点列表(与 90° 盘右栏同口径:盘基 / 容许度 / 扩展映点轴都随显示口径,齿轮可覆盖),供 AI 完整读盘。
 	const dialPoints = [];
 	const pushPoint = (id, lon) => { const n = Number(lon); if (id && Number.isFinite(n)) dialPoints.push({ id, lon: n }); };
 	(innerChart.objects || []).forEach((o)=>{ if(DIAL_IDS.has(o.id)) pushPoint(o.id, o.lon); });
 	(innerChart.angles || []).forEach((o)=>{ if(DIAL_IDS.has(o.id)) pushPoint(o.id, o.lon); });
 	tnpList.forEach((t)=>pushPoint(t.id, t.lon));
 	pushPoint(AstroConst.ARIES_POINT, 0);
-	// 流派/容许度随「90°中点盘」存储派生(与盘一致);缺省 classic → 个人点含白羊+南交、orb 1°,即现状口径。
-	// 无头挂载路径传入合并口径 dispIn(全局仓 + 齿轮覆盖),正文与请求同源。
-	const disp = (dispIn && typeof dispIn === 'object') ? dispIn : getStoredUranianDisplay();
+	optionalPts.forEach((p)=>pushPoint(p.id, p.lon));
 	const snapPersonal = personalSetForSchool(disp.school);
-	const SNAP_BASE = 90;
+	// 盘基随显示口径(页面右栏行星图 / 映点按当前盘基算;此前快照钉死 90°,而同一份快照里公式求解 / 接触段又按显示口径的盘基 —— 两种盘基混在一起)
+	const SNAP_BASE = Number(disp.dialBase) > 0 ? Number(disp.dialBase) : 90;
+	const baseText = dialBaseDegText(SNAP_BASE);
 	const SNAP_ORB = Number.isFinite(Number(disp.orb)) && Number(disp.orb) > 0 ? Number(disp.orb) : 1;
 	const scanOpts = { personal: snapPersonal, uranian: SNAP_URANIAN, orbPersonal: disp.orbPersonal };
 
 	lines.push('');
 	lines.push('[行星图]');
-	const pics = planetaryPictures(dialPoints, SNAP_BASE, SNAP_ORB, { ...scanOpts, limit: 40 });
+	// 聚焦因子(齿轮 / 页面同一取值):只留含它的图,与 90° 盘「行星图」卡同一函数;缺省不筛 = 逐字节同旧
+	const picFocus = disp.focusFactor && dialPoints.some((p)=>p.id === disp.focusFactor) ? disp.focusFactor : '';
+	const pics = focusedPlanetaryPictures(dialPoints, SNAP_BASE, SNAP_ORB, { ...scanOpts, limit: 40 }, picFocus);
 	if(pics.length === 0){
-		lines.push('暂无行星图');
+		lines.push(picFocus ? `暂无含${factorLabel(picFocus)}的行星图` : '暂无行星图');
 	}else{
-		lines.push('（敏感点和差式 A+B−C=D，含个人点/TNP 优先）');
+		lines.push(`（敏感点和差式 A+B−C=D，含个人点/TNP 优先；盘基 ${baseText}${picFocus ? `；聚焦 ${factorLabel(picFocus)}：只列含它的图` : ''}）`);
 		// 和差式逐行改 GFM 表(单元格值表达式逐字同源:msg(a/b/c/d)/p.sep.toFixed(2))。
 		lines.push('| 和差式 A+B−C | 落点 D | 误差 |');
 		lines.push('| --- | --- | --- |');
@@ -685,15 +818,18 @@ export function buildGermanySnapshotText(params, chartObj, result, fields, extra
 
 	lines.push('');
 	lines.push('[映点]');
-	const sp = spiegelContacts(dialPoints, SNAP_BASE, SNAP_ORB, scanOpts);
+	const extAxes = !!disp.extendedAxes;
+	const sp = spiegelContacts(dialPoints, SNAP_BASE, SNAP_ORB, { ...scanOpts, extendedAxes: extAxes });
 	if(sp.length === 0){
 		lines.push('暂无映点接触');
 	}else{
-		lines.push('（Spiegelpunkt 回照接触；90°盘上回照与对映折叠重合）');
+		// 回照(180−λ)与对映(360−λ)相差 180°:盘基整除 180° 时两者折叠重合(90° / 45° 等),否则本表只列回照(与页面同一函数)
+		const foldsTogether = Math.abs((180 / SNAP_BASE) - Math.round(180 / SNAP_BASE)) < 1e-9;
+		lines.push(`（Spiegelpunkt 回照接触；盘基 ${baseText}${foldsTogether ? '，回照与对映折叠重合' : '，只列回照'}${extAxes ? (extendedAxesDistinct(SNAP_BASE) ? '；含 15° 固定星座镜轴（标「15°固定轴」）' : '；15° 固定星座镜轴在本盘基与基本轴重合，不另列') : ''}）`);
 		// 映点接触逐行改 GFM 表(单元格值表达式逐字同源:msg(s.a)/msg(s.b)/s.sep.toFixed(2))。
 		lines.push('| 映点对 | 误差 |');
 		lines.push('| --- | --- |');
-		sp.forEach((s)=>lines.push(`| ${msg(s.a)} ⟷ ${msg(s.b)} | ${s.sep.toFixed(2)}° |`));
+		sp.forEach((s)=>lines.push(`| ${msg(s.a)} ⟷ ${msg(s.b)}${s.axis === 'fixed15' ? '（15°固定轴）' : ''} | ${s.sep.toFixed(2)}° |`));
 	}
 
 	lines.push('');
@@ -703,7 +839,8 @@ export function buildGermanySnapshotText(params, chartObj, result, fields, extra
 		lines.push('暂无中点');
 	}else{
 		// 中点列表逐行改 GFM 表(单元格值表达式逐字同源:msg(m.a)/msg(m.b)/m.lon.toFixed(2))。
-		lines.push('| 因子 | 折叠位 |');
+		// 值是近中点的黄经(0–360°,与 90° 盘「中点列表」卡同一个数),不是折叠位 —— 列名照实写(此前误标「折叠位」)
+		lines.push('| 因子 | 中点黄经 |');
 		lines.push('| --- | --- |');
 		mpl.slice(0, 120).forEach((m)=>lines.push(`| ${msg(m.a)} / ${msg(m.b)} | ${m.lon.toFixed(2)}° |`));
 	}

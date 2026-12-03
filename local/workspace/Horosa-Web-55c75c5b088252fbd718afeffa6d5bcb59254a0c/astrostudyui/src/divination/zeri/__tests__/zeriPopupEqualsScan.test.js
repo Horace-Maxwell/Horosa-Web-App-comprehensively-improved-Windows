@@ -153,6 +153,16 @@ describe('三式 / 七政 / 印度浮窗:起盘请求的口径 = 扫描口径', 
 		await render(popup('qizheng', '2026-03-10', '12:00', { su28Mode: 4, nodeType: 'true', lilithType: 'true' }));
 		expect([mockChartCalls[0].doubingSu28, mockChartCalls[0].guolaoNodeType, mockChartCalls[0].guolaoLilithType]).toEqual([4, 'true', 'true']);
 	});
+	test('七政:罗计南北与扫描同一档 —— 缺省北计南罗时盘上升交点那一颗交给轮盘时已标成计', async ()=>{
+		const NODE = { chart: { objects: [{ id: AstroConst.NORTH_NODE, lon: 195 }, { id: AstroConst.SOUTH_NODE, lon: 15 }] } };
+		const ascOf = ()=>((mockCaptured.qizheng && mockCaptured.qizheng.value && mockCaptured.qizheng.value.objects) || []).find((o)=>o.lon === 195);
+		mockChartFor = ()=>JSON.parse(JSON.stringify(NODE));
+		await render(popup('qizheng', '2026-03-10', '12:00', { su28Mode: 2, nodeType: 'mean', lilithType: 'mean' }));
+		expect(ascOf().id).toBe(AstroConst.SOUTH_NODE);
+		await render(popup('qizheng', '2026-03-11', '12:00', { su28Mode: 2, nodeType: 'mean', nodeMode: 'northRahuSouthKetu', lilithType: 'mean' }));
+		expect(ascOf().id).toBe(AstroConst.NORTH_NODE);
+		mockChartFor = ()=>null;
+	});
 	test('印度:恒星黄道 + 岁差制 + 交点与扫描请求同值', async ()=>{
 		await render(popup('india', '2026-03-10', '12:00', { ayanamsa: 'raman', nodeType: 'true' }));
 		expect([mockChartCalls[0].zodiacal, mockChartCalls[0].siderealAyanamsa, mockChartCalls[0].westNodeType]).toEqual([1, 'raman', 'true']);

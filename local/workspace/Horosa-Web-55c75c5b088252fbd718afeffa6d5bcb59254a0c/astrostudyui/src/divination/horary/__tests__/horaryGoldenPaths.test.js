@@ -133,6 +133,9 @@ describe('H10 golden 八路径(端到端;legacy 三值+v2 band 方向双锁)', (
 			Object.assign(mars, { selfDignity: [], house: 'House2' });
 			Object.assign(venus, { selfDignity: [], house: 'House2' });
 			x.aspects.normalAsp.Moon.Applicative.push({ id: 'Asc', asp: 60, orb: 1.0 });
+			// 前置条件桩:月不空(势均要排除月空这一面)。按后端随盘月空结果的形状手填六口径都不空 —— 对上升的入相不算解空者(月空只论行星间的入相),本金标不推导月空
+			const moon = x.chart.objects.find((o) => o.id === 'Moon');
+			moon.vocModes = { classic: [false, false], by_orb: [false, false], by_sign_perfect: [false, false], by_sign_orb: [false, false], kenodromia: [false, false], exempt4: [false, false] };
 		});
 		const j = judge(neutral(), { antiscia: false });
 		expect(j.perfection.perfects).toBe(false);

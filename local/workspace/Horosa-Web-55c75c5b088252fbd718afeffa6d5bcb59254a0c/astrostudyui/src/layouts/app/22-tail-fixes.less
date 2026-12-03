@@ -616,6 +616,8 @@
 	.horosa-help-skel-line { height: 10px; margin: 0 14px 14px; border-radius: 5px; background: var(--horosa-surface-sunken); }
 	.horosa-help-skel-main .horosa-help-skel-line { margin: 0 0 14px; }
 	.horosa-help-skel-line.is-title { width: 38%; height: 16px; margin-bottom: 22px; }
+	/* 命盘 / 事盘列表分包载入中的骨架:占住列表的大致高度,条块同手册骨架 */
+	.horosa-record-list-skel { min-height: ~"max(600px, calc(100 * var(--horosa-lvh, 1vh) - 96px))"; padding: 16px 0; pointer-events: none; }   /* 约等于列表成品高(抽屉高减标题栏),分包到了少跳 */
 	.horosa-help-book-nav {
 		overflow-y: auto;
 		padding: 12px 8px 16px;
@@ -640,8 +642,7 @@
 		width: 100%;
 		padding: 6px 10px;
 		border: none;
-		border-left: 2px solid transparent;
-		border-radius: 0 7px 7px 0;
+		border-radius: 7px;   /* 选中 = 整项浅金底(与竖排页签同一套,不画左侧竖条) */
 		background: transparent;
 		color: var(--horosa-text);
 		font-size: var(--horosa-fs-body);
@@ -658,7 +659,6 @@
 		outline-offset: var(--horosa-focus-offset);
 	}
 	.horosa-help-book-item.is-active {
-		border-left-color: var(--horosa-accent);
 		background: var(--horosa-accent-soft);
 		color: var(--horosa-accent-strong, var(--horosa-accent));
 		font-weight: 700;
@@ -833,7 +833,10 @@
 	.ant-radio-group-solid .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled),
 	.ant-radio-group-solid .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):hover,
 	.ant-radio-group-solid .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):active {
-		color: var(--horosa-on-accent, #fff);
+		/* 选中 = 金淡底 + 金边 + 金字(与分段钮、页内主按钮同一语言;不铺实心金) */
+		border-color: var(--horosa-accent);
+		background: var(--horosa-accent-soft);
+		color: var(--horosa-accent-strong);
 	}
 	.ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner,
 	.ant-picker-cell-in-view.ant-picker-cell-range-start .ant-picker-cell-inner,
@@ -1170,3 +1173,223 @@
 		margin-left: 0;
 	}
 }
+
+// 命盘 / 事盘列表里没起名的记录:淡色「未命名」(与次级字色同一档)
+:global(.horosa-record-unnamed) { color: var(--horosa-muted); }
+
+// 主内容区贴边(全站):右边与下边直接贴到窗口最外缘 —— 右栏、竖排页签条、底部快捷栏都不再离窗口边留一道缝。
+//   病因:各页主内容区的内边距写法不一(4px / 0 4px / 1px / 0),外框右、下各一道 1px 边线;竖排页签条还吃了一条给横排页签写的 8px 下边距。
+//   这里统一:内容区只留左、上的间距;外框去掉右、下边线与右侧两个圆角;竖排页签条不要下边距。权重压过各页的分页规则(不靠 !important)。
+:global {
+    :root .horosa-workspace-shell .mainRootTabs.ant-tabs-left {
+        border-right-width: 0;
+        border-bottom-width: 0;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    :root .horosa-workspace-shell .mainRootTabs.ant-tabs-left > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane.ant-tabs-tabpane-active {
+        padding-right: 0;
+        padding-bottom: 0;
+    }
+    :root .horosa-workspace-shell .xq-tabs-rail.ant-tabs > .xq-tab-rail.ant-tabs-nav {
+        margin-bottom: 0;
+    }
+    // antd 左侧页签的内容区自带 margin-left:-1px(配它的 1px 左边线,本站不画那条线):宽 100% 时右边就差 1px 够不到窗口边
+    :root .horosa-workspace-shell .mainRootTabs.ant-tabs-left > .ant-tabs-content-holder {
+        margin-left: 0;
+    }
+}
+
+// 本盘动作栏(底部快捷栏,QuickDockBar)全站同一几何:每页同一高度、贴死窗口右边与下边、按钮定宽 ——
+//   同一个按钮(同盘看 / 此刻起课 / AI助手…)在每一页都落在同一处(此前按钮按个数撑满整行:5 个时很宽、9 个时很窄,每页位置都不同)。
+//   三组从左到右:① 起 ② 本法,③ 记·问 靠右端(AI助手恒在最右)。组与组之间一道细分隔线(中性色,不用彩色竖条)。
+//   权重压过各页按页面名单写的坞规则(不靠 !important)。
+:global {
+    :root .horosa-workspace-shell .horosa-bottom-quick-dock {
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        height: var(--horosa-bottom-dock-height);
+        min-height: var(--horosa-bottom-dock-height);
+        max-height: var(--horosa-bottom-dock-height);
+        margin: 0;
+        padding: 0 30px 0 10px;   /* 右端让出右下角后端状态灯(固定在右 12px、下 12px,12px 见方),AI助手不被压着 */
+        border-right-width: 0;
+        border-bottom-width: 0;
+        border-radius: 6px 0 0 0;
+        overflow: hidden;
+    }
+    // 钉在可见范围时(utils/dockKeepInView:外层滚动、底栏被提到可见下沿)盖在内容上:抬一层、上沿加一道与面板同色系的阴影分开内容
+    //(边影与页签条钉边同一族主题变量,亮暗各一套;亮色基规则的面板外阴影在这里一并换成向上的边影)
+    :root .horosa-workspace-shell .horosa-bottom-quick-dock[data-quickdock-pinned],
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-bottom-quick-dock[data-quickdock-pinned] {
+        position: relative;
+        z-index: 4;
+        box-shadow: var(--horosa-edge-shadow-top);
+    }
+    :root .horosa-workspace-shell .horosa-bottom-quick-dock > .horosa-bottom-quick-actions {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+    :root .horosa-workspace-shell .horosa-bottom-quick-dock > .horosa-bottom-quick-actions::-webkit-scrollbar {
+        display: none;
+    }
+    :root .horosa-workspace-shell .horosa-quick-group {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+    }
+    :root .horosa-workspace-shell .horosa-quick-group + .horosa-quick-group {
+        margin-left: 10px;
+        padding-left: 10px;
+        border-left: 1px solid var(--horosa-border);
+    }
+    :root .horosa-workspace-shell .horosa-quick-group.is-end {
+        margin-left: auto;
+    }
+    // 常规宽度下定宽 88px(位置每页一致);窗口窄或放大档放不下时一起收窄(下限 60px),最右的 AI助手不被裁到看不见
+    :root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button {
+        flex: 0 1 88px;
+        width: 88px;
+        min-width: 60px;
+        height: 52px;
+    }
+    :root .horosa-workspace-shell .horosa-quick-group {
+        flex-shrink: 1;
+        min-width: 0;
+    }
+    // ① 组的主动作(同盘看 / 此刻起课):金淡底金边,与全站主按钮同一种强调
+    :root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.is-primary {
+        border-color: var(--horosa-accent);
+        background: var(--horosa-accent-soft);
+        color: var(--horosa-accent-strong);
+    }
+
+    // 竖排页签(各技法右栏的技法 / 子页签条)全站一套。依据导航抽屉的通行做法(选中 = 整项浅色底块 + 圆角,文字从起始边排):
+    //   · 文字一律居左、左右各 12px —— 以前有的居中、有的居左,长短不一的名字左缘对不齐;
+    //   · 选中只用浅金底 + 描边 + 金字,不画贴边的竖条(以前右缘一道 3px 金条,用户嫌丑)。
+    //   权重 :root + 5 类,高过各页按页面名单写的 5 类规则;选中态的阴影在各来源处已删,这里再兜一层。
+    :root .horosa-workspace-shell .ant-tabs:is(.ant-tabs-right, .ant-tabs-left):not(.mainRootTabs) > .ant-tabs-nav .ant-tabs-tab,
+    :root .horosa-workspace-shell .horosa-kinastro-technique-rail > button {
+        justify-content: flex-start;
+        padding-right: 12px;
+        padding-left: 12px;
+        text-align: left;
+    }
+    :root .horosa-workspace-shell .ant-tabs:is(.ant-tabs-right, .ant-tabs-left):not(.mainRootTabs) > .ant-tabs-nav .ant-tabs-tab .ant-tabs-tab-btn {
+        text-align: left;
+    }
+    :root .horosa-workspace-shell .ant-tabs:is(.ant-tabs-right, .ant-tabs-left):not(.mainRootTabs) > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active,
+    :root .horosa-workspace-shell .horosa-kinastro-technique-rail > button.is-active {
+        box-shadow: none;
+    }
+
+    // 星运页挂本盘动作栏:页根分两行(页签区 + 底栏),与其他命类页同一底栏高度、同一 4px 间距
+    :root .horosa-workspace-shell .horosa-direction-page.horosa-direction-with-dock {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) var(--horosa-bottom-dock-height);
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+
+    // 贴着窗口右边的右栏(各技法的信息栏 / 塔罗右列):右侧两角取直、不画右边线 —— 与底栏、竖排页签条同一种「抵死窗口边」;
+    //   嵌在别的页里(卜 · 其他、辅盘等右边还有竖排页签条)的那份不贴边,保留四角圆角与边线。
+    :root .horosa-workspace-shell .horosa-astro-redesign-grid > .horosa-inspector-panel:last-child,
+    :root .horosa-workspace-shell .horosa-tarot-col-right {
+        border-right-width: 0;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    :root .horosa-workspace-shell .ant-tabs-right .horosa-astro-redesign-grid > .horosa-inspector-panel:last-child,
+    :root .horosa-workspace-shell .ant-tabs-right .horosa-tarot-col-right {
+        border-right-width: 1px;
+        border-top-right-radius: 6px;
+        border-bottom-right-radius: 6px;
+    }
+}
+
+// 挂在 body 下的对话框:内容区按窗口高封顶、自己滚,页脚的主按钮始终看得见(桌面对话框的通行规范;同底栏「自定义」对话框)
+:global {
+    .horosa-fit-viewport-modal .ant-modal-body {
+        max-height: ~"calc(100 * var(--horosa-lvh, 1vh) - 200px)";
+        overflow-y: auto;
+    }
+}
+
+// 亮色下放在浅金底上的金字统一用深一档的金(accent-strong,约 6:1):纯金字(154,106,37)在浅金底上只有 3.6–4.4:1,低于 WCAG 1.4.3 的 4.5:1。
+// 暗色不动(暗色下金字本来就亮)。五行色在黄历月历的米色底上同理加深一档。
+:global {
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell :is(
+        .horosa-bazi-summary-style-button.is-active,
+        .horosa-india-dasha-crumb.is-current,
+        .horosa-cetian-sec-title,
+        .horosa-cetian-xian-range,
+        .horosa-cetian-xian-name,
+        .horosa-tarot-stage-title,
+        .horosa-xfd-tier-name,
+        .horosa-xfd-chip.is-school,
+        .horosa-recalculate-button.ant-btn
+    ) {
+        color: var(--horosa-accent-strong);
+    }
+    // 底栏里当前页那一枚(常用 / 本法的选中态):同上
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.is-active {
+        color: var(--horosa-accent-strong);
+    }
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-india-dasha-cur-badge {
+        background: var(--horosa-accent-strong);
+        color: var(--horosa-surface-solid);
+    }
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-calendar-page .horosa-wx-metal { color: var(--horosa-wx-metal-ink); }
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-calendar-page .horosa-wx-water { color: var(--horosa-wx-water-ink); }
+}
+
+// 富文本笔记框(命盘批注等):一圈主题边线,工具条与正文上下排,正文占满剩下的高度;亮 / 暗都跟主题
+:global {
+    .horosa-rich-editor {
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        border: 1px solid var(--horosa-border);
+        border-radius: var(--horosa-control-radius, 6px);
+        background: var(--horosa-surface-solid);
+        overflow: hidden;
+    }
+    .horosa-rich-editor > .quill {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+    }
+    .horosa-rich-editor .ql-toolbar.ql-snow {
+        border: 0;
+        border-bottom: 1px solid var(--horosa-border);
+    }
+    .horosa-rich-editor .ql-container.ql-snow {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        border: 0;
+        color: var(--horosa-text);
+    }
+    .horosa-rich-editor .ql-editor.ql-blank::before {
+        color: var(--horosa-muted);
+    }
+    .horosa-rich-editor .ql-snow .ql-stroke {
+        stroke: var(--horosa-text-soft);
+    }
+    .horosa-rich-editor .ql-snow .ql-fill {
+        fill: var(--horosa-text-soft);
+    }
+    .horosa-rich-editor .ql-snow .ql-picker {
+        color: var(--horosa-text-soft);
+    }
+}
+

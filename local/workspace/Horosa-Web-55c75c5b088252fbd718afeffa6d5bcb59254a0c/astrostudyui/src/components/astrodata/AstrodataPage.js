@@ -1,6 +1,6 @@
 import React from 'react';
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
-import { APPEARANCE_DARK } from '../../utils/appearance';
+import { APPEARANCE_DARK, LIGHT_FLAVOR_APPLIED_EVENT } from '../../utils/appearance';
 import { openExternalUrl } from '../../utils/aiAnalysisDesktop';
 import { getDeclaredZoom } from '../../utils/zoomDomain';
 import { findCelebrityChart, buildCelebrityChartValues, CELEBRITY_REFRESH_KEYS } from '../../utils/astrodata/celebrityDedupe';
@@ -28,7 +28,7 @@ export function importStatusOf(ret, okStatus){
  *
  * 「加入命盘」:详情抽屉按钮 → iframe postMessage({type:'astrodata:importChart', chart}) → 本组件
  * 校验消息来源后 dispatch(user/addLocalChartQuiet)。该 effect 字符串 birth 安全、静默入库并刷新
- * 「星盘列表」,不弹抽屉/不导航;之后任意技法页的「星盘列表」即含该名人,点选即按其出生数据排盘。
+ * 「命盘列表」,不弹抽屉/不导航;之后任意技法页的「命盘列表」即含该名人,点选即按其出生数据排盘。
  *
  * 🔴 壳缩放(2026-09-17 用户在新机 Tahoe 的 APP 实报:缩小后右侧/底部空一截、放大后被裁):
  *   标准化 zoom 引擎(Tahoe WebKit)下,处在被 zoom 的宿主里的 iframe,其内页视口按 iframe 的**物理**
@@ -40,6 +40,34 @@ export function importStatusOf(ret, okStatus){
  *   宿主换档(⌘±)后壳会派发 resize,这里跟着重读声明缩放;documentElement 的 style 变更另挂
  *   MutationObserver 兜底。
  */
+
+// 内嵌页配色跟宿主的主题变量走(亮 / 暗、宣纸 / 经典白都随):内页自己那套原是蓝紫底、紫色强调,与全站暖底金色两样。
+// 宿主把这几项现值发过去,内页按白名单写进自己的同名变量(值只收十六进制 / rgb(a),见 index.html 的 astrodata:setTheme)。
+export const FRAME_PALETTE_TOKENS = Object.freeze({
+	bg: '--horosa-bg',
+	bg2: '--horosa-surface-solid',
+	panel: '--horosa-surface-raised',
+	panel2: '--horosa-surface-solid',
+	card: '--horosa-surface-raised',
+	cardh: '--horosa-surface-solid',
+	chip: '--horosa-surface-sunken',
+	line: '--horosa-border',
+	ink: '--horosa-text',
+	mut: '--horosa-text-soft',
+	mut2: '--horosa-muted',
+	accent: '--horosa-accent',
+	accentink: '--horosa-on-accent',
+	accentsoft: '--horosa-accent-soft',
+});
+const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*[\d.]+\s*)?\))$/;
+export function framePalette(readVar){
+	const out = {};
+	Object.keys(FRAME_PALETTE_TOKENS).forEach((k)=>{
+		const v = `${readVar(FRAME_PALETTE_TOKENS[k]) || ''}`.trim();
+		if(SAFE_COLOR.test(v)){ out[k] = v; }
+	});
+	return out;
+}
 
 // 宿主声明缩放:documentElement.style.zoom 优先(壳注入 / global.js 镜像),缺席回落 shellZoom 单源;近 1 视为 1。
 export function readFrameHostZoom(){
@@ -91,6 +119,10 @@ class AstrodataPage extends React.Component {
 	componentDidMount(){
 		window.addEventListener('message', this.onMsg);
 		window.addEventListener('resize', this.onResize);
+		// 换明暗 / 换亮色配色档(宣纸 ↔ 经典白)后全站广播一次(utils/appearance):内嵌页配色跟着重发
+		window.addEventListener('horosa:appearance-applied', this.postTheme);
+		// 换亮色配色档只广播 light-flavor-applied(不广播 appearance-applied):也要重发,否则内页还是上一档的底色
+		window.addEventListener(LIGHT_FLAVOR_APPLIED_EVENT, this.postTheme);
 		try{
 			if(typeof MutationObserver === 'function'){
 				this.zoomObserver = new MutationObserver(() => { this.syncZoom(false); });
@@ -110,6 +142,8 @@ class AstrodataPage extends React.Component {
 		if(this._detachScriptDoc){ this._detachScriptDoc(); this._detachScriptDoc = null; }
 		window.removeEventListener('message', this.onMsg);
 		window.removeEventListener('resize', this.onResize);
+		window.removeEventListener('horosa:appearance-applied', this.postTheme);
+		window.removeEventListener(LIGHT_FLAVOR_APPLIED_EVENT, this.postTheme);
 		if(this.zoomObserver){
 			try{ this.zoomObserver.disconnect(); }catch(e){ /* ignore */ }
 			this.zoomObserver = null;
@@ -166,7 +200,12 @@ class AstrodataPage extends React.Component {
 	postTheme = () => {
 		const frame = this.iframeRef.current;
 		if(frame && frame.contentWindow){
-			frame.contentWindow.postMessage({ type: 'astrodata:setTheme', theme: this.themeName() }, '*');
+			let palette = {};
+			try{
+				const cs = getComputedStyle(document.documentElement);
+				palette = framePalette((name)=>cs.getPropertyValue(name));
+			}catch(e){ palette = {}; }
+			frame.contentWindow.postMessage({ type: 'astrodata:setTheme', theme: this.themeName(), palette }, '*');
 		}
 	};
 

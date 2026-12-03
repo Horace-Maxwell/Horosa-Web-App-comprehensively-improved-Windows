@@ -468,6 +468,7 @@ function undoLabel(kind){
 	if(kind === 'trash-record'){ return '撤销(移入回收站)'; }
 	if(kind === 'restore-settings'){ return '撤销(恢复设置)'; }
 	if(kind === 'restore-chat-mount'){ return '撤销(恢复挂载)'; }
+	if(kind === 'restore-custom-calibre'){ return '撤销(恢复自定义口径)'; }
 	return '';
 }
 

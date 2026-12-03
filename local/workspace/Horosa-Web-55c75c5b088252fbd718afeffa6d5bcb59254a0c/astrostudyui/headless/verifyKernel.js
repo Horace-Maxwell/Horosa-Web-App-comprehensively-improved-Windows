@@ -13,10 +13,16 @@
 //       rate         「满足 F 的比例与给定值 p0 不同(更高 / 更低)」—— 二项精确检验。
 //   · 裁决:成立 / 不成立 / 样本不足。门槛(显著性水平、最少例数、最小提升)写在命题里,先定后验。
 'use strict';
-const crypto = require('crypto');
 
 class VerifyError extends Error{ constructor(message){ super(message); this.name = 'VerifyError'; } }
 const fail = (msg)=>{ throw new VerifyError(msg); };
+// BigInt 的整数次幂(平方乘)。不写 a ** b:软件界面的打包会把 ** 改写成 Math.pow,BigInt 进 Math.pow 直接抛错。
+function bpow(base, exp){
+	let e = BigInt(exp); let b = base; let out = 1n;
+	if(e < 0n){ throw new RangeError('bpow: 负指数'); }
+	while(e > 0n){ if(e & 1n){ out *= b; } b *= b; e >>= 1n; }
+	return out;
+}
 
 // ───────────────────────── 规范化与指纹 ─────────────────────────
 
@@ -32,7 +38,61 @@ function canonical(v){
 	}
 	return fail(`指纹里出现了不支持的类型 ${typeof v}`);
 }
-const sha256 = (text)=>crypto.createHash('sha256').update(`${text}`, 'utf8').digest('hex');
+// SHA-256(FIPS 180-4),纯 JS 实现:内核在命令行(Node)与桌面页面里是同一份文件,不依赖 Node 的 crypto 模块;
+// 输入按 UTF-8 编码,输出 64 位小写十六进制 —— 与 crypto.createHash('sha256').update(s, 'utf8').digest('hex') 逐字相同(测试锁住)
+const SHA_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+	0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+	0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+	0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+function utf8Bytes(str){
+	const out = [];
+	for(let i = 0; i < str.length; i += 1){
+		let c = str.charCodeAt(i);
+		const d = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
+		if(c >= 0xd800 && c <= 0xdbff && d >= 0xdc00 && d <= 0xdfff){ c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00); i += 1; }
+		else if(c >= 0xd800 && c <= 0xdfff){ c = 0xfffd; }   // 落单的代理项按 U+FFFD 编(与 Node 的 utf8 编码一致)
+		if(c < 0x80){ out.push(c); }
+		else if(c < 0x800){ out.push(0xc0 | (c >> 6), 0x80 | (c & 63)); }
+		else if(c < 0x10000){ out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+		else{ out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+	}
+	return out;
+}
+function sha256(text){
+	const bytes = utf8Bytes(`${text}`);
+	const bitLen = bytes.length * 8;
+	bytes.push(0x80);
+	while(bytes.length % 64 !== 56){ bytes.push(0); }
+	const hi = Math.floor(bitLen / 0x100000000);
+	const lo = bitLen >>> 0;
+	bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+	const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+	const W = new Array(64);
+	const rotr = (x, n)=>(x >>> n) | (x << (32 - n));
+	for(let off = 0; off < bytes.length; off += 64){
+		for(let t = 0; t < 16; t += 1){ W[t] = ((bytes[off + t * 4] << 24) | (bytes[off + t * 4 + 1] << 16) | (bytes[off + t * 4 + 2] << 8) | bytes[off + t * 4 + 3]) | 0; }
+		for(let t = 16; t < 64; t += 1){
+			const s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3);
+			const s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);
+			W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
+		}
+		let [a, b, c, d, e, f, g, h] = H;
+		for(let t = 0; t < 64; t += 1){
+			const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+			const ch = (e & f) ^ (~e & g);
+			const t1 = (h + S1 + ch + SHA_K[t] + W[t]) | 0;
+			const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+			const maj = (a & b) ^ (a & c) ^ (b & c);
+			const t2 = (S0 + maj) | 0;
+			h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+		}
+		H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+		H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+	}
+	return H.map((x)=>(x >>> 0).toString(16).padStart(8, '0')).join('');
+}
 const fingerprint = (v)=>sha256(canonical(v));
 
 // ───────────────────────── 精确有理数 ─────────────────────────
@@ -51,7 +111,7 @@ function parseRational(text, what){
 		if(!m){ fail(`${what || '数值'}「${text}」要写成十进制小数或分数(如 0.01、1.2、1/20),并用字符串写,不要用科学计数法`); }
 		const frac = m[3] || '';
 		num = BigInt(`${m[2]}${frac}`) * (m[1] ? -1n : 1n);
-		den = 10n ** BigInt(frac.length);
+		den = bpow(10n, frac.length);
 	}
 	if(den === 0n){ fail(`${what || '数值'}「${text}」分母为零`); }
 	const g = gcd(num, den) || 1n;
@@ -65,7 +125,7 @@ function ratToFixed(num, den, digits){
 	if(den === 0n){ return '无定义'; }
 	const neg = (num < 0n) !== (den < 0n) && num !== 0n;
 	num = bigAbs(num); den = bigAbs(den);
-	const scale = 10n ** BigInt(digits);
+	const scale = bpow(10n, digits);
 	const q = (num * scale * 2n + den) / (den * 2n);
 	const s = q.toString().padStart(digits + 1, '0');
 	const out = digits ? `${s.slice(0, -digits)}.${s.slice(-digits)}` : s;
@@ -80,11 +140,11 @@ function ratToSci(num, den, sig){
 	const n = sig || 6;
 	// 找 e 使 1 ≤ num / den / 10^e < 10
 	let e = num.toString().length - den.toString().length;
-	const ge = (ex)=>(ex >= 0 ? num >= den * 10n ** BigInt(ex) : num * 10n ** BigInt(-ex) >= den);
+	const ge = (ex)=>(ex >= 0 ? num >= den * bpow(10n, ex) : num * bpow(10n, -ex) >= den);
 	if(!ge(e)){ e -= 1; }
 	// 取 n 位有效数字:mant = round(num / den × 10^(n-1-e))
 	const shift = n - 1 - e;
-	let mant = shift >= 0 ? (num * 10n ** BigInt(shift) * 2n + den) / (den * 2n) : (num * 2n + den * 10n ** BigInt(-shift)) / (den * 10n ** BigInt(-shift) * 2n);
+	let mant = shift >= 0 ? (num * bpow(10n, shift) * 2n + den) / (den * 2n) : (num * 2n + den * bpow(10n, -shift)) / (den * bpow(10n, -shift) * 2n);
 	if(mant.toString().length > n){ mant /= 10n; e += 1; }
 	const digits = mant.toString();
 	const body = digits.length > 1 ? `${digits[0]}.${digits.slice(1)}` : digits;
@@ -144,7 +204,7 @@ function binomialExact(k, n, r, s, alternative){
 	if(!Number.isInteger(k) || !Number.isInteger(n) || k < 0 || k > n){ fail('二项检验的计数不对'); }
 	if(r < 0n || r > s || s <= 0n){ fail('原假设比例要在 0 与 1 之间'); }
 	const q = s - r;
-	const den = s ** BigInt(n);
+	const den = bpow(s, n);
 	// w(x) = C(n, x) · r^x · q^(n−x)。相邻两项的比是精确的整数运算:
 	//   往上 w(x+1) = w(x) · (n−x) · r / ((x+1) · q);往下 w(x−1) = w(x) · x · q / ((n−x+1) · r)。
 	// 不把各项都存下来(n 上万时每项是几万位的整数):单侧只从近的那一头走到 k,双侧走两遍。
@@ -155,16 +215,16 @@ function binomialExact(k, n, r, s, alternative){
 	if(r === 0n){ num = alternative === 'less' ? den : (k === 0 ? den : 0n); }             // 全部概率压在 X = 0
 	else if(q === 0n){ num = alternative === 'greater' ? den : (k === n ? den : 0n); }     // 全部概率压在 X = n
 	else if(alternative === 'less'){
-		let w = q ** BigInt(n);
+		let w = bpow(q, n);
 		for(let x = 0; x <= k; x++){ num += w; if(x < k){ w = up(w, x); } }
 	}else if(alternative === 'greater'){
-		let w = r ** BigInt(n);
+		let w = bpow(r, n);
 		for(let x = n; x >= k; x--){ num += w; if(x > k){ w = down(w, x); } }
 	}else{
-		let w = q ** BigInt(n); let wObs = w;
+		let w = bpow(q, n); let wObs = w;
 		for(let x = 0; x < k; x++){ w = up(w, x); }
 		wObs = w;
-		w = q ** BigInt(n);
+		w = bpow(q, n);
 		for(let x = 0; x <= n; x++){ if(w <= wObs){ num += w; } if(x < n){ w = up(w, x); } }
 	}
 	const g = gcd(num, den) || 1n;
@@ -173,6 +233,7 @@ function binomialExact(k, n, r, s, alternative){
 
 // ───────────────────────── 判据 ─────────────────────────
 
+const UNKNOWN_FIELD_WORDS = ['unknown', 'unk', 'n/a', 'na', 'none_known', 'null', '?'];
 const PRED_KEYS = ['technique', 'field', 'category', 'event', 'all', 'any', 'not', 'const', 'ref'];
 const CMP = { '>': (x, y)=>x > y, '>=': (x, y)=>x >= y, '<': (x, y)=>x < y, '<=': (x, y)=>x <= y, '==': (x, y)=>x === y, '!=': (x, y)=>x !== y };
 
@@ -186,6 +247,31 @@ function compileRegex(src, flags, where){
 // 看技法正文的判据(叶子)登记处:compileClaim 编译期间非空,每个叶子领一个序号。调用方读到一例的起盘结果后
 // prepareCase 一次把全部叶子算好存在这一例上(c.leaf),随后就可以把正文丢掉 —— 几万例的名人库不用把全部正文留在内存里。
 let LEAF_SINK = null;
+// 与 LEAF_SINK 同序号:判成「是」时从正文里取出命中的那一句(结果页「看几例」写出来,对照着看判得准不准)。
+// 只在正文还在的时候(prepareCase)取一次,存在这一例上(c.leafSnip),之后正文照样丢掉。不进判定、不进指纹与凭据。
+let LEAF_SNIP = null;
+const SNIP_MAX = 90;
+// 按码位截(不把增补区汉字 / 符号的代理对劈成两半);截了的那一头加「…」
+function cpClip(str, max){
+	const cps = Array.from(`${str || ''}`);
+	return cps.length <= max ? cps.join('') : `${cps.slice(0, max).join('')}…`;
+}
+// 命中处所在的那一行(行内连续空白并成一个空格;太长就从命中处前约 30 字起截一段,两头加「…」;按码位计,不劈代理对)
+function lineExcerpt(text, pos, len){
+	if(typeof text !== 'string' || pos < 0){ return ''; }
+	const ls = text.lastIndexOf('\n', pos - 1) + 1;
+	let le = text.indexOf('\n', pos + len); if(le < 0){ le = text.length; }
+	// 命中处之前 / 命中 / 之后三截各自规整,命中处在规整后的行里的位置才对得上
+	const norm = (x)=>x.replace(/\s+/g, ' ');
+	const before = norm(text.slice(ls, pos)).replace(/^ /, '');
+	const line = norm(`${before}${text.slice(pos, le)}`).trim();
+	const cps = Array.from(line);
+	if(cps.length <= SNIP_MAX){ return line; }
+	const p = Array.from(before).length;
+	const start = Math.max(0, Math.min(p - 30, cps.length - SNIP_MAX));
+	const end = Math.min(cps.length, start + SNIP_MAX);
+	return `${start > 0 ? '…' : ''}${cps.slice(start, end).join('')}${end < cps.length ? '…' : ''}`;
+}
 
 // 把命题文件里的判据(可按名字引用 define 里的)校验并编译成 { test(caseRecord) → true / false / null, techniques: Set }
 function compilePredicate(spec, defs, where, seen){
@@ -207,7 +293,7 @@ function compilePredicate(spec, defs, where, seen){
 	if(kind === 'not'){
 		only(['not']);
 		const p = compilePredicate(spec.not, defs, `${at}.not`, seen);
-		return { test: (c)=>{ const v = p.test(c); return v === null ? null : !v; }, techniques: p.techniques };
+		return { test: (c)=>{ const v = p.test(c); return v === null ? null : !v; }, explain: ()=>'', techniques: p.techniques };   // 「不含」没有一句可指
 	}
 	if(kind === 'all' || kind === 'any'){
 		only([kind]);
@@ -216,7 +302,13 @@ function compilePredicate(spec, defs, where, seen){
 		ps.forEach((p)=>p.techniques.forEach((t)=>techniques.add(t)));
 		// 三值逻辑:all 里有一个「否」即否,否则有「不知道」即不知道;any 对偶
 		const stop = kind === 'any';
-		return { test: (c)=>{ let unknown = false; for(const p of ps){ const v = p.test(c); if(v === stop){ return stop; } if(v === null){ unknown = true; } } return unknown ? null : !stop; }, techniques };
+		// 命中句:all = 各个判成「是」的分支的命中句(去重,最多两句);any = 第一个判成「是」的分支的命中句
+		const explain = (c)=>{
+			if(stop){ const hit = ps.find((p)=>p.test(c) === true); return hit && hit.explain ? hit.explain(c) : ''; }
+			const parts = []; ps.forEach((p)=>{ if(parts.length < 2 && p.test(c) === true && p.explain){ const x = p.explain(c); if(x && parts.indexOf(x) < 0){ parts.push(x); } } });
+			return cpClip(parts.join(' · '), SNIP_MAX * 2 + 8);
+		};
+		return { test: (c)=>{ let unknown = false; for(const p of ps){ const v = p.test(c); if(v === stop){ return stop; } if(v === null){ unknown = true; } } return unknown ? null : !stop; }, explain, techniques };
 	}
 	if(kind === 'technique'){
 		only(['technique', 'section', 'contains', 'regex', 'flags', 'number']);
@@ -225,14 +317,21 @@ function compilePredicate(spec, defs, where, seen){
 		const modes = ['contains', 'regex', 'number'].filter((k)=>spec[k] !== undefined);
 		if(modes.length !== 1){ fail(`${at}:看技法正文的判据要 contains / regex / number 三选一`); }
 		if(spec.section !== undefined && (typeof spec.section !== 'string' || !spec.section)){ fail(`${at}:section 要段名(按段名里含这几个字找)`); }
-		let match;
+		let match; let locate = ()=>'';
 		if(spec.contains !== undefined){
 			const needles = Array.isArray(spec.contains) ? spec.contains : [spec.contains];
 			if(!needles.length || needles.some((x)=>typeof x !== 'string' || !x)){ fail(`${at}:contains 要非空字符串(或字符串数组 = 都要含)`); }
 			match = (text)=>needles.every((x)=>text.indexOf(x) >= 0);
+			// 命中句:第一个词所在的那一行;别的词不在这一行里就再带上它所在的那一行(最多两行)
+			locate = (text)=>{
+				const parts = [];
+				needles.forEach((x)=>{ if(parts.length >= 2 || parts.some((q)=>q.indexOf(x) >= 0)){ return; } const at0 = text.indexOf(x); if(at0 >= 0){ parts.push(lineExcerpt(text, at0, x.length)); } });
+				return parts.join(' … ');
+			};
 		}else if(spec.regex !== undefined){
 			const re = compileRegex(spec.regex, spec.flags, at);
 			match = (text)=>re.test(text);
+			locate = (text)=>{ const m = re.exec(text); return m ? lineExcerpt(text, m.index, m[0].length) : ''; };
 		}else{
 			const nu = spec.number;
 			if(!nu || typeof nu !== 'object'){ fail(`${at}:number 要 { regex, op, value }`); }
@@ -242,25 +341,34 @@ function compilePredicate(spec, defs, where, seen){
 			if(typeof nu.value !== 'number' || !Number.isFinite(nu.value)){ fail(`${at}:number.value 要一个数`); }
 			// 取第一处匹配的第一个括号里的数;没匹配到 / 括号里不是数 = 否
 			match = (text)=>{ const m = re.exec(text); if(!m || m[1] === undefined){ return false; } const x = Number(`${m[1]}`.replace(/,/g, '')); return Number.isFinite(x) && CMP[nu.op](x, nu.value); };
+			locate = (text)=>{ const m = re.exec(text); return m ? lineExcerpt(text, m.index, m[0].length) : ''; };
 		}
+		// 这一例要看的那段文字(给了段名 = 段名里含这几个字的各段拼起来;没有这一段 = null)
+		const textOf = (r)=>{
+			if(spec.section === undefined){ return r.content; }
+			const secs = (r.sections || []).filter((s)=>`${s.title}`.indexOf(spec.section) >= 0);
+			return secs.length ? secs.map((s)=>s.text).join('\n') : null;
+		};
 		const raw = (c)=>{
 			const r = c.results && c.results[spec.technique];
 			if(!r || !r.ok || typeof r.content !== 'string'){ return null; }   // 这一例这个技法没起出来:不知道
-			let v;
-			if(spec.section === undefined){ v = match(r.content); }
-			else{
-				const secs = (r.sections || []).filter((s)=>`${s.title}`.indexOf(spec.section) >= 0);
-				v = secs.length ? match(secs.map((s)=>s.text).join('\n')) : false;   // 正文里没有这一段:否
-			}
+			const text = textOf(r);
+			const v = text === null ? false : match(text);   // 正文里没有这一段:否
 			// 正文超出上限被截断的格:看得见的部分里找到了就是「是」;没找到(或那一段不在)说明不了什么 —— 可能就在被裁掉的后半截里,记「不知道」
 			return v === false && r.truncated ? null : v;
 		};
-		if(!LEAF_SINK){ return { test: raw, techniques }; }
-		const idx = LEAF_SINK.length; LEAF_SINK.push(raw);
-		return { test: (c)=>(c.leaf && c.leaf.length > idx ? c.leaf[idx] : raw(c)), techniques };
+		const snip = (c)=>{
+			const r = c.results && c.results[spec.technique];
+			if(!r || !r.ok || typeof r.content !== 'string'){ return ''; }
+			const text = textOf(r);
+			return text === null ? '' : cpClip(locate(text), SNIP_MAX * 2 + 8);
+		};
+		if(!LEAF_SINK){ return { test: raw, explain: (c)=>(raw(c) === true ? snip(c) : ''), techniques }; }
+		const idx = LEAF_SINK.length; LEAF_SINK.push(raw); if(LEAF_SNIP){ LEAF_SNIP.push(snip); }
+		return { test: (c)=>(c.leaf && c.leaf.length > idx ? c.leaf[idx] : raw(c)), explain: (c)=>(c.leafSnip && c.leafSnip.length > idx ? c.leafSnip[idx] : (raw(c) === true ? snip(c) : '')), techniques };
 	}
 	if(kind === 'field'){
-		only(['field', 'eq', 'in', 'regex', 'flags', 'gte', 'lte', 'exists']);
+		only(['field', 'eq', 'in', 'regex', 'flags', 'gte', 'lte', 'exists', 'unknown']);
 		if(typeof spec.field !== 'string' || !spec.field){ fail(`${at}:field 要字段名`); }
 		const ops = ['eq', 'in', 'regex', 'gte', 'lte', 'exists'].filter((k)=>spec[k] !== undefined);
 		if(!ops.length){ fail(`${at}:field 判据要 eq / in / regex / gte / lte / exists 至少一个`); }
@@ -269,12 +377,18 @@ function compilePredicate(spec, defs, where, seen){
 		['gte', 'lte'].forEach((k)=>{ if(spec[k] !== undefined && (typeof spec[k] !== 'number' || !Number.isFinite(spec[k]))){ fail(`${at}:${k} 要一个数`); } });
 		if(spec.exists !== undefined && typeof spec.exists !== 'boolean'){ fail(`${at}:exists 要 true / false`); }
 		const norm = (v)=>(v === null || v === undefined ? '' : `${v}`.trim());
+		// 三态列(是 / 否 / 没有资料):"unknown": true → 空格子与这几个词算「不知道」,这一例不进计数;也可自己给一组词。
+		// 不写 = 老口径(没写就是「否」)。「没有资料」当成「否」会把比例压低 —— 结果列是三态的时候必须写上。
+		let unknownWords = null;
+		if(spec.unknown === true){ unknownWords = new Set(UNKNOWN_FIELD_WORDS); }
+		else if(Array.isArray(spec.unknown) && spec.unknown.every((x)=>typeof x === 'string' || typeof x === 'number')){ unknownWords = new Set(spec.unknown.map((x)=>norm(x).toLowerCase())); }
+		else if(spec.unknown !== undefined && spec.unknown !== false){ fail(`${at}:unknown 要 true 或一组词`); }
 		return { test: (c)=>{
 			const raw = c.fields ? c.fields[spec.field] : undefined;
-			const has = norm(raw) !== '';
+			const has = norm(raw) !== '' && !(unknownWords && unknownWords.has(norm(raw).toLowerCase()));
 			if(spec.exists !== undefined && has !== spec.exists){ return false; }
 			if(ops.length === 1 && spec.exists !== undefined){ return true; }
-			if(!has){ return false; }                                           // 这一例没有这个字段:否(不是「不知道」—— 资料就是没写)
+			if(!has){ return unknownWords ? null : false; }                     // 没有这个字段:缺省记「否」(资料就是没写);写了 unknown 的记「不知道」
 			if(spec.eq !== undefined && norm(raw) !== norm(spec.eq)){ return false; }
 			if(spec.in !== undefined && spec.in.map(norm).indexOf(norm(raw)) < 0){ return false; }
 			if(re && !re.test(norm(raw))){ return false; }
@@ -359,9 +473,7 @@ function compileStatement(st, defs, index){
 				support += 1;
 				if(!b){ counter.push(c.key); }
 			});
-			// 有反例就是不成立(一条「凡…则…」被一个反例推翻,与满足前件的例够不够多无关);没有反例时才看够不够多
-			const verdict = counter.length ? 'refuted' : support < minSupport ? 'insufficient' : 'holds';
-			return { population: inPop.length, whereUnknown, unknown, support, counterexamples: counter.length, counterexampleKeys: counter.slice(0, 50), verdict };
+			return { population: inPop.length, whereUnknown, unknown, support, counterexamples: counter.length, counterexampleKeys: counter.slice(0, 50), verdict: implicationVerdict(support, counter.length, minSupport) };
 		} };
 	}
 
@@ -383,6 +495,7 @@ function compileStatement(st, defs, index){
 			minLift = parseRational(st.minLift, `${at}.minLift`);
 			if(minLift[0] <= 0n){ fail(`${at}:minLift 要大于 0`); }
 		}
+		const judge = { alternative, minCases, minSupport, minLift };
 		return { ...base, techniques, alpha, params: { alternative, alpha: alphaText, minCases, minSupport, minLift: st.minLift === undefined ? null : st.minLift }, evaluate(cases){
 			const { inPop, whereUnknown } = population(cases);
 			let a = 0; let b = 0; let c2 = 0; let d = 0; let unknown = 0;
@@ -391,19 +504,7 @@ function compileStatement(st, defs, index){
 				if(f === null || l === null){ unknown += 1; return; }
 				if(f && l){ a += 1; }else if(f){ b += 1; }else if(l){ c2 += 1; }else{ d += 1; }
 			});
-			const n = a + b + c2 + d;
-			const p = fisherExact(a, b, c2, d, alternative);
-			// 提升 = P(L | F) / P(L) = a·n / ((a+b)(a+c));比值比 = a·d / (b·c)
-			const liftNum = BigInt(a) * BigInt(n); const liftDen = BigInt(a + b) * BigInt(a + c2);
-			const out = { population: inPop.length, whereUnknown, unknown, n, table: { featureAndLabel: a, featureOnly: b, labelOnly: c2, neither: d },
-				rateWithFeature: ratToText(BigInt(a), BigInt(a + b)), rateWithoutFeature: ratToText(BigInt(c2), BigInt(c2 + d)), baseRate: ratToText(BigInt(a + c2), BigInt(n)),
-				lift: ratToText(liftNum, liftDen), oddsRatio: ratToText(BigInt(a) * BigInt(d), BigInt(b) * BigInt(c2)),
-				p: ratToSci(p.num, p.den, 8), pExact: p };
-			let insufficient = n < minCases || (a + b) === 0 || (c2 + d) === 0 || (a + c2) === 0 || (b + d) === 0;
-			if(alternative !== 'less' && a < minSupport){ insufficient = true; }
-			out.liftOk = minLift === null ? null : (liftDen !== 0n && ratCmp(liftNum, liftDen, minLift[0], minLift[1]) * (alternative === 'less' ? -1 : 1) >= 0);
-			out.insufficient = insufficient;
-			return out;
+			return { population: inPop.length, whereUnknown, unknown, ...associationFromCounts(judge, a, b, c2, d) };
 		} };
 	}
 
@@ -411,14 +512,54 @@ function compileStatement(st, defs, index){
 	if(typeof st.p0 !== 'string'){ fail(`${at}:p0 要用字符串写(如 "0.5" 或 "1/12")`); }
 	const p0 = parseRational(st.p0, `${at}.p0`);
 	if(p0[0] < 0n || ratCmp(p0[0], p0[1], 1n, 1n) > 0){ fail(`${at}:p0 要在 0 与 1 之间`); }
+	const judge = { alternative, minCases, p0 };
 	return { ...base, techniques, alpha, params: { alternative, alpha: alphaText, minCases, p0: st.p0 }, evaluate(cases){
 		const { inPop, whereUnknown } = population(cases);
 		let k = 0; let n = 0; let unknown = 0;
 		inPop.forEach((c)=>{ const f = feature.test(c); if(f === null){ unknown += 1; return; } n += 1; if(f){ k += 1; } });
-		const p = binomialExact(k, n, p0[0], p0[1], alternative);
-		return { population: inPop.length, whereUnknown, unknown, n, hits: k, rate: ratToText(BigInt(k), BigInt(n)), p0: ratToText(p0[0], p0[1]),
-			p: ratToSci(p.num, p.den, 8), pExact: p, insufficient: n < minCases };
+		return { population: inPop.length, whereUnknown, unknown, ...rateFromCounts(judge, k, n) };
 	} };
+}
+
+// ── 由计数下结论(evaluate 与凭据复算共用这一段:凭据里的计数 → 同一套 p / 门槛 / 裁决)──
+
+// 凡…则:有反例就是有反例(一个反例推翻一条「凡…则…」,与满足前件的例够不够多无关);没有反例时才看够不够多。
+//   一个满足前件的人都没有 = 还判不了(哪怕命题写了 minSupport 0):没人可看,「没有反例」什么也说明不了
+function implicationVerdict(support, counterexamples, minSupport){
+	if(counterexamples > 0){ return 'refuted'; }
+	return support === 0 || support < minSupport ? 'insufficient' : 'holds';
+}
+
+// 比较两组:四格表 → 比例、提升、比值比、p、够不够、倍数达标没有
+function associationFromCounts(judge, a, b, c2, d){
+	const { alternative, minCases, minSupport, minLift } = judge;
+	const n = a + b + c2 + d;
+	const p = fisherExact(a, b, c2, d, alternative);
+	// 提升 = P(L | F) / P(L) = a·n / ((a+b)(a+c));比值比 = a·d / (b·c)
+	const liftNum = BigInt(a) * BigInt(n); const liftDen = BigInt(a + b) * BigInt(a + c2);
+	const out = { n, table: { featureAndLabel: a, featureOnly: b, labelOnly: c2, neither: d },
+		rateWithFeature: ratToText(BigInt(a), BigInt(a + b)), rateWithoutFeature: ratToText(BigInt(c2), BigInt(c2 + d)), baseRate: ratToText(BigInt(a + c2), BigInt(n)),
+		lift: ratToText(liftNum, liftDen), oddsRatio: ratToText(BigInt(a) * BigInt(d), BigInt(b) * BigInt(c2)),
+		p: ratToSci(p.num, p.den, 8), pExact: p };
+	let insufficient = n < minCases || (a + b) === 0 || (c2 + d) === 0 || (a + c2) === 0 || (b + d) === 0;
+	// 「至少要几例」看的是检验方向上那一格:更高看 a(有前件且结果是);双侧时任一方向够数即可(强负相关 a 可以是 0);
+	// 更低不设(结果是的格本来就该少)。
+	// 「更高」而实际是有条件的一组更少(a/(a+b) < c/(c+d)):不按 a 够不够判「还判不了」—— a 少正是反方向的证据
+	//   (0/100 对 50/200 是很强的反方向证据,不是「人不够」),照常检验(结论是看不出关系,界面写明方向相反)
+	const opposite = BigInt(a) * BigInt(c2 + d) < BigInt(c2) * BigInt(a + b);
+	if(alternative === 'greater' && a < minSupport && !opposite){ insufficient = true; }
+	if(alternative === 'two-sided' && a < minSupport && c2 < minSupport){ insufficient = true; }
+	out.liftOk = minLift === null ? null : (liftDen !== 0n && ratCmp(liftNum, liftDen, minLift[0], minLift[1]) * (alternative === 'less' ? -1 : 1) >= 0);
+	out.insufficient = insufficient;
+	return out;
+}
+
+// 占几成:k / n → 比例、p、够不够(一个能判的人都没有 = 还判不了,哪怕命题写了 minCases 0)
+function rateFromCounts(judge, k, n){
+	const { alternative, minCases, p0 } = judge;
+	const p = binomialExact(k, n, p0[0], p0[1], alternative);
+	return { n, hits: k, rate: ratToText(BigInt(k), BigInt(n)), p0: ratToText(p0[0], p0[1]),
+		p: ratToSci(p.num, p.den, 8), pExact: p, insufficient: n === 0 || n < minCases };
 }
 
 // 多条带检验的命题一起判时的校正:none / bonferroni(每条的门槛 = alpha / 条数)/ holm(按 p 从小到大逐条放宽)。
@@ -448,13 +589,24 @@ function applyCorrection(tests, method, total){
 
 // 整份命题跑一遍。cases = [{ key, fields, categories, events, results: { 技法: { ok, content, sections } } }]。
 // 返回每条命题的结果与裁决(holds 成立 / refuted 不成立 / not_supported 证据不足以支持 / insufficient 样本不足)。
-function evaluateClaim(compiled, cases){
-	const raw = compiled.statements.map((s)=>({ s, r: s.evaluate(cases) }));
+function evaluateClaim(compiled, cases){ return evaluateClaimDetailed(compiled, cases).statements; }
+
+// 同上,另带一份只供报告显示用的说明 hints(不进判定层指纹:statements 的内容与此前逐字相同)。
+//   hints[命题 id] = { sequentialStop, pMore, thresholdMore }:
+//   sequentialStop —— holm 按 p 从小到大逐条放宽,前面有一条没过就到此为止;这一条自己的 p 不大于它那一档的门槛,但仍判不支持。
+//   pMore / thresholdMore —— 按报告里的位数写出来 p 与门槛一样、实际不相等时,多给几位直到看得出大小。
+function evaluateClaimDetailed(compiled, cases){
+	return finalizeStatements(compiled.statements.map((s)=>({ s, r: s.evaluate(cases) })), compiled.correction);
+}
+
+// 计数 → 校正 → 裁决(evaluateClaimDetailed 与凭据复算共用)。raw = [{ s: { id, kind, title, params, alpha }, r: 由计数下的结论 }]
+function finalizeStatements(raw, correction){
 	const withTest = raw.filter((x)=>x.s.kind !== 'implication');
 	const tested = withTest.filter((x)=>!x.r.insufficient);
-	const corr = applyCorrection(tested.map((x)=>({ p: x.r.pExact, alpha: x.s.alpha })), compiled.correction, withTest.length);
+	const corr = applyCorrection(tested.map((x)=>({ p: x.r.pExact, alpha: x.s.alpha })), correction, withTest.length);
 	const corrOf = new Map(); tested.forEach((x, i)=>corrOf.set(x.s.id, corr[i]));
-	return raw.map(({ s, r })=>{
+	const hints = {};
+	const statements = raw.map(({ s, r })=>{
 		const out = { id: s.id, kind: s.kind, title: s.title, params: s.params, ...r };
 		delete out.pExact; delete out.insufficient; delete out.liftOk;
 		if(s.kind === 'implication'){ return out; }
@@ -464,8 +616,65 @@ function evaluateClaim(compiled, cases){
 		out.significant = c.significant;
 		if(s.kind === 'association' && r.liftOk !== null){ out.liftOk = r.liftOk; }
 		out.verdict = c.significant && (s.kind !== 'association' || r.liftOk !== false) ? 'holds' : 'not_supported';
+		const cmp = ratCmp(r.pExact.num, r.pExact.den, c.threshold[0], c.threshold[1]);
+		const h = {};
+		if(!c.significant && cmp <= 0){ h.sequentialStop = true; }
+		if(cmp !== 0 && out.p === out.threshold){
+			for(let sig = 12; sig <= 60; sig += 4){
+				const a = ratToSci(r.pExact.num, r.pExact.den, sig); const b = ratToSci(c.threshold[0], c.threshold[1], sig);
+				if(a !== b || sig === 60){ h.pMore = a; h.thresholdMore = b; break; }
+			}
+		}
+		if(Object.keys(h).length){ hints[s.id] = h; }
 		return out;
 	});
+	return { statements, hints };
+}
+
+// 凭据复算:凭据里每条命题的计数(四格表 / k 与 n / 满足前件的人数与反例数)照内核同一段代码重算 p、门槛、裁决,
+// 与凭据里写的逐字比。各层指纹只证明凭据「自己和自己一致」(改了裁决再重算指纹照样一致);复算证明裁决确实出自这些计数。
+// 计数本身对不对要重跑才知道(./horosa verify --check)。回 [] = 全部一致;否则回 [{ id, field }] —— 哪一条哪一项对不上
+const isCount = (v)=>Number.isInteger(v) && v >= 0;
+function recheckStatements(statements, correction){
+	if(!Array.isArray(statements) || !statements.length){ return [{ id: '', field: 'statements' }]; }
+	if(['none', 'bonferroni', 'holm'].indexOf(correction) < 0){ return [{ id: '', field: 'correction' }]; }
+	const bad = [];
+	const raw = [];
+	statements.forEach((st, i)=>{
+		const id = st && typeof st.id === 'string' ? st.id : `#${i + 1}`;
+		try{
+			if(!st || typeof st !== 'object' || KINDS.indexOf(st.kind) < 0 || typeof st.id !== 'string' || !st.params || typeof st.params !== 'object'){ fail('shape'); }
+			const P = st.params;
+			const s = { id: st.id, kind: st.kind, title: st.title, params: P, alpha: undefined };
+			const head = { population: st.population, whereUnknown: st.whereUnknown, unknown: st.unknown };
+			if(st.kind === 'implication'){
+				if(!isCount(st.support) || !isCount(st.counterexamples) || !isCount(P.minSupport)){ fail('counts'); }
+				raw.push({ s, r: { ...head, support: st.support, counterexamples: st.counterexamples, counterexampleKeys: st.counterexampleKeys, verdict: implicationVerdict(st.support, st.counterexamples, P.minSupport) } });
+				return;
+			}
+			if(ALTS.indexOf(P.alternative) < 0 || typeof P.alpha !== 'string' || !isCount(P.minCases)){ fail('params'); }
+			s.alpha = parseRational(P.alpha, 'alpha');
+			if(st.kind === 'association'){
+				const t = st.table || {};
+				if(![t.featureAndLabel, t.featureOnly, t.labelOnly, t.neither].every(isCount) || !isCount(P.minSupport)){ fail('counts'); }
+				const minLift = P.minLift === null || P.minLift === undefined ? null : parseRational(P.minLift, 'minLift');
+				raw.push({ s, r: { ...head, ...associationFromCounts({ alternative: P.alternative, minCases: P.minCases, minSupport: P.minSupport, minLift }, t.featureAndLabel, t.featureOnly, t.labelOnly, t.neither) } });
+				return;
+			}
+			if(!isCount(st.hits) || !isCount(st.n) || st.hits > st.n || typeof P.p0 !== 'string'){ fail('counts'); }
+			raw.push({ s, r: { ...head, ...rateFromCounts({ alternative: P.alternative, minCases: P.minCases, p0: parseRational(P.p0, 'p0') }, st.hits, st.n) } });
+		}catch(e){ bad.push({ id, field: e && e.message === 'counts' ? 'counts' : 'params' }); }
+	});
+	if(bad.length){ return bad; }
+	const again = finalizeStatements(raw, correction).statements;
+	statements.forEach((st, i)=>{
+		const a = again[i];
+		if(fingerprint(a) === fingerprint(st)){ return; }
+		const keys = Array.from(new Set(Object.keys(a).concat(Object.keys(st))));
+		const field = keys.find((k)=>fingerprint(a[k] === undefined ? null : a[k]) !== fingerprint(st[k] === undefined ? null : st[k])) || 'statement';
+		bad.push({ id: st.id, field });
+	});
+	return bad;
 }
 
 // 校验并编译整份命题(只管「怎么判」的部分:define / statements / correction;命例来源等由调用方管)
@@ -475,12 +684,13 @@ function compileClaim(claim){
 	if(!defs || typeof defs !== 'object' || Array.isArray(defs)){ fail('define 要写成 { 名字: 判据 }'); }
 	// 每个都编一遍:写错的早报,哪怕暂时没人用;编好的留着,判完后逐个数「是 / 否 / 不知道」
 	const leaves = []; LEAF_SINK = leaves;
+	const leafSnips = []; LEAF_SNIP = leafSnips;
 	let definitions; let statements;
 	try{
 		definitions = Object.keys(defs).sort().map((k)=>({ name: k, pred: compilePredicate(k, defs, `define.${k}`) }));
 		if(!Array.isArray(claim.statements) || !claim.statements.length){ fail('statements 要非空数组(至少一条命题)'); }
 		statements = claim.statements.map((st, i)=>compileStatement(st, defs, i));
-	}finally{ LEAF_SINK = null; }
+	}finally{ LEAF_SINK = null; LEAF_SNIP = null; }
 	const ids = statements.map((s)=>s.id);
 	if(new Set(ids).size !== ids.length){ fail(`statements 里有重复的 id:${ids.filter((x, i)=>ids.indexOf(x) !== i).join(', ')}`); }
 	const correction = claim.correction === undefined ? 'bonferroni' : `${claim.correction}`;
@@ -488,12 +698,33 @@ function compileClaim(claim){
 	const techniques = new Set();
 	statements.forEach((s)=>s.techniques.forEach((t)=>techniques.add(t)));
 	definitions.forEach((d)=>d.pred.techniques.forEach((t)=>techniques.add(t)));   // 没被命题用到的判据也起它要看的技法:计数才数得出来
-	return { statements, correction, definitions, techniques: Array.from(techniques).sort(), leaves };
+	return { statements, correction, definitions, techniques: Array.from(techniques).sort(), leaves, leafSnips };
 }
 
 // 一例的起盘结果读到后:把全部看正文的判据先算好存在这一例上。之后判定只读这份,调用方可以把正文丢掉。
-function prepareCase(compiled, c){
+// opts.snippets = false:不取命中句(命令行没要「看几例」时省掉这一步;判定与计数不受影响)
+function prepareCase(compiled, c, opts){
 	c.leaf = (compiled.leaves || []).map((f)=>f(c));
+	// 判成「是」的叶子顺手取出命中句(只取「是」的:「否」没有可指的那句)
+	c.leafSnip = opts && opts.snippets === false ? [] : (compiled.leafSnips || []).map((f, i)=>(c.leaf[i] === true ? f(c) : ''));
+}
+
+// 每个命名判据判成「是 / 否 / 判不出」的各取前 n 例(「看几例」:对照命盘看判得对不对);
+// 判成「是」的带上正文里命中的那一句(看正文的判据才有;起盘时取好存在这一例上)。软件结果页与命令行 --examples 同用这一份
+function definitionExamples(compiled, cases, n){
+	const cap = Number.isInteger(n) && n > 0 ? n : 5;
+	return (compiled.definitions || []).map((d)=>{
+		const ex = { name: d.name, yes: [], no: [], unknown: [] };
+		cases.forEach((c)=>{
+			let v; try{ v = d.pred.test(c); }catch(e){ v = undefined; }
+			const k = v === true ? 'yes' : (v === false ? 'no' : 'unknown');
+			if(ex[k].length >= cap){ return; }
+			let hit = '';
+			if(k === 'yes' && typeof d.pred.explain === 'function'){ try{ hit = d.pred.explain(c) || ''; }catch(e){ hit = ''; } }
+			ex[k].push({ key: c.key, name: c.fields ? c.fields.name : undefined, ...(hit ? { hit } : {}) });
+		});
+		return ex;
+	});
 }
 
 // 每个命名判据在全部命例上的计数:是 / 否 / 不知道(要看的技法这一例没起出来)。
@@ -507,4 +738,4 @@ function countDefinitions(compiled, cases){
 }
 
 module.exports = { VerifyError, canonical, sha256, fingerprint, gcd, parseRational, ratCmp, ratToFixed, ratToSci, ratToText,
-	binomial, fisherExact, binomialExact, compilePredicate, compileStatement, compileClaim, prepareCase, applyCorrection, evaluateClaim, countDefinitions };
+	binomial, fisherExact, binomialExact, compilePredicate, compileStatement, compileClaim, prepareCase, applyCorrection, evaluateClaim, evaluateClaimDetailed, recheckStatements, UNKNOWN_FIELD_WORDS, countDefinitions, definitionExamples, lineExcerpt };

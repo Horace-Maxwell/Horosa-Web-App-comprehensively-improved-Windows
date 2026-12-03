@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
+import urllib.parse
 from typing import Optional
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
@@ -28,6 +29,17 @@ _LOCK = threading.Lock()
 _CONNS: dict[str, sqlite3.Connection] = {}
 
 
+def _ro_uri(path: str) -> str:
+    """只读 file: URI。horosa_sqlite_uri_safe_v1(Windows 侧修;建议上游化):路径按 RFC 3986 百分号编码 ——
+    把路径原样接在 file: 前缀后面时,路径里的 '#' 会被当成片段截掉、'%xx' 会被当成转义解码,SQLite 于是去开另一个
+    (不存在的)文件,页面报「没有数据」。Windows 用户名可含这两个字符,装在用户目录下即中(实测)。
+    盘符路径写成 file:///C:/…(SQLite 在 Windows 上去掉盘符前那道 /),UNC 写成 file:////server/share/…(空 authority)。"""
+    p = os.path.abspath(path).replace(os.sep, "/")
+    if not p.startswith("/"):
+        p = "/" + p
+    return "file://" + urllib.parse.quote(p, safe="/:") + "?mode=ro&immutable=1"
+
+
 def _open_readonly(path: str) -> sqlite3.Connection:
     """以只读 URI 打开 sqlite；不存在则抛 FileNotFoundError。
 
@@ -37,8 +49,7 @@ def _open_readonly(path: str) -> sqlite3.Connection:
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"xuanshi data not found: {path}")
-    uri = "file:" + path + "?mode=ro&immutable=1"
-    conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+    conn = sqlite3.connect(_ro_uri(path), uri=True, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 

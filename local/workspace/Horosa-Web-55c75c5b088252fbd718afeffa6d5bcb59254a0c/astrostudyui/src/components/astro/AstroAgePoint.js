@@ -227,8 +227,8 @@ class AstroAgePoint extends Component {
 		const eventNode = (a, i) => (
 			<span key={i} style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
 				<span style={{ fontFamily: AstroConst.NormalFont, fontSize: 11.5 }}>{apAspectText(a.aspect !== undefined ? a.aspect : a.aspectType, a.side)}</span>
-				<span style={{ fontFamily: 'AstroFont', color: '#c0392b', marginLeft: 2 }}>{sym(a.aspectTo)}</span>
-				{Number.isFinite(Number(a.aspectAge !== undefined ? a.aspectAge : a.age)) ? <span style={{ opacity: 0.75, marginLeft: 2 }}>{fmtAge(a.aspectAge !== undefined ? a.aspectAge : a.age)}岁</span> : null}
+				<span style={{ fontFamily: 'AstroFont', color: 'var(--horosa-danger)', marginLeft: 2 }}>{sym(a.aspectTo)}</span>
+				{Number.isFinite(Number(a.aspectAge !== undefined ? a.aspectAge : a.age)) ? <span style={{ color: 'var(--horosa-text-secondary)', marginLeft: 2 }}>{fmtAge(a.aspectAge !== undefined ? a.aspectAge : a.age)}岁</span> : null}
 			</span>
 		);
 		return (
@@ -271,7 +271,7 @@ class AstroAgePoint extends Component {
 					<div style={cardStyle}>
 						{summary.length > 0 && (
 							<div style={{ marginBottom: 10, fontSize: 13, lineHeight: '22px' }}>
-								<span style={{ opacity: 0.7, marginRight: 6 }}>{strongOnly ? '关键岁数（合 / 冲，精确穿越岁数；四分 / 三分 / 六合见下表）：' : '关键岁数（精确穿越岁数）：'}</span>
+								<span style={{ color: 'var(--horosa-text-secondary)', marginRight: 6 }}>{strongOnly ? '关键岁数（合 / 冲，精确穿越岁数；四分 / 三分 / 六合见下表）：' : '关键岁数（精确穿越岁数）：'}</span>
 								{summary.map(eventNode)}
 							</div>
 						)}

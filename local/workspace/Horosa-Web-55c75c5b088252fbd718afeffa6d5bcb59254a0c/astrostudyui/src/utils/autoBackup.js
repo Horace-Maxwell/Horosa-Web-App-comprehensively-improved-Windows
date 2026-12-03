@@ -11,9 +11,9 @@ import { invokeDesktopCommand } from './aiAnalysisDesktop';
 import { shadowMirrorEligible } from './shadowMirror';
 import { safeLocalStorageGet, safeLocalStorageSet } from './safeStorage';
 import { readBackupIncident } from './backupIncident';
-import {
-	buildFullUnifiedManifest, manifestContentFingerprint, validateUnifiedBackup,
-} from './unifiedBackup';
+// 全量备份构造(unifiedBackup,连带验证断语库 / 典籍 / AI 工作区 / 记录库各段)与 zip 库只在真打备份时才载入:
+// 本模块被布局层静态引用(开机接上壳层定时器),静态引它们就把整套备份子系统与 jszip 拖进首屏(首屏字节预算 ⑥ / 首屏静态图合同)
+const loadUnifiedBackup = ()=>import(/* webpackChunkName: "unified-backup" */ './unifiedBackup');
 
 const LAST_RESULT_KEY = 'horosa.backup.lastResult';
 const FILE_PREFIX = 'horosa-backup-';
@@ -139,6 +139,7 @@ export async function runAutoBackupOnce(opts){
 		return { ok: false, skipped: true, reason: 'not-desktop-primary' };
 	}
 	try{
+		const { buildFullUnifiedManifest, manifestContentFingerprint, validateUnifiedBackup, parseUnifiedBackupBlob } = await loadUnifiedBackup();
 		const manifest = await buildFullUnifiedManifest();
 		const check = validateUnifiedBackup(manifest);
 		if(!check.ok || (check.reasons || [check.reason]).indexOf('checksum-bad') >= 0){
@@ -154,8 +155,8 @@ export async function runAutoBackupOnce(opts){
 		}
 		// 手动 zip 打包在壳层完成(送 manifest 文本,壳侧写入 zip 太重;直接送 JSON 文本入
 		// zip 由前端 JSZip 完成,与手动备份同构):
-		// eslint-disable-next-line global-require
-		const JSZip = require('jszip');
+		const jszipMod = await import(/* webpackChunkName: "unified-backup" */ 'jszip');
+		const JSZip = jszipMod && jszipMod.default ? jszipMod.default : jszipMod;
 		const zip = new JSZip();
 		zip.file('manifest.json', JSON.stringify(manifest));
 		const base64Data = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE' });
@@ -179,10 +180,8 @@ export async function runAutoBackupOnce(opts){
 					const oldest = names.slice().sort()[0];
 					const b64 = await invokeDesktopCommand('auto_backup_read_command', { fileName: oldest });
 					const bin = typeof atob === 'function' ? Uint8Array.from(atob(b64), (c)=>c.charCodeAt(0)) : Buffer.from(b64, 'base64');
-					// eslint-disable-next-line global-require
-					const { parseUnifiedBackupBlob, validateUnifiedBackup: validate2 } = require('./unifiedBackup');
 					const parsed = await parseUnifiedBackupBlob(bin);
-					const check2 = parsed ? validate2(parsed) : { ok: false, reason: 'unreadable' };
+					const check2 = parsed ? validateUnifiedBackup(parsed) : { ok: false, reason: 'unreadable' };
 					result.lastDeepVerifyAt = at;
 					result.oldestVerified = { name: oldest, ok: !!check2.ok && (check2.reasons || [check2.reason]).indexOf('checksum-bad') < 0, reason: check2.reason || null };
 				}

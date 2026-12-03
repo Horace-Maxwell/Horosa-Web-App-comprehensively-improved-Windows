@@ -1,6 +1,6 @@
 // 备份剥密穷举:带密钥的店/字段单源;任何记录形状里出现密钥字段的店必须在 AI_SECRET_STORES;备份产物零明文。
-import fs from 'fs';
 import path from 'path';
+const { readSource } = require('./helpers/sourceSet');   // 拆成子模块的大文件按「门面 + 子模块」全集读,其余文件原样读
 import { AI_SECRET_STORES, AI_SECRET_FIELDS, isSecretStore, redactSecretRecord } from '../aiSecretStores';
 import { AI_ANALYSIS_STORES, putStoreRecord, clearStore } from '../aiAnalysisStore';
 import { collectAiWorkspaceDump } from '../unifiedBackup';
@@ -18,7 +18,7 @@ describe('密钥店单源', ()=>{
 		expect(JSON.stringify(r).indexOf('sk-abc')).toBe(-1);
 	});
 	it('unifiedBackup 走单源剥密(源码锁:不再硬写店名)', ()=>{
-		const src = fs.readFileSync(path.join(SRC, 'utils', 'unifiedBackup.js'), 'utf8').replace(/\/\/[^\n]*/g, '');
+		const src = readSource(path.join(SRC, 'utils', 'unifiedBackup.js')).replace(/\/\/[^\n]*/g, '');
 		expect(src).toContain("from './aiSecretStores'");
 		expect(src).toContain('isSecretStore(name)');
 		expect(src.indexOf("name === AI_ANALYSIS_STORES.providerProfiles || name === AI_ANALYSIS_STORES.integrationProfiles")).toBe(-1);

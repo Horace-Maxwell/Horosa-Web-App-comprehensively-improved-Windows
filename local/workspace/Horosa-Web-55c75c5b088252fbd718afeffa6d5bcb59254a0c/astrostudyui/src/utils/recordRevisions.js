@@ -1,11 +1,11 @@
-// 记录版本历史(Obsidian File Recovery / Joplin 范式):每次**更新**保存前把旧版
+// 记录版本历史:每次**更新**保存前把旧版
 // 快照推入独立 IndexedDB 库 —— 回收站救「删错」,本件救「改错」。
 //
 // 设计:
 // - 独立库 horosa.record.revisions.v1(绝不碰 AI 分析库——那边有「绝不新建对象仓/升版本号」
 //   铁律;本库自立门户零牵连)。IndexedDB 配额磁盘量级,快照不挤 localStorage 的 5MB。
 // - 语义:每条记录保留最近 REVISION_CAP=10 版;同一记录 5 分钟内连续保存只留这一串修改开始之前的那一版(去抖,保住改错前的原版);
-//   恢复=调用方按快照生成**副本**(新 cid),绝不覆盖现档(Joplin 非破坏范式)。
+//   恢复=调用方按快照生成**副本**(新 cid),绝不覆盖现档(非破坏式恢复)。
 // - 可靠性:全部 API 永不 throw(IDB 不可用/私有模式自动降内存=会话级;快照失败绝不阻断保存)。
 // - 快照本体不进全量备份(可再生性=弱,但体积大且属「本机撤销栈」语义;备份带走的是当前真值)。
 const DB_NAME = 'horosa.record.revisions.v1';
@@ -94,6 +94,9 @@ export function pushRecordRevision(storeLabel, record, opts){
 		at: Date.now(),
 		record: JSON.parse(JSON.stringify(record)),
 	};
+	// 这一版为什么留(可选,给「历史版本」列表看;如应用自己改写前留的「自动整理前」)
+	const reason = opts && typeof opts.reason === 'string' ? opts.reason.trim().slice(0, 40) : '';
+	if(reason){ snap.reason = reason; }
 	if(!idbAvailable()){
 		const dup = memoryRevisions.filter((r)=>r.cid === snap.cid && r.store === snap.store);
 		if(!force && dup.length && snap.at - dup[dup.length - 1].at < DEBOUNCE_MS){

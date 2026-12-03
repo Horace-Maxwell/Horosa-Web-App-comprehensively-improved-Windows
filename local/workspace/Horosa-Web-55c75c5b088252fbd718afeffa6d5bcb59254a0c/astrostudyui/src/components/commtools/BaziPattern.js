@@ -1,6 +1,6 @@
 import { Component } from 'react';
-import { Row, Col, Divider, Popconfirm, message} from 'antd';
-import { XQButton as Button, XQInput as Input, XQSelect as Select } from '../xq-ui';
+import { Row, Col, Divider, message } from 'antd';
+import { XQButton as Button, XQInput as Input, XQSelect as Select, XQPopconfirm } from '../xq-ui';
 import { isNumber } from '../../utils/helper';
 // 八字格局完全本地化(localStorage 存读),不再依赖后端 → 删除 request/Constants 引用
 import { safeLocalStorageGet, safeLocalStorageSet } from '../../utils/safeStorage';
@@ -561,9 +561,9 @@ export default class BaziPattern extends Component{
                     {
                         !this.state.readonly && (
                             <Col offset={10} span={4}>
-                                <Popconfirm title={`确定把这份八字格局说明保存到本机吗?`} onConfirm={this.updatePattern}>
+                                <XQPopconfirm title={`确定把这份八字格局说明保存到本机吗?`} onConfirm={this.updatePattern}>
                                     <Button type='primary'>保存到本机</Button>{/* 本机存储,不再沿用服务端时代的「提交」 */}
-                                </Popconfirm>
+                                </XQPopconfirm>
                             </Col>    
                         )
                     }

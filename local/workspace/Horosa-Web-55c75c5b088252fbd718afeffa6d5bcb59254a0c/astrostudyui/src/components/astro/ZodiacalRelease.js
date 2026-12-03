@@ -4,6 +4,7 @@ import * as AstroConst from '../../constants/AstroConst';
 import * as AstroText from '../../constants/AstroText';
 import { randomStr, } from '../../utils/helper';
 import styles from '../../css/styles.less';
+import { zrIsLoosingNode } from '../../utils/zodiacalReleasingLb';
 
 const { TreeNode } = Tree;
 
@@ -27,7 +28,6 @@ class ZodiacalRelease extends Component{
 	}
 
 	genZRSubLevelDom(list, parentSignIdx, pathKey){
-		let cnt = 0;
 		let spans = list.map((item, idx)=>{
 			let subdom = null;
 			let sigIdx = AstroConst.LIST_SIGNS.indexOf(item.sign);
@@ -44,11 +44,11 @@ class ZodiacalRelease extends Component{
 					color: this.colors[item.level - 1],
 				};
 			}else if(((sigIdx + 6) % 12) === parentSignIdx){
-				cnt = cnt + 1;
 				divstyle = {
 					color: this.colors[item.level - 1],
 				};
-				if(cnt === 2){
+				// 解结那一段:与 AI 快照同一个判定(zrIsLoosingNode)
+				if(zrIsLoosingNode(list, idx)){
 					isLB = true;
 					divstyle = {
 						color: this.colors[item.level - 1],

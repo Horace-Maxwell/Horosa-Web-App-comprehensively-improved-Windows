@@ -64,6 +64,8 @@ def jie_exact_year_month(year, month, day, hour, minute, yTG, mTG):
     各引擎 23 时把日柱进位次日时还会拿次日去取年月柱。这里一律按钟面那一天取,
     当天交节且时刻早于精确交节 → 取前一日的月柱(立春兼年柱)。与 kinqimen / kinwuzhao.jieqi /
     kintaiyi / kinastro 已有的同一修法(交节时刻取 sxtwl 的北京时间,与各引擎时间口径一致)。
+    交节时刻带秒(秒向下取整):钟面 HH:MM 即 HH:MM:00,落在交节那一分钟里(交节在 HH:MM:SS,SS ≥ 1)时仍属交节之前;
+    此前只取到分,那一分钟里起的课被提前算进新月 / 新年。各引擎自带的交节时刻同一口径(都带秒)。
     1900 年前各引擎月柱按农历月五虎遁另算,不在此列;取不到时原样返回。
     """
     if not (1900 <= year <= 9999):
@@ -77,7 +79,7 @@ def jie_exact_year_month(year, month, day, hour, minute, yTG, mTG):
             names = ['冬至'] + _JQMC[:-1]   # sxtwl 节气序:0 = 冬至
             if names[sd.getJieQi()] in _JIE_EXACT:
                 t = _jd2dd(sd.getJieQiJD())
-                crossing = _dt(t.Y, t.M, t.D, int(t.h), min(59, int(round(t.m))))
+                crossing = _dt(t.Y, t.M, t.D, int(t.h), min(59, int(round(t.m))), int(t.s))
                 if _dt(year, month, day, int(hour), int(minute or 0)) < crossing:
                     use = sd.before(1)
         return (_TG[use.getYearGZ().tg] + _DZ[use.getYearGZ().dz],

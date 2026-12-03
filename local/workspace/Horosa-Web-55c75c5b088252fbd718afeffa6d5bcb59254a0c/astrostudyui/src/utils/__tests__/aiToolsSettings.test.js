@@ -171,6 +171,54 @@ describe('set_settings · chart 面(走 changeCond 正门)', ()=>{
 	});
 });
 
+describe('set_settings · chart 面 · 流派预设整组切换', ()=>{
+	const { SCHOOL_PRESETS } = require('../../components/astro/schoolPresets');
+	const { moietyOrbOverrides } = require('../../components/astro/AstroOrbSetting');
+	const { schoolPresetFromFields } = require('../../components/astro/schoolPresetFromFields');
+	it('🔴 一次写八维 + 容许度表(与星盘页下拉同一张表);写完反查就是这一档;撤销整组回到写前', async ()=>{
+		store.astro = { ...store.astro, fields: { ...store.astro.fields, orbs: { value: { Venus: 3 } } } };   // 写前有一张手改的容许度表
+		const r = await runTool('set_settings', { facet: 'chart', values: { schoolPreset: 'ptolemy' } }, ctx());
+		expect(r.ok).toBe(true);
+		const p = SCHOOL_PRESETS.ptolemy;
+		const patch = changeCond.mock.calls[0][0];
+		expect(patch).toMatchObject({ hsys: p.hsys, termsVariant: p.termsVariant, triplicity: p.tripSystem, lotReversal: p.lotReversal, sectBuffer: p.sectBuffer, lotsDocReverse: Number(p.lotsDocReverse || 0), confirmed: true, fromAgent: true });
+		expect(patch.orbs).toEqual(moietyOrbOverrides());                                  // Ptolemy 是度数相位档
+		expect(schoolPresetFromFields(store.astro.fields)).toBe('ptolemy');
+		changeCond.mockClear();
+		expect(undoAction(r.undo.actionId).ok).toBe(true);
+		const back = changeCond.mock.calls[0][0];
+		expect(back.hsys).toBe(1);
+		expect(back.orbs).toEqual({ Venus: 3 });                                           // 手改的容许度表原样回来
+	});
+	it('整座相位档清空容许度表;写前没有表 → 撤销时清空(null),不留下 moiety', async ()=>{
+		const r1 = await runTool('set_settings', { facet: 'chart', values: { schoolPreset: 'Dykes' } }, ctx());   // 档名也认,不分大小写
+		expect(r1.ok).toBe(true);
+		expect(changeCond.mock.calls[0][0].orbs).toEqual(moietyOrbOverrides());
+		changeCond.mockClear();
+		expect(undoAction(r1.undo.actionId).ok).toBe(true);
+		expect(changeCond.mock.calls[0][0].orbs).toBeNull();
+		changeCond.mockClear();
+		const r2 = await runTool('set_settings', { facet: 'chart', values: { schoolPreset: 'valens' } }, ctx());
+		expect(r2.ok).toBe(true);
+		expect(schoolPresetFromFields(store.astro.fields)).toBe('valens');
+	});
+	it('不认识的档 / 与八维之一同给:整体拒、零写入,并列出可选档', async ()=>{
+		const bad = await runTool('set_settings', { facet: 'chart', values: { schoolPreset: 'nope' } }, ctx());
+		expect([bad.ok, bad.code]).toEqual([false, 'E_SETTING_VALUE_INVALID']);
+		expect(bad.message).toContain('ptolemy(Ptolemy)');
+		const mix = await runTool('set_settings', { facet: 'chart', values: { schoolPreset: 'ptolemy', hsys: 0 } }, ctx());
+		expect(mix.ok).toBe(false);
+		expect(mix.message).toContain('不能与其中的 hsys 同一次给');
+		expect(changeCond).not.toHaveBeenCalled();
+	});
+	it('预览列出八维改前 / 改后', async ()=>{
+		const def = require('../aiTools/tools/setSettings').default;
+		const pv = await def.preview({ facet: 'chart', values: { schoolPreset: 'ptolemy' } });
+		expect(pv.after).toMatch(/宫位制/);
+		expect(pv.after).toMatch(/orbs|容许度/);
+	});
+});
+
 describe('set_settings · mount / classical 面', ()=>{
 	it('mount:合法值合并写入;非法值整体拒且键不变;撤销回到 prior', async ()=>{
 		const before = { ...(getMountTechniqueDefault('bazi') || {}) };

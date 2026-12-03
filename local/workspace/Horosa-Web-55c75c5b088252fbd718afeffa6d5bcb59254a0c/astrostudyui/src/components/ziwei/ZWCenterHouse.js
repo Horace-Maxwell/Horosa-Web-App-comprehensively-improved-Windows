@@ -279,7 +279,7 @@ class ZWCenterHouse extends ZWCommHouse {
 		const masters = [
 			[lb[0] || '命主', chart.lifeMaster],
 			[lb[1] || '身主', chart.bodyMaster],
-			[lb[2] || '子斗', chart.zidou],
+			[lb[2] || '子年斗君', chart.zidou],   // 子年的斗君(各流年斗君由它按年支推出);「子斗」是程序内部叫法,《全书》只说斗君
 			[lb[3] || '斗君', chart.doujun],
 		];
 		const mcolW = bw / 4;

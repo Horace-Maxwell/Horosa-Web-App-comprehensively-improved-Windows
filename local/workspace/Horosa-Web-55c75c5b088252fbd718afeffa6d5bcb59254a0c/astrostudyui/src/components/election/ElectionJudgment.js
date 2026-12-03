@@ -1,24 +1,43 @@
 import { Component } from 'react';
 import { XQPolarityMark } from '../xq-icons';
 import { XQTabs, XQSegmented } from '../xq-ui';
-import { runElection } from '../../divination/election/electionEngine';
+import { runElection, ELECTION_TIMING_EMPTY } from '../../divination/election/electionEngine';
 import { judgeLayerOverrides } from '../../utils/judgeLayerOverrides';
 import { CLASSICAL_GLOBALS_EVENT } from '../../utils/classicalChartGlobals';
 import { DIVINATION_JUDGE_EVENT } from '../../utils/divinationJudgeGlobals';
 import { buildElectionSnapshot } from '../../divination/election/electionSnapshot';
 import { saveModuleAISnapshot } from '../../utils/moduleAiSnapshot';
-import { aspectsOf } from '../../divination/engine/aspectsEngine';
 import { lotDerivedHouses } from '../../divination/election/lotsEngine';
 import { essentialMatrix, accidentalTable, receptionReport, facePositions } from '../../divination/election/dignityReport';
 import { agrippaFaceImage } from '../../divination/data/decanImages';
 import { PLANETS } from '../../divination/data/planets';
 import { labelCellStyle, withLabelCell } from '../../utils/labelCell';
+import { ELECTION_PARAM_BY_KEY } from '../../divination/election/electionParams';
+
+// 「合参」页的引导文字(路径 / 按钮名与左栏实际控件一一对应;左栏改名时这里同改)
+export const HESHEN_GUIDE = {
+	legend: '合参四段 ＝ 本命过运（永久过运）／时主吉运期（年月日限·法达大运子运·ZR L1/L2）／回归盘与主限／时势合参。事在人为 ＋ 本命盘 ＞ 择日盘。前三段先在左栏「本命合参」点「选本命盘」；第三段再点「拉日/月返盘」「拉主限命中」；第四段在左栏「时势合参」点「拉时势盘」。',
+	natalEmpty: '左栏「本命合参」点「选本命盘」后，显示择日 × 本命过运。',
+	timelordEmpty: '选本命盘后，显示年/月/日限、法达大运子运、ZR L1/L2 与其主星在事盘的状态。',
+	timelordNote: '左栏「流派口径」里的「法达夜生交点位」「ZR 起算点」两项可切换口径。',
+	returnEmpty: '选本命盘后，左栏点「拉日/月返盘」，显示择日时刻所处日返 / 月返之利钝（日返 365.25 日、月返 27.3 恒星月还度）。',
+	pdEmpty: '选本命盘后，左栏点「拉主限命中」，列出择日日期前后 ±240 日的主限命中。',
+	mundaneEmpty: '左栏「时势合参」点「拉时势盘」后，显示择日命度 × 时势盘（入宫 / 新满月 / 食）。',
+};
+// 主限时间钥匙的可见说明行:说清它管什么、什么时候才用得上(没选本命盘时直说)
+export function pdTimeKeyNote(eff, hasNatal){
+	const spec = ELECTION_PARAM_BY_KEY.pdTimeKey;
+	const v = eff && eff.pdTimeKey !== undefined ? eff.pdTimeKey : spec.default;
+	const opt = (spec.options || []).find((o) => o.value === v);
+	const head = `主限时间钥匙（左栏「流派口径」里，当前 ${opt ? opt.label : v}）：主限弧几度折一年，只影响这里的主限命中`;
+	// 改了钥匙,已拉的那份随即作废、左栏按钮回到「拉主限命中」(不是「重拉主限」)—— 说明照按钮实际文字写
+	return hasNatal ? `${head}；改了之后已拉的主限命中作废，要再点一次「拉主限命中」才生效。` : `${head}；还没选本命盘，这一项暂时用不上。`;
+}
 
 const TabPane = XQTabs.TabPane;
 let _lastElectionSnap = '';
 function cn(k){ return (PLANETS[k] || {}).cn || k; }
 const ASPECT_CN = { 0: '合相', 60: '六合', 90: '四分(刑)', 120: '三合', 180: '对分(冲)' };
-const PTOLEMAIC = [0, 60, 90, 120, 180];
 
 const SEV = {
 	critical: { cn: '严重·红线', cls: 'sev-critical' },
@@ -303,7 +322,8 @@ class ElectionJudgment extends Component{
 
 		const o = j.overall;
 		const g = GRADE[o.grade] || GRADE.fair;
-		const moonApply = (j.facts && aspectsOf(j.facts, 'moon').filter((a) => a.applying && PTOLEMAIC.indexOf(a.angle) >= 0)) || [];
+		// 应期列表 = 引擎 j.timing(与快照 [应期] 同一份:月亮将成的托勒密主相位,随用星集与容许度档)
+		const moonApply = j.timing || [];
 		const critCount = j.hard_flags.filter((f) => f.severity === 'critical').length;
 		const highCount = j.hard_flags.filter((f) => f.severity === 'high').length;
 		const tp = j.topicPack;
@@ -404,7 +424,7 @@ class ElectionJudgment extends Component{
 					<div className="horosa-divi-judge">
 						<div className="horosa-divi-card">
 							<div className="horosa-divi-card-head">月亮入相位（应期：约 1°≈1 时间单位）</div>
-							{moonApply.length ? moonApply.map((a, i) => <div key={i} className="horosa-divi-testi"><span className="dot">·</span><span>月 → {cn(a.other)} {ASPECT_CN[a.angle] || a.angle + '°'}（尚差 {a.orb.toFixed(1)}°）</span></div>) : <div className="horosa-divi-line">月亮无入相位（或已空亡）。</div>}
+							{moonApply.length ? moonApply.map((a, i) => <div key={i} className="horosa-divi-testi"><span className="dot">·</span><span>月 → {a.otherCn} {ASPECT_CN[a.angle] || a.angle + '°'}（尚差 {a.orb != null ? Number(a.orb).toFixed(1) : '—'}°）</span></div>) : <div className="horosa-divi-line">{ELECTION_TIMING_EMPTY}</div>}
 						</div>
 						{j.crisis ? (
 							<div className="horosa-divi-card">
@@ -419,7 +439,7 @@ class ElectionJudgment extends Component{
 
 				<TabPane tab="合参" key="heshen">
 						<div className="horosa-divi-judge">
-							<div className="horosa-divi-legend">合参三段 ＝ 本命过运（永久过运）／时主吉运期（年月日限·法达大运子运·ZR L1/L2）／回归盘与主限。事在人为 ＋ 本命盘 ＞ 择日盘。左栏可选本命盘并按需拉时势/日月返/主限。</div>
+							<div className="horosa-divi-legend">{HESHEN_GUIDE.legend}</div>
 							{(() => {
 								const notes = (j.natal && j.natal.available && j.natal.notes) || [];
 								const transitNotes = notes.filter((n) => n.kind !== 'timelord');
@@ -435,14 +455,14 @@ class ElectionJudgment extends Component{
 											<div className="horosa-divi-card-head">一 · 本命过运</div>
 											{j.natal && j.natal.available
 												? (transitNotes.length ? transitNotes.map((n, i) => row(n, i, 'n')) : <div className="horosa-divi-line">未见明显过运合参要点。</div>)
-												: <div className="horosa-divi-line">左栏「选本命盘合参」后，显示择日 × 本命过运。</div>}
+												: <div className="horosa-divi-line">{HESHEN_GUIDE.natalEmpty}</div>}
 										</div>
 										<div className="horosa-divi-card">
 											<div className="horosa-divi-card-head">二 · 时主吉运期（择吉须落在当事人吉运期内）</div>
 											{j.natal && j.natal.available
 												? (tlNotes.length ? tlNotes.map((n, i) => row(n, i, 't')) : <div className="horosa-divi-line">本命出生数据不足，时主段未解。</div>)
-												: <div className="horosa-divi-line">选本命盘后，显示年/月/日限、法达大运子运、ZR L1/L2 与其主星在事盘的状态。</div>}
-											<div className="horosa-divi-note">法达夜序交点位与 ZR 释放点可在左栏「流派口径 → 合参」切换。</div>
+												: <div className="horosa-divi-line">{HESHEN_GUIDE.timelordEmpty}</div>}
+											<div className="horosa-divi-note">{HESHEN_GUIDE.timelordNote}</div>
 										</div>
 									</>
 								);
@@ -461,7 +481,7 @@ class ElectionJudgment extends Component{
 											<div key={'r' + i} className={'horosa-divi-testi ' + (n.pol === 'positive' ? 'is-pos' : (n.pol === 'negative' ? 'is-neg' : ''))}>
 												<span className="dot"><XQPolarityMark polarity={n.pol} /></span><span>{n.text}</span>
 											</div>
-										)) : <div className="horosa-divi-line">左栏「拉日/月返盘」后，显示择日时刻所处日返/月返之利钝（日返 365.25 日、月返 27.3 恒星月还度）。</div>}
+										)) : <div className="horosa-divi-line">{HESHEN_GUIDE.returnEmpty}</div>}
 										{pd ? (
 											pd.length ? (
 												<div style={{ marginTop: 6 }}>
@@ -473,7 +493,8 @@ class ElectionJudgment extends Component{
 													))}
 												</div>
 											) : <div className="horosa-divi-line" style={{ marginTop: 6 }}>±240 日内无主限命中回传。</div>
-										) : <div className="horosa-divi-line" style={{ marginTop: 6 }}>左栏「拉主限命中」后，列出择日日期前后的主限方向（只读复用主限引擎；时间钥匙在流派口径→合参切换）。</div>}
+										) : <div className="horosa-divi-line" style={{ marginTop: 6 }}>{HESHEN_GUIDE.pdEmpty}</div>}
+										<div className="horosa-divi-note">{pdTimeKeyNote(j.calibre && j.calibre.eff, !!natalFacts)}</div>
 									</div>
 								);
 							})()}
@@ -485,7 +506,7 @@ class ElectionJudgment extends Component{
 											<span className="dot"><XQPolarityMark polarity={n.pol} /></span><span>{n.text}</span>
 										</div>
 									)) : <div className="horosa-divi-line">未见明显时势合参要点。</div>
-								) : <div className="horosa-divi-line">左栏「拉时势盘合参」后，显示择日命度 × 时势盘。</div>}
+								) : <div className="horosa-divi-line">{HESHEN_GUIDE.mundaneEmpty}</div>}
 							</div>
 						</div>
 					</TabPane>

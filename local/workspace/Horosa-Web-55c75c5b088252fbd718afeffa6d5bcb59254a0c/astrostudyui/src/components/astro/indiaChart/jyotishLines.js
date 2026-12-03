@@ -359,7 +359,7 @@ export function buildJyotishSnapshotLines(chartObj){
 		const edOut = edRows.length ? gfmTable(['大运', '年数', '状态·首主星'], edRows) : [];
 		if(ed.chara && Array.isArray(ed.chara.mahadashas) && ed.chara.mahadashas.length){
 			const first = ed.chara.mahadashas[0];
-			edOut.push(`Chara（耆那 ${ed.chara.seedLabel || ed.chara.seed} 起·${ed.chara.direction === 'reverse' ? '逆' : '顺'}行）：首运 ${first.rasiLabel || first.rasi}（${first.years} 年）`);
+			edOut.push(`Chara（Jaimini · ${ed.chara.seedLabel || ed.chara.seed} 起·${ed.chara.direction === 'reverse' ? '逆' : '顺'}行）：首运 ${first.rasiLabel || first.rasi}（${first.years} 年）`);
 		}
 		if(edOut.length){ out['扩展大运（Conditional / Chara）'] = edOut; }
 	}

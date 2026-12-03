@@ -84,8 +84,10 @@ describe.each(HOSTS)('$name', (H)=>{
 			host.state.options = { ...f, [key]: alt };
 			store(H.scope, { pickText: '2026-03-01 10:00:00', cfg: { startDate: '2026-03-01', endDate: '2026-03-01' }, options: omit(f, key), results: [] });
 			expect(restoreZeriWorkbenchFromCase(host, H.scope)).toBe(true);
-			expect(host.state.options[key]).toEqual(f[key]);
-			expect((host._scanOptions || {})[key]).toEqual(f[key]);
+			// 缺省改过向的键(宿主登记的 legacySaved):缺 = 改向前存的,回当时实际口径,不回出厂值
+			const want = legacyOf(H, key, f);
+			expect(host.state.options[key]).toEqual(want);
+			expect((host._scanOptions || {})[key]).toEqual(want);
 		});
 		test('存案整段没记工作台参数:全部回出厂值', ()=>{
 			const host = mkHost(require(H.mod).default);
@@ -109,7 +111,7 @@ describe.each(HOSTS)('$name', (H)=>{
 		expect(el.props.optionDefaults).toBe(fullOf(H));   // 宿主把自己的出厂完整缺省交给工作台
 		// 工作台 applyScheme 的同一调用(源码锚见下)
 		el.props.onOptionsChange(withFullDefaults(el.props.optionDefaults, omit(f, key)), { source: 'scheme' });
-		expect(host.state[stateKey][key]).toEqual(f[key]);
+		expect(host.state[stateKey][key]).toEqual(legacyOf(H, key, f));
 	});
 
 	test('工作台载入方案经单源打底(源码锚)', ()=>{
@@ -118,6 +120,14 @@ describe.each(HOSTS)('$name', (H)=>{
 		expect(src).toMatch(/options, onOptionsChange, optionDefaults,/);
 	});
 });
+
+
+// 缺省改过向的键:出厂缺省构造函数上登记的 legacySaved(如七政择日罗计南北)—— 缺这一项的旧存案 / 方案回当时实际口径
+const legacyOf = (H, key, f)=>{
+	const fn = fullOf(H);
+	const legacy = fn && fn.legacySaved;
+	return legacy && Object.prototype.hasOwnProperty.call(legacy, key) ? legacy[key] : f[key];
+};
 
 describe('无工作台参数的宿主', ()=>{
 	test.each(NO_OPTION_HOSTS)('$name:状态里没有工作台参数', (H)=>{

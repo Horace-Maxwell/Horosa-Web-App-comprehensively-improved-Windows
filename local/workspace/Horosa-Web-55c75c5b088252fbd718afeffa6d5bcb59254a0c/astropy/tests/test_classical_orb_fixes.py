@@ -34,6 +34,28 @@ def test_accidental_dignity_luminary_conjunction_uses_wheel_orb():
     assert '会土-5' in sun['factors'], sun['factors']
 
 
+def test_wheel_orb_follows_luminary_bonus():
+    # 2025/02/21 12:00:日土合 16.97°:日轨 15° 够不到;开「发光体轨加成」20% → 日轨 18°,盘面画出这一合,
+    # 偶然尊贵也要计「会土-5」(此前 _wheel_orb 取原始轨,加成在格局 / 尊贵里不生效)。
+    plain = _analyze('2025/02/21', '12:00:00')['accidentalDignity']
+    boosted = _analyze('2025/02/21', '12:00:00', luminaryOrbBonus=20)['accidentalDignity']
+    sun = lambda ac: [r for r in ac if r['planet'] == 'Sun'][0]['factors']
+    assert '会土-5' not in sun(plain), sun(plain)
+    assert '会土-5' in sun(boosted), sun(boosted)
+
+
+def test_wheel_in_orb_follows_orb_system():
+    # 同一张 2025/02/24 盘(日土合 14.31°,同在双鱼):星体轨档下盘面画合 → 计「会土-5」;
+    # 按相位名(合 8°)下盘面不画 → 不计;整星座(同座即合,不看度数)下照计。
+    sun = lambda ac: [r for r in ac if r['planet'] == 'Sun'][0]['factors']
+    by_default = _analyze('2025/02/24', '12:00:00')['accidentalDignity']
+    by_aspect = _analyze('2025/02/24', '12:00:00', orbSystem='byAspect')['accidentalDignity']
+    whole = _analyze('2025/02/24', '12:00:00', orbSystem='wholeSign')['accidentalDignity']
+    assert '会土-5' in sun(by_default)
+    assert '会土-5' not in sun(by_aspect), sun(by_aspect)
+    assert '会土-5' in sun(whole)
+
+
 def test_planetary_hours_polar_returns_none():
     # 极区(70N 夏至)太阳不升不落:rise_trans 返回 -2,不可静默取 0(否则昼夜弧塌缩成伪时段)→ None。
     ph = _analyze('1980/06/21', '12:00:00', zone='+01:00', lat='70N00', lon='18E57')['planetaryHours']

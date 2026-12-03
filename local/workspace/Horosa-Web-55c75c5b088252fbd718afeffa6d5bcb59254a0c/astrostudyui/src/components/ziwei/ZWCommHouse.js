@@ -247,6 +247,39 @@ export default class ZWCommHouse {
 
 	}
 
+	// ===== 键盘可达(三合盘 / 四化盘共用)=====
+	// 每宫一个按钮(读屏念宫名与干支);整盘只占一个 Tab 停顿(当前宫 tabindex=0、其余 -1),方向键按屏幕方向走到相邻的宫(到边不绕回),
+	// 回车 / 空格 = 点宫(看飞化;活盘开着时同时立太极点)。点完盘面重画,焦点回到同一宫。
+	bindKeyboard(container){
+		if(!container || !this.zwchart || this.houseIndex === undefined || this.houseIndex === null){ return; }
+		const zw = this.zwchart;
+		const idx = this.houseIndex;
+		const name = typeof this.effectiveHouseName === 'function' ? this.effectiveHouseName() : `${(this.houseObj && this.houseObj.name) || ''}`;
+		const gz = `${(this.houseObj && this.houseObj.ganzi) || ''}`;
+		const life = zw.chartObj ? zw.chartObj.lifeHouseIndex : 0;
+		const cur = zw.kbFocusIdx !== undefined && zw.kbFocusIdx !== null ? zw.kbFocusIdx : life;
+		const hint = ZWEngineOptions.huoPan ? '回车看飞化并立太极点' : '回车看飞化';
+		container.attr('tabindex', idx === cur ? 0 : -1)
+			.attr('role', 'button')
+			.attr('aria-label', `${name} ${gz},${hint},方向键往上下左右换宫`)
+			.attr('class', 'horosa-ziwei-house-key')
+			.on('keydown', (evt)=>{
+				const k = evt && evt.key;
+				if(k === 'Enter' || k === ' ' || k === 'Spacebar'){
+					evt.preventDefault();
+					zw.kbFocusIdx = idx;
+					zw.kbRefocus = true;
+					this.clickHouse();
+					return;
+				}
+				const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[k];
+				if(!dir){ return; }
+				evt.preventDefault();
+				if(typeof zw.focusDirection === 'function'){ zw.focusDirection(idx, dir); }
+			});
+		this.kbNode = typeof container.node === 'function' ? container.node() : null;
+	}
+
 	// ===== 运限四化叠层（需求5 + 二轮按层对齐；三合盘/四化盘共用）=====
 	// 关键：每个运限层占**固定槽位** slot=层在窗口中的序号 → 同一层四化跨所有星曜落在同一水平线；
 	// 某星缺某层四化则该槽**留空**（不上移），使「大限一行、流年下一行…」对齐(用户二轮要求)。
@@ -309,7 +342,7 @@ export default class ZWCommHouse {
 			}
 			let bg; let color;
 			if(layer.periodColor){
-				bg = layer.periodColor;
+				bg = layer.periodBadge || layer.periodColor;   // 徽标底用压深的那套(白字 ≥ 5:1);缺省回落层色
 				color = '#ffffff';
 			}else{
 				const opt = ZWCont.ZWColor[hua] || ZWCont.ZWColor.StarMainStroke;

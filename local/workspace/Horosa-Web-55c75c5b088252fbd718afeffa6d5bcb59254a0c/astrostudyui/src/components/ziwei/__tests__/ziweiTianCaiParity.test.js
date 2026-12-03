@@ -51,7 +51,7 @@ describe('天才/天寿落宫(命宫/身宫起子,顺数至生年支)', ()=>{
 });
 
 describe('天马依据(tianmaBasis)·同盘不得出现两颗马星', ()=>{
-	test('④ year 档:年支系「年马」跳过,盘上只剩「天马」一颗', ()=>{
+	test('④ year 档(缺省,《全书》按生年支):年支系「年马」跳过,盘上只剩「天马」一颗', ()=>{
 		ZHI.forEach((yz)=>{
 			const c = assembleNatalChart({ yearGan: '丁', yearZi: yz, monthInt: 6, leap: false, dayInt: 8, timeZi: '申', male: true, tianmaBasis: 'year' });
 			expect(findHouseOf(c, '年马')).toBe(-1);
@@ -59,10 +59,12 @@ describe('天马依据(tianmaBasis)·同盘不得出现两颗马星', ()=>{
 		});
 	});
 
-	test('⑤ month 默认档:行为逐字不变(年马照旧在)', ()=>{
+	test('⑤ month 档(月马):年马照旧在,与月系天马并存;缺省(不给)等同 year 档', ()=>{
 		ZHI.forEach((yz)=>{
-			const c = assembleNatalChart({ yearGan: '丁', yearZi: yz, monthInt: 6, leap: false, dayInt: 8, timeZi: '申', male: true });
+			const c = assembleNatalChart({ yearGan: '丁', yearZi: yz, monthInt: 6, leap: false, dayInt: 8, timeZi: '申', male: true, tianmaBasis: 'month' });
 			expect(findHouseOf(c, '年马')).toBeGreaterThanOrEqual(0);
+			const d = assembleNatalChart({ yearGan: '丁', yearZi: yz, monthInt: 6, leap: false, dayInt: 8, timeZi: '申', male: true });
+			expect(findHouseOf(d, '年马')).toBe(-1);
 		});
 	});
 });

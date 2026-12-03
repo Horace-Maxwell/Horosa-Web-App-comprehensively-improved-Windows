@@ -1,0 +1,35 @@
+// =========================================================
+// 命主实况问卷 · 样式。经 app.less @import 全局加载;必须 :global 包裹(否则类名被哈希)。
+// 只用全站令牌(--horosa-*),亮 / 暗随主题走。两栏「题目 · 答案」网格,答案统一靠右对齐;不详的题字色淡一档。
+// 页脚(返回列表 / 保存)用抽屉自己的 footer,钉在底边。
+// =========================================================
+:global {
+	.dl-feature {
+		font-size: var(--horosa-fs-body);
+		color: var(--horosa-text);
+		.xq-tabs .ant-tabs-nav { margin-bottom: 12px; }
+	}
+	.dl-who { margin: 0 0 4px; font-weight: 600; color: var(--horosa-text); font-variant-numeric: tabular-nums; }
+	.dl-hint { margin: 0 0 10px; color: var(--horosa-muted); font-size: var(--horosa-fs-small); }
+	.dl-tab-n { margin-left: 6px; font-style: normal; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); font-variant-numeric: tabular-nums; }
+	.dl-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+		column-gap: 32px;
+	}
+	.dl-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		min-height: 40px;
+		padding: 4px 0;
+		border-bottom: 1px solid var(--horosa-border);
+		&.is-unknown .dl-label { color: var(--horosa-text-soft); }
+	}
+	.dl-label { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+	// 分段钮全站缺省撑满一行:这里收成固定宽,题目那一栏才有地方(否则题目被挤成一字一行)
+	.dl-row .xq-segmented.dl-yn.ant-radio-group { flex: none; width: 168px; }
+	.dl-num.ant-input-number { flex: none; width: 112px; }
+	.dl-drawer-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+}

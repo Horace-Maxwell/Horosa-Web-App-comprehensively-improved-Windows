@@ -2,9 +2,10 @@ import React, { Component } from 'react';
 import { XQDesignScaleBox } from '../xq-ui';
 import { chartSCUEnabled } from '../../utils/perfFlags';
 import { BaZiMsg } from '../../msg/bazimsg';
-import { getSelfZuo, hiddenStemsOf, xunKongOf } from '../../utils/baziLunarLocal';
+import { getSelfZuo, hiddenStemsOf, xunKongOf, baziFlowYearOfDate, ZHI_LIUHE_PAIRS } from '../../utils/baziLunarLocal';
 import { filterShenShaByGroups } from '../../utils/baziShenShaLocal';
 import { addDisplayYears, displayYearDiff } from '../../utils/dateStrSafe';
+import DateTime from '../comp/DateTime';
 
 const GAN_HE = [
 	['甲', '己', '土'], ['乙', '庚', '金'], ['丙', '辛', '水'], ['丁', '壬', '木'], ['戊', '癸', '火'],
@@ -12,9 +13,8 @@ const GAN_HE = [
 const GAN_CHONG = [
 	['甲', '庚'], ['乙', '辛'], ['丙', '壬'], ['丁', '癸'],
 ];
-const ZHI_LIUHE = [
-	['子', '丑', '土'], ['寅', '亥', '木'], ['卯', '戌', '火'], ['辰', '酉', '金'], ['巳', '申', '水'], ['午', '未', '火'],
-];
+// 六合与化神:与快照 / 旧版地支页同一张表(引擎 ZHI_HE6_RULES),不另抄
+const ZHI_LIUHE = ZHI_LIUHE_PAIRS;
 const ZHI_CHONG = [
 	['子', '午'], ['丑', '未'], ['寅', '申'], ['卯', '酉'], ['辰', '戌'], ['巳', '亥'],
 ];
@@ -198,9 +198,11 @@ function pillarToRecord(pillar){
 	};
 }
 
-function getCurrentDirection(rec){
+function getCurrentDirection(rec, zone){
 	const dirs = rec && Array.isArray(rec.direction) ? rec.direction : [];
-	const nowYear = new Date().getFullYear();
+	// 今天所在的流年按立春换年(与年柱、行运轴同口径),不按公历年号;「今天」取本盘时区的钟面(与行运轴同一判法)
+	const flowYear = baziFlowYearOfDate(DateTime.wallClockForChart(zone), zone);
+	const nowYear = Number.isFinite(flowYear) ? flowYear : new Date().getFullYear();
 	let selected = null;
 	for(let i=0; i<dirs.length; i++){
 		const block = dirs[i] || {};
@@ -463,7 +465,7 @@ class BaZiFineChart extends Component{
 				makeColumn('时柱', four.time, 'natal', dayGan),
 			];
 		}
-		const current = getSelectedDirection(rec, this.props.flowSelection) || getCurrentDirection(rec);
+		const current = getSelectedDirection(rec, this.props.flowSelection) || getCurrentDirection(rec, this.props.fields && this.props.fields.zone ? this.props.fields.zone.value : undefined);
 		// 小运期（未起运）选中时大运列显示小运干支（经 selection.luckPillar 路由），避免空列。
 		const luckRec = (current.block && current.block.mainDirect) ? current.block.mainDirect : null;
 		return [

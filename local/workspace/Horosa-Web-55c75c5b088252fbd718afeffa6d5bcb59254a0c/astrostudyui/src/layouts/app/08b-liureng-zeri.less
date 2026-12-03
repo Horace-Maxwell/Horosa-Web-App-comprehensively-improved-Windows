@@ -387,19 +387,56 @@
         color: var(--horosa-accent-strong);
     }
     /* 择日工作台方案菜单里的「删」:项内独立小按钮(点它不触发套用;此前是没有 href 的 a,键盘够不到) */
-    .horosa-zeri-menu-del {
-        padding: 0 4px;
+    // 方案下拉的一项:名字 + 存下的时间范围(小字)
+    .horosa-zeri-scheme-item {
+        display: inline-flex;
+        gap: 10px;
+        align-items: baseline;
+    }
+    // 已选条件一行里「选中这一行」的按钮(行内其余是删除钮;不再整行 role=button 套着删除钮)
+    .horosa-zeri-cond-pick {
+        display: inline-flex;
+        flex: 1 1 auto;
+        min-width: 0;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 0;
         border: 0;
-        border-radius: var(--horosa-radius-sm);
         background: transparent;
-        color: var(--horosa-danger);
+        color: inherit;
         font: inherit;
-        font-size: var(--horosa-fs-caption);
-        line-height: inherit;
+        text-align: left;
         cursor: pointer;
     }
-    .horosa-zeri-menu-del:hover {
-        text-decoration: underline;
+    // 结果表可排序的表头
+    .horosa-zeri-sort {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .horosa-zeri-sort:hover {
+        color: var(--horosa-text);
+    }
+    .horosa-zeri-sort.is-active {
+        color: var(--horosa-text);
+        font-weight: 600;
+    }
+    // 当前盘所在的结果行
+    .horosa-zeri-row-current {
+        background: var(--horosa-accent-soft);
+    }
+    .horosa-zeri-row-current-tag {
+        margin-left: 6px;
+        padding: 0 6px;
+        border-radius: var(--horosa-radius-sm);
+        border: 1px solid var(--horosa-gold);
+        font-size: var(--horosa-fs-caption);
+        white-space: nowrap;
     }
     .horosa-zeri-float-body {
         position: relative;

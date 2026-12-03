@@ -92,8 +92,10 @@ export const RECORD_MANAGEMENT_KEYS = ['pinTier', 'pinAt', 'orderKey', 'archived
 export const RECORD_DISPLAY_FIELDS = Object.freeze(['name', 'event', 'pos', 'memo', 'group', 'rodden', 'relation', 'sourceNote']);
 export const RECORD_BOOKKEEPING_KEYS = Object.freeze(['updateTime', 'schemaVersion', 'deletedAt']);
 export const RECORD_LINK_KEYS = Object.freeze(['journal', 'relations', 'celebrityId', 'aiOrigin']);
+// 事盘的断语与结果(问事类别 / 当时的断语 / 结果与应期,见 utils/caseOutcome.js):回访记录,不影响起盘
+export const RECORD_VERDICT_KEYS = Object.freeze(['askCategory', 'judgment', 'outcome', 'castEditedAfterOutcome', 'verdictCopyOf']);
 export const RECORD_NON_CAST_FIELDS = Object.freeze(Array.from(new Set([
-	...RECORD_DISPLAY_FIELDS, ...RECORD_MANAGEMENT_KEYS, ...RECORD_BOOKKEEPING_KEYS, ...RECORD_LINK_KEYS,
+	...RECORD_DISPLAY_FIELDS, ...RECORD_MANAGEMENT_KEYS, ...RECORD_BOOKKEEPING_KEYS, ...RECORD_LINK_KEYS, ...RECORD_VERDICT_KEYS,
 ])));
 // fields = 改了哪些键;没给(整条替换 / 并回 / 恢复,拿不到逐键差异)→ 影响
 export function recordChangeAffectsCast(fields){
@@ -109,12 +111,17 @@ export function recordChangedFields(before, after){
 }
 // 复制(另存副本 / 历史版本恢复为副本)时去掉的键 = 存储身份 + 管理字段 + 外部身份 / 来源 + 双向关系边。
 // 代次标记(fieldsCaptureGen / ziweiSettingsGen)与全部随盘设置、批注、分组都保留:副本载入必须与原件一致。
+// 断语与结果记的是「那一次」问事:副本(重新起课 / 另判)不带它们,问事类别照留
 export const RECORD_COPY_STRIP_KEYS = ['cid', 'schemaVersion', 'deletedAt', 'updateTime', 'preserveUpdateTime',
-	...RECORD_MANAGEMENT_KEYS, 'celebrityId', 'aiOrigin', 'relations'];
-// 单源复制:返回去掉上表键的浅拷贝;titleKey(命盘 name / 事盘 event)加后缀。
-export function toRecordCopy(rec, { titleKey = 'name', suffix = '(副本)' } = {}){
+	...RECORD_MANAGEMENT_KEYS, 'celebrityId', 'aiOrigin', 'relations', 'judgment', 'outcome', 'castEditedAfterOutcome', 'verdictCopyOf'];
+// 断语与结果的键:另存副本(重新起课 / 另判)不带;找回同一次问事(回收站 / 删除日志按副本恢复、历史版恢复为副本)要带上
+export const RECORD_VERDICT_COPY_KEYS = ['judgment', 'outcome', 'castEditedAfterOutcome'];
+// 单源复制:返回去掉上表键的浅拷贝;titleKey(命盘 name / 事盘 event)加后缀。keepVerdict = 找回同一次问事,断语与结果照留
+export function toRecordCopy(rec, { titleKey = 'name', suffix = '(副本)', keepVerdict = false } = {}){
 	const dup = { ...(rec || {}) };
-	RECORD_COPY_STRIP_KEYS.forEach((k)=>{ delete dup[k]; });
+	RECORD_COPY_STRIP_KEYS.forEach((k)=>{ if(!(keepVerdict && RECORD_VERDICT_COPY_KEYS.indexOf(k) >= 0)){ delete dup[k]; } });
+	// 带着断语与结果的副本:记下它是哪一条的副本 —— 同一次问事只算一次应验率(见 caseOutcome.statsExclusionReason)
+	if(keepVerdict && (dup.judgment || dup.outcome)){ dup.verdictCopyOf = `${(rec && (rec.verdictCopyOf || rec.cid)) || ''}`; }
 	if(suffix){ dup[titleKey] = `${(rec && rec[titleKey]) || ''}${suffix}`; }
 	return dup;
 }

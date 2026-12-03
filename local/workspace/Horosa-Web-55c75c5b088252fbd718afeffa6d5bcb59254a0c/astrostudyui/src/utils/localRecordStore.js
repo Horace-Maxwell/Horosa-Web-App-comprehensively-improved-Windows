@@ -33,6 +33,7 @@ import { TRASH_CAP, DELETED_LOG_KEY, DELETED_LOG_CAP, shadowCanRestore, resolveS
 import { exportBackup as exportBackupImpl, validateBackupEnvelope as validateBackupEnvelopeImpl, incomingIsNewer as incomingIsNewerImpl, deletedAfter as deletedAfterImpl, previewImportBackup as previewImportBackupImpl, isExactDuplicate as isExactDuplicateImpl } from './localRecordStore/backupIO';
 import { readTrashText as readTrashTextImpl, restoreTrashText as restoreTrashTextImpl, pruneTrash as pruneTrashImpl, listTrash as listTrashImpl, countLiveTrash as countLiveTrashImpl, restoreRecord as restoreRecordImpl, restoreFromTrash as restoreFromTrashImpl, undoDeletedLog as undoDeletedLogImpl } from './localRecordStore/trashOps';
 import { listTags as listTagsImpl, getPaged as getPagedImpl, setFlag as setFlagImpl, setTags as setTagsImpl, touchRecord as touchRecordImpl, setPin as setPinImpl, moveRecord as moveRecordImpl } from './localRecordStore/recordOps';
+import { outcomeStatusOf } from './caseOutcomeStatus';
 export { safeParseJson, nowStr, parseGroupTags, normalizeGroup, normalizePayload, LOCAL_RECORD_SCHEMA_VERSION, RECORD_MANAGEMENT_KEYS, RECORD_DISPLAY_FIELDS, RECORD_BOOKKEEPING_KEYS, RECORD_LINK_KEYS, RECORD_NON_CAST_FIELDS, recordChangeAffectsCast, recordChangedFields, RECORD_COPY_STRIP_KEYS, toRecordCopy, applyRecordMigrations } from './localRecordStore/recordShape';
 export { __serializeListForTests } from './localRecordStore/listSerialize';
 export { TRASH_RETENTION_DAYS, TRASH_CAP, DELETED_LOG_KEY, DELETED_LOG_CAP, countDeletedLogEntries, trashEntryLive } from './localRecordStore/trashLog';
@@ -432,6 +433,11 @@ export function createLocalRecordStore(config){
 				out = out.filter((item)=> item && `${item.caseType || ''}` === ct);
 			}
 		}
+		// 事盘结果筛选(断语与结果):'pending' = 没记过结果或记的是待回访;其余按档位精确匹配
+		if(filter && filter.outcome){
+			const want = `${filter.outcome}`;
+			out = out.filter((item)=>outcomeStatusOf(item) === want);
+		}
 		// 表头排序:orderBy 缺省=updateTime 倒序(既有全部调用方零变);
 		// 字段排序按中文 locale 比较,orderDir 'asc'|'desc'(缺省 desc)。
 		const sortCore = (arr)=>{
@@ -707,7 +713,7 @@ export function createLocalRecordStore(config){
 		}catch(_e){ /* 摘不掉无害 */ }
 	}
 
-	// 删除日志(Anki deleted.txt 模型):永久删除(彻底删除 / 清空回收站 / 回收站满了挤出去的 / 回收站写不进时的删除)前把记录 JSON
+	// 删除日志:永久删除(彻底删除 / 清空回收站 / 回收站满了挤出去的 / 回收站写不进时的删除)前把记录 JSON
 	// 追加进滚动日志 —— 回收站之后的第二道防线,「从删除日志找回」按 upsert 回灌即可。
 	// 上限 DELETED_LOG_CAP 条,满了挤掉最早的。共用键(DELETED_LOG_KEY),charts/cases 混录带 store 标。
 

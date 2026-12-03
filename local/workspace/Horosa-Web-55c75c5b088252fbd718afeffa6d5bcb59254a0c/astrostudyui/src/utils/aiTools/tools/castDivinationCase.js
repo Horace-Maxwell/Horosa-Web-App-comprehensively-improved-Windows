@@ -8,6 +8,7 @@ import { caseFieldSnapshot } from '../../kentangCaseSave';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../dayBoundary';
 import { normalizeGender } from '../normalize/gender';
 import { resolveCaseTimePlace, persistCaseRecord, findDuplicateCase, caseInputFingerprint } from './createCaseRecord';
+import { caseDefaultEvent } from '../../caseDefaultTitle';
 import { INPUT_CASTABLE, CAST_SPECS, buildCastCase, listCastSpecs, normalizeCastInputs } from '../divinationCast';
 
 export const listDivinationCastsTool = {
@@ -18,9 +19,9 @@ export const listDivinationCastsTool = {
 	origins: ['in-app', 'mcp'],
 	outputSchema: {
 		type: 'object', required: ['types'],
-		properties: { types: { type: 'array', items: { type: 'object', required: ['caseType', 'label', 'inputs'], properties: { caseType: { type: 'string' }, label: { type: 'string' }, inputs: { type: 'string' }, example: { type: 'object' } } } } },
+		properties: { types: { type: 'array', items: { type: 'object', required: ['caseType', 'label', 'inputs'], properties: { caseType: { type: 'string' }, label: { type: 'string' }, inputs: { type: 'string' }, example: { type: 'object' }, catalog: { type: 'object' } } } } },
 	},
-	description: `列出可按用户起卦结果建事盘的技法与各自的输入格式(含示例)。写 cast_divination_case 的 inputs 前先查这里;只关心一类时给 caseType。${GUIDE}:用户报出摇卦 / 报数 / 棋数等结果、要存成事盘时调用。`,
+	description: `列出可按用户起卦结果建事盘的技法与各自的输入格式(含示例)。写 cast_divination_case 的 inputs 前先查这里;只关心一类时给 caseType(塔罗另回 catalog:牌组与牌阵键、各阵位序)。${GUIDE}:用户报出摇卦 / 报数 / 棋数等结果、要存成事盘时调用。`,
 	inputSchema: {
 		type: 'object', additionalProperties: false,
 		properties: { caseType: { type: 'string', enum: INPUT_CASTABLE } },
@@ -75,7 +76,8 @@ export const castDivinationCaseTool = {
 		const tp = await resolveCaseTimePlace(args, assumptions);
 		if(!tp.ok){ return tp.error; }
 		const { divTime, geo, pos, z } = tp;
-		const event = `${args.event || `${spec.label}占断 ${divTime.slice(0, 16)}`}`.trim();
+		// 缺省标题与该技法页「存为事盘」同式(起课时间到秒;见 utils/caseDefaultTitle),与 create_case_record 同用
+		const event = `${args.event || caseDefaultEvent(args.caseType, divTime) || `${spec.label}占断 ${divTime}`}`.trim();
 		// 指纹按规整后的起卦结果算(「7」与 7 是同一爻),同一分钟里不同的卦各成一条
 		const normalizedInputs = args.inputs && typeof args.inputs === 'object' && !Array.isArray(args.inputs) ? normalizeCastInputs(args.inputs) : args.inputs;
 		const inputFingerprint = caseInputFingerprint({ caseType: args.caseType, inputs: normalizedInputs, question: args.question });

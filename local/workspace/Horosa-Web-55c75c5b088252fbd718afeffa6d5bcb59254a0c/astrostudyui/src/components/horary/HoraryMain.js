@@ -373,7 +373,8 @@ class HoraryMain extends Component{
 							<XQSelect size="small" style={{ width: '100%' }} value={effective[p.key]}
 								dropdownMatchSelectWidth={false} optionLabelProp="label"
 								onChange={(val)=>setParam(p, val)}>
-								{(p.options || []).map((o)=>(<Option key={String(o.value)} value={o.value} label={shortOptionLabel(o.label)}>{o.label}</Option>))}
+								{/* title = 完整标签:收起态只露短名,悬停要看得到全名 */}
+								{(p.options || []).map((o)=>(<Option key={String(o.value)} value={o.value} label={shortOptionLabel(o.label)} title={o.label}>{o.label}</Option>))}
 							</XQSelect>
 						</div>
 					))}

@@ -8,6 +8,7 @@ import { serializeEmbedPatch, deserializeEmbedPatch } from '../../utils/scopedFi
 import DateTime from '../comp/DateTime';
 import { normalizeSavedNatal, restoredNatalInput } from './zeriNatal';
 import { withFullDefaults } from './zeriOptionDefaults';
+import { zeriSavedGeo } from './zeriHostUtils';
 import { saveModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { loadFreshModuleAISnapshot, requestModuleSnapshotRefreshSync } from '../../utils/moduleSnapshotRefresh';
 
@@ -25,7 +26,8 @@ export function zeriPayloadToStatePatch(zeri, state, opts){
 	const st = state || {};
 	const next = {};
 	if(zeri.cfg && typeof zeri.cfg === 'object' && zeri.cfg.startDate){ next.cfg = { ...(st.cfg || {}), ...zeri.cfg }; }
-	if(zeri.geo && typeof zeri.geo === 'object'){ next.geo = { ...(st.geo || {}), ...zeri.geo }; }
+	// 存案里的地点没写 zoneAuto(旧存案)= 当时定下的时区,不沿用会话里的「按地点自动」(zeriSavedGeo)
+	if(zeri.geo && typeof zeri.geo === 'object'){ next.geo = { ...(st.geo || {}), ...zeriSavedGeo(zeri.geo) }; }
 	const fullDefaults = opts && opts.fullDefaultOptions;
 	if(zeri.options && typeof zeri.options === 'object'){ next.options = withFullDefaults(fullDefaults, zeri.options); }
 	// 本命:有本命这一项的宿主才收(没有本命的宿主从外来存案吃进 natal,再存一次就原样带出去)。
@@ -41,6 +43,8 @@ export function zeriPayloadToStatePatch(zeri, state, opts){
 	if(Array.isArray(zeri.results)){
 		next.results = zeri.results;
 		next.truncated = !!zeri.truncated;
+		// 中途取消的部分结果:载回仍标明只是部分(没记 = 完整结果;有 cancelled 这一项的宿主才收)
+		if(Object.prototype.hasOwnProperty.call(st, 'cancelled')){ next.cancelled = zeri.cancelled && typeof zeri.cancelled === 'object' ? { at: `${zeri.cancelled.at || ''}` } : null; }
 	}
 	return Object.keys(next).length ? next : null;
 }
@@ -153,7 +157,10 @@ function restoreScanFreeze(host, hasResults){
 }
 
 // 宿主在 componentDidMount / componentDidUpdate 调用;命中并还原返回 true。
-export function restoreZeriWorkbenchFromCase(host, scope){
+// opts.workbenchOnly:只还原工作台(条件 / 时间范围 / 地点 / 参数 / 本命 / 结果 / 扫描冻结),不碰内嵌页的盘 ——
+//   六壬 / 三式 / 太乙择日的事盘由内嵌页自己存、自己复原那张盘(课 / 局随存档),宿主不改点选时刻、覆盖层、不重排
+export function restoreZeriWorkbenchFromCase(host, scope, opts){
+	const workbenchOnly = !!(opts && opts.workbenchOnly);
 	if(!host || !scope){ return false; }
 	let store = null;
 	try{ store = getStore(); }catch(e){ store = null; }
@@ -183,10 +190,17 @@ export function restoreZeriWorkbenchFromCase(host, scope){
 		|| !!(zeriObj.natalInput && typeof zeriObj.natalInput === 'object' && !Array.isArray(zeriObj.natalInput)));
 	const zeri = recognized ? zeriObj : { ...(zeriObj || {}), natal: null };
 	const fullDefaultOptions = typeof host.zeriFullDefaultOptions === 'function' ? ()=>host.zeriFullDefaultOptions() : null;
+	// 缺省改过向的键(zeriOptionDefaults.withFullDefaults 的 legacySaved):宿主登记的旧存案补值随打底函数带过去
+	if(fullDefaultOptions && host.zeriLegacySavedOptions && typeof host.zeriLegacySavedOptions === 'object'){ fullDefaultOptions.legacySaved = host.zeriLegacySavedOptions; }
 	const next = zeriPayloadToStatePatch(zeri, host.state, { fullDefaultOptions }) || {};
+	if(workbenchOnly){ delete next.pickText; }
 	// 存案没带扫描结果:结果列表跟着清空(否则留着本会话上一次扫描的结果,判读却按存案口径)。清成「没扫过」(null),
 	// 不是「扫过、0 命中」([]):工作台据此显示「尚未择时」,再存一次也不会固化成扫过
-	if(!Array.isArray(zeri.results)){ next.results = null; next.truncated = false; }
+	if(!Array.isArray(zeri.results)){
+		next.results = null;
+		next.truncated = false;
+		if(host.state && Object.prototype.hasOwnProperty.call(host.state, 'cancelled')){ next.cancelled = null; }
+	}
 	// 正在扫描时载入存案:作废这一次(取消 + 推进运行代次),扫描态收起 —— 否则扫完把本次的结果写回来,配着存案的冻结口径
 	if(host.state && host.state.scanning){
 		if(typeof host.cancelScan === 'function'){ try{ host.cancelScan(); }catch(e){ /* 取消失败:代次照样作废 */ } }
@@ -198,11 +212,13 @@ export function restoreZeriWorkbenchFromCase(host, scope){
 	// 载入存案 = 按存案的工作台、点选时刻与存档时内嵌页左栏的改动看盘:覆盖层换成存案里记的那份(没记 = 清空;见 utils/scopedFieldsSink)。
 	// 底板用还原后的工作台活值(本会话上一次扫描的冻结口径不是这条存案的);还原后由宿主重排(replotAfterRestore),
 	// 此前只改状态不重画 —— 左栏已是存档时刻,盘还是旧的
-	host._plotFrozen = false;
-	host._plotBaseKey = null;
+	if(!workbenchOnly){
+		host._plotFrozen = false;
+		host._plotBaseKey = null;
+	}
 	// 按行号缓存的判读(工作台「详情」按 扫描代次:行号 取)换代:否则上一轮扫描那一行的判读套到存案的同一行上
 	if(host.state && Object.prototype.hasOwnProperty.call(host.state, 'scanEpoch')){ next.scanEpoch = (host.state.scanEpoch || 0) + 1; }
-	host.setState(host.state && host.state.embedPatch !== undefined
+	host.setState(!workbenchOnly && host.state && host.state.embedPatch !== undefined
 		? { ...next, embedPatch: deserializeEmbedPatch(zeri && zeri.embedPatch, mkSavedDateTime), embedRev: (host.state.embedRev || 0) + 1 } : next, ()=>{
 		restoreScanFreeze(host, Array.isArray(zeri.results));
 		// 宿主的载入后钩子(可选):如按还原后的覆盖层记下「由存案复原」的锁定项(显式标记,见 zeriPageCalibre.zeriLockProps)
@@ -222,6 +238,7 @@ export function restoreZeriWorkbenchFromCase(host, scope){
 		if(Array.isArray(zeri.results) && typeof host.prefetchSnapshotExplains === 'function'){
 			try{ host.prefetchSnapshotExplains(host.state.results); }catch(e){ /* 预取失败:快照只列清单 */ }
 		}
+		if(workbenchOnly){ return; }   // 盘由内嵌页按存档复原
 		const replot = ()=>{
 			if(!host.unmounted && typeof host.replotAfterRestore === 'function'){
 				try{ host.replotAfterRestore(); }catch(e){ /* 重排失败:盘面停在上一张,左栏已是存档 */ }
@@ -279,6 +296,8 @@ export function buildZeriCasePayload(host, plotted){
 		results: st.results,
 		truncated: !!st.truncated,
 	};
+	// 中途取消的部分结果:存案标明(载回 / 快照照样写「只扫到 某刻」)
+	if(st.cancelled && typeof st.cancelled === 'object' && Array.isArray(st.results)){ out.cancelled = { at: `${st.cancelled.at || ''}` }; }
 	const geo = (host && host._scanGeo) || st.geo;
 	const options = (host && host._scanOptions) || st.options;
 	if(geo && typeof geo === 'object'){ out.geo = { ...geo }; }

@@ -384,6 +384,8 @@ class PlanetsMixin:
             obj.governPlanets = govplanets
             if itemA == const.MOON:
                 obj.isVOC = self.dynchart.isVOC(itemA, self._vocMode, self._vocIncludeOuter)
+                # 六口径 × 计不计三王星逐一判好随盘下发(isVOC 只是本次请求那一档):前端卜卦 / 择日按自己那一档直接取
+                obj.vocModes = self.dynchart.vocAllModes(itemA)
                 obj.moonPhase = self.chart.getMoonPhase()
 
         # 交点入旺(古典口径开关,classical_request.push_request_exalt_variants)开着时,当前尊贵表把交点排进

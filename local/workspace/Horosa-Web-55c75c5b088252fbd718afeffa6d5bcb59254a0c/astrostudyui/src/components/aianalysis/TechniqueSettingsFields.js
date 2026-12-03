@@ -133,6 +133,8 @@ function renderField(field, draft, onChange, ctx){
 				disabled={disabled}
 				className={styles.techSettingControl}
 				onChange={(val)=>onChange(field.name, val)}
+				// 回显值与存值不同时(displayValue:如非时家把存着的阴盘·时间起局显示成本家默认),点回显着的那一档不发 onChange —— 补发
+				onSelect={(val)=>{ if(typeof field.displayValue === 'function' && `${val}` === `${shown}` && `${val}` !== `${value}`){ onChange(field.name, val); } }}
 			>
 				{mountFieldOptions(field, draft || {}, value).map((opt)=>(
 					<XQSelect.Option key={`${opt.value}`} value={opt.value}>{optionText(opt.label)}</XQSelect.Option>

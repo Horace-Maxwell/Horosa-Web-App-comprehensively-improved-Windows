@@ -26,6 +26,14 @@ export function ctxUi(ctx){
 }
 
 export const GUIDE = '仅当用户明确要求时调用';
+// 列表类工具的翻页单源:回这一页 + 总数 + 下一页的 offset(null = 已到末尾)。各列表工具同名同义,不各写各的。
+export function pageOf(list, limit, offset){
+	const all = Array.isArray(list) ? list : [];
+	const off = Math.max(0, Math.min(all.length, Number.isFinite(offset) ? Math.floor(offset) : 0));
+	const rows = all.slice(off, off + limit);
+	return { rows, total: all.length, offset: off, nextOffset: off + rows.length < all.length ? off + rows.length : null };
+}
+export const OFFSET_PROP = { type: 'integer', minimum: 0, default: 0, description: '跳过的条数(回包 nextOffset 即下一页;null = 已到末尾)' };
 // 单对象 + if/then 按 kind 定 required:不用 oneOf——Ajv removeAdditional 在 oneOf 首支就把
 // 其它分支的键剥掉(数据被改后余支必败),是已踩实的形状陷阱。
 // 记录 id 形态单源:本机新建 local-…;名人库页导入的那条用名人库编号作 id(adb-<数字>)。

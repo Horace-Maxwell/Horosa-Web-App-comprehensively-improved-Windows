@@ -18,6 +18,7 @@ class ZWHouse extends ZWCommHouse {
 			return;
 		}
 		this.svg.on('click', ()=>{ this.clickHouse(); });
+		this.bindKeyboard(this.svg);
 	}
 
 	clickHouse(){
@@ -129,15 +130,8 @@ class ZWHouse extends ZWCommHouse {
 			GraphHelper.drawTextH(container.append('g'), dirData, dirX, dirY, dirW, dirH / 2, this.margin, ZWCont.ZWColor.HouseBranchStroke, 240);
 		}
 
-		if(this.yearText){
-			let parts = this.yearText.split('年');
-			let ageparts = parts[1].split('岁');
-			let ydata = [];
-			ydata[0] = parts[0].substr(0, 2);
-			ydata[1] = parts[0].substr(2, 2);
-			ydata[2] = '年';
-			ydata[3] = ageparts[0];
-			ydata[4] = '岁';
+		const ydata = this.yearText ? ZiWeiHelper.ziweiYearLabelCells(this.yearText) : null;
+		if(ydata){
 			let yearH = 12;
 			let yearW = yearH * ydata.length;
 			let yearX = this.x + (this.width - yearW) / 2;

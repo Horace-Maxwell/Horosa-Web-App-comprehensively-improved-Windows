@@ -6,7 +6,6 @@
 // _scanUiJson 指纹驱动 resultsStale 黄条。
 import { Component } from 'react';
 import { zeriCaseSnapshotText, restoreZeriWorkbenchFromCase, buildZeriCasePayload, beginScanRun, scanRunIsCurrent, canonicalJson } from './zeriCaseRestore';
-const ZERI_SCOPE = 'huanglizeri';   // 与 saveCase 的 payload.module / openKentangCaseDrawer module 同名
 import HuangLiMain from '../calendar/HuangLiMain';
 import HuangliZeriWorkbench from './HuangliZeriWorkbench';
 import { XQButton } from '../xq-ui';
@@ -19,6 +18,8 @@ import { buildHuangliZeriSnapshotExtra } from '../../divination/zeri/huangliZeri
 import { huangliZeriSchemeStore } from '../../divination/zeri/schemeStore';
 import { todayStr } from './zeriHostUtils';
 import { datePartOf } from '../../utils/dateStrSafe';
+
+const ZERI_SCOPE = 'huanglizeri';   // 与 saveCase 的 payload.module / openKentangCaseDrawer module 同名
 
 function initialTree(){
 	return { ...newHuangliGroup('all'), children: [newHuangliLeaf('tianshen_dao')] };
@@ -37,6 +38,7 @@ export default class HuangliZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: 0,
 		};
 		this.unmounted = false;
@@ -112,6 +114,7 @@ export default class HuangliZeriMain extends Component{
 		}
 		// 运行代次:扫描途中载入存案会作废这一次(取消 + 推进代次),之后的进度 / 结果 / 收尾都不再写(见 zeriCaseRestore)
 		const run = beginScanRun(this);
+		this._scanAt = '';
 		this._abort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort(){ this.signal.aborted = true; } };
 		this.setState({
 			scanning: true,
@@ -119,6 +122,7 @@ export default class HuangliZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: this.state.scanEpoch + 1,
 		});
 		try{
@@ -130,6 +134,7 @@ export default class HuangliZeriMain extends Component{
 					if(this.unmounted || !scanRunIsCurrent(this, run)){
 						return;
 					}
+					this._scanAt = (p && p.at) || this._scanAt;   // 已扫到的那一刻(取消时写明只扫到哪)
 					this.setState({ progress: p, results: p.partial && p.partial.length ? p.partial : this.state.results });
 				},
 			});
@@ -150,7 +155,8 @@ export default class HuangliZeriMain extends Component{
 				return;
 			}
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false, progress: null });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 存案 / 快照都写「只扫到 某刻」,不冒充完整结果)
+				this.setState({ scanning: false, progress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } });
 			}else{
 				this.setState({ scanning: false, progress: null, scanErr: (e && e.message) || '择吉失败' });
 			}
@@ -193,6 +199,7 @@ export default class HuangliZeriMain extends Component{
 				tree: this._scanUiTree || this.state.tree,	// 冻结树:与命中行同源(活树曾致条件描述≠结果,复审 F5)
 				results: this.state.results,
 				truncated: this.state.truncated,
+				cancelled: this.state.cancelled,
 				explainAt: (row)=>this.explainRowSync(row),   // 前 N 行判读树(全局可配)
 			});
 			return extra ? `${baseText ? `${baseText}\n\n` : ''}${extra}` : baseText;
@@ -300,6 +307,7 @@ export default class HuangliZeriMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

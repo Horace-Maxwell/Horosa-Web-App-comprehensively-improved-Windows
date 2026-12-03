@@ -87,7 +87,8 @@ export function germanyMidpointRequestParams(disp, partnerParams){
 	return {
 		...schoolToBackendParams(d.school), orb: d.orb, personalOrb: d.orbPersonal,
 		declination: d.showDeclination !== false,
-		frames: d.showHouseFrames !== false || !!d.showEastPoint,
+		// 东点 / 宿命点的黄经随六宫框回包带回:任一开着就要框数据(此前只认东点 —— 关六宫框、只开宿命点时宿命点取不到)
+		frames: d.showHouseFrames !== false || !!d.showEastPoint || !!d.showVertex,
 		...(d.strictFactors ? { strictFactors: true } : {}),
 		// 中点坐标:赤经 / 赤纬才下发(后端另算 coordMidpoints);缺省黄经不带此键 = 请求逐字同旧
 		...(d.mpCoord === 'ra' || d.mpCoord === 'decl' ? { mpCoord: d.mpCoord } : {}),

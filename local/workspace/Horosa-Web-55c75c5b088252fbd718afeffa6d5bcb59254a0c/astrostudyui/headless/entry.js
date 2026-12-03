@@ -14,6 +14,14 @@ export { setKentangRootOverride, getKentangRootOverride } from '../src/integrati
 export { setAgentEnabled, isAgentEnabled, getExternalPolicy, setExternalPolicy, isHeadlessEnabled, setHeadlessEnabled, isPrivateReadEnabled, setPrivateReadEnabled, isWebFetchEnabled, setWebFetchEnabled, isSchedulerEnabled, setSchedulerEnabled, isGoalEnabled, setGoalEnabled } from '../src/utils/aiAgent/prefs';
 export { listProposals, getProposal, acceptProposal, rejectProposal, revertProposal } from '../src/utils/aiAgent/proposals';
 export { undoAction } from '../src/utils/aiTools/ledger';
+export { readPersona, writePersona } from '../src/utils/aiChat/persona';
+// 外部格式批量建命盘(./horosa add-charts):与档案页「从其他软件导入」同一组解析与同一条入库路径
+export { parseCsvCharts, parseQckCharts, parseAafCharts } from '../src/utils/interchangeFormats';
+export { importLocalChartsBackup, previewLocalChartsBackup } from '../src/utils/localcharts';
+export { withNewChartDefaults } from '../src/utils/newChartCapture';
+export { isWebSearchEnabled, setWebSearchEnabled } from '../src/utils/aiAgent/prefs';
+export { WEB_SEARCH_ENGINES, engineMeta as webSearchEngineMeta, listSearchProfiles, saveSearchProfile, removeSearchProfile } from '../src/integrations/webSearch';
+export { listMemories, confirmMemory, toggleMemory, discardCandidate } from '../src/utils/aiChat/memory';
 export { putStoreRecord, getStoreRecord, listStoreRecords, deleteStoreRecord, AI_ANALYSIS_STORES, loadUiPrefs, saveUiPrefs } from '../src/utils/aiAnalysisStore';
 export { encodeModelSelection, parseModelSelection } from '../src/utils/aiAnalysisProviders';
 export { requireSecretEncryption } from '../src/utils/secureKeyStore';

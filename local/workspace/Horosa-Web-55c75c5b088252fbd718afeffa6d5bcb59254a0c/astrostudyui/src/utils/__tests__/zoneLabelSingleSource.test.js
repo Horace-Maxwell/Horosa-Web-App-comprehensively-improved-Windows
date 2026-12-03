@@ -59,7 +59,7 @@ describe('时区显示文本单一来源', ()=>{
 		expect(read('src/components/astro/AstroProgChart.js').includes('本盘时区 ${formatZoneLabel(zone) || zone}')).toBe(true);
 		expect(read('src/components/su28/HouseSuCenter.js').includes("'时区：' + (formatZoneLabel(this.fields.zone.value) || this.fields.zone.value)")).toBe(true);
 		expect(read('src/components/su28/Su28ChartCircle.js').includes("'时区：' + (formatZoneLabel(params.zone.value) || params.zone.value)")).toBe(true);
-		expect(read('src/components/deeplearn/DLFeature.js').includes('时区：${formatZoneLabel(this.props.zone.value)')).toBe(true);
+		expect(read('src/components/deeplearn/DLFeature.js').includes('formatZoneLabel(v(zone)) || v(zone)')).toBe(true);
 	});
 
 	test('后端各服务的时区行不再用 :+g / :+.1f 直拼小时数', ()=>{

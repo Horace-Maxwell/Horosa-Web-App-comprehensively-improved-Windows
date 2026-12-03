@@ -1102,9 +1102,13 @@ class AstroInfo extends Component{
 			</div>
 		);
 		if(mode === 'summary'){
+			// 合盘子页:名称写这张合盘(组合盘 · A × B),不写成「本命盘」;中点组合类(组合盘 / 马克斯盘)没有真实的出生时刻,
+			// 不列出生时间、日主星 / 时主星(组合盘是两盘中点,不对应任何真实时刻);时空中点盘有真实时刻,写「中点时刻」
+			const rel = this.props.relativeContext || null;
+			const noMoment = !!(rel && (rel.kind === 'Composite' || rel.kind === 'Marks'));
 			const rows = [
-				['名称', chart.params && chart.params.name ? chart.params.name : '本命盘'],
-				['出生时间', chart.params ? chart.params.birth : ''],
+				['名称', rel && rel.title ? rel.title : (chart.params && chart.params.name ? chart.params.name : '本命盘')],
+				...(noMoment ? [['出生时间', '无(两盘中点组合,不对应真实时刻)']] : [[rel && rel.kind === 'TimeSpace' ? '中点时刻' : '出生时间', chart.params ? chart.params.birth : '']]),
 				['地点', chart.params && chart.params.pos ? chart.params.pos : '未命名地点'],
 				['时区', zoneLabel(chart.params ? chart.params.zone : fields.zone)],
 				['黄道', zodiacal],
@@ -1159,7 +1163,7 @@ class AstroInfo extends Component{
 							</div>
 						))}
 					</div>
-					<div className="horosa-info-card">
+					{noMoment ? null : <div className="horosa-info-card">
 						<div className="horosa-info-card-title">主星</div>
 						<div className="horosa-info-row">
 							<span>日主星</span>
@@ -1169,7 +1173,7 @@ class AstroInfo extends Component{
 							<span>时主星</span>
 							<strong>{perchart.timerStar ? (AstroText.AstroMsgCN[perchart.timerStar] || perchart.timerStar) : '--'}</strong>
 						</div>
-					</div>
+					</div>}
 					<div className="horosa-info-card">
 						<div className="horosa-info-card-title">格局速览</div>
 						<div className="horosa-info-row">

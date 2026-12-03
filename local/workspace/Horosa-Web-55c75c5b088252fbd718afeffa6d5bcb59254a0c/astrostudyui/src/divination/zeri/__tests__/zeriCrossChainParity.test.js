@@ -5,6 +5,7 @@
 // +pick 内缩 180s。本网钉死三件:EoT 天文精度、跨链时辰界、经度回退。
 import { __testing__ } from '../../../utils/baziLunarLocal';
 import { computeLiurengScanPan } from '../liurengZeriScanEngine';
+const { readSource } = require('../../../utils/__tests__/helpers/sourceSet');   // 拆成子模块的大文件按「门面 + 子模块」全集读,其余文件原样读
 
 const GEO_FULL = { zone: '+08:00', lon: '116e28', lat: '39n54', gpsLon: 116.46, gpsLat: 39.9 };
 const timeZiOf = (geo, d, t)=>{
@@ -66,7 +67,7 @@ describe('紫微跨链安全边际:后端 RealSun 已改真算式,与前端 EoT 
 		'0.016708634', '0.000042037', '0.0000001267', '23.43929111', '46.8150', '0.00059', '0.001813'];
 	it('🔴 两侧同式:NOAA/Meeus 十三个系数逐一在位,五项式形状一致,且都不是查表', ()=>{
 		const java = fs.readFileSync(JAVA, 'utf8');
-		const js = fs.readFileSync(JS, 'utf8');
+		const js = readSource(JS);   // 拆成子模块的大文件按「门面 + 子模块」全集读(均时差在 baziLunarLocal/timeFrame.js)
 		COEFS.forEach((c)=>{
 			expect(java.indexOf(c)).toBeGreaterThan(-1);
 			expect(js.indexOf(c)).toBeGreaterThan(-1);

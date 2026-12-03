@@ -32,7 +32,7 @@ function makeDefaults() {
 		stories: { channel: '', dynasty: '', q: '', page: 1 },
 		timeline: { macro: '' },
 		encyclopedia: { tab: 'technique' },
-		search: { q: '', tradition: '', dynasty: [], technique: [], history: [], evidence: [] },
+		search: { q: '', tradition: '', dynasty: [], technique: [], history: [], evidence: '' },   // 证据是单选(字串);空 = 不筛
 	};
 }
 

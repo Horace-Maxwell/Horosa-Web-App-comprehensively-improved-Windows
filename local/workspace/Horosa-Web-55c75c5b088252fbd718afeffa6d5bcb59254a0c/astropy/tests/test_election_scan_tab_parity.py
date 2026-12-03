@@ -5,6 +5,7 @@
 建盘范式照 test_election_scan_consistency._perchart_at;快照从 perchart.chart.objects
 抽取(lon/lonspeed/sign/signlon),保证两路吃的是同一份行星数据。
 """
+import pytest
 import swisseph
 
 from astrostudy import perchart
@@ -14,6 +15,7 @@ from astrostudy import election_scan_cores as cores
 
 from flatlib import const as fc
 from flatlib import props as fprops
+from flatlib import aspects as _fasp
 
 
 ZONE = '+08:00'
@@ -165,23 +167,30 @@ def test_temperament_parity_direct():
         assert mine == ref, jd
 
 
-def test_accidental_score_parity_with_astroextra():
-    """偶然尊贵分 vs compute_accidental_dignity——PerChart 用与 eff 相同日下阈建盘对齐。"""
-    import swisseph as swe
+ACC_JDS = PARITY_JDS + [swisseph.julday(2025, 2, 24, 4.0), swisseph.julday(2025, 2, 21, 4.0)]   # 后两张:日土宽合 14.3° / 17.0°(判据体系分得开)
+
+
+@pytest.mark.parametrize('system,bonus', [('perObject', 0), ('perObject', 20), ('byAspect', 0), ('wholeSign', 0), ('wholeSignMoiety', 20)])
+def test_accidental_score_parity_with_astroextra(system, bonus):
+    """偶然尊贵分 vs compute_accidental_dignity——PerChart 用与 eff 相同日下阈建盘对齐;五档轨策略下逐星相同。"""
     from astrostudy import election_scan_ext as ext
 
     eff_orbs = {'cazimiOrb': 17.0 / 60.0, 'combustOrb': 8.5, 'underBeamsOrb': 17.0}
     ctx = es.ScanContext({'zone': ZONE, 'gpsLat': 39.9042, 'gpsLon': 116.4074,
                           'hsys': 0, 'zodiacal': 0, 'ad': 1, **eff_orbs})
-    for jd in PARITY_JDS:
-        pc = _perchart_at(jd, cazimiOrb=eff_orbs['cazimiOrb'],
-                          combustOrb=eff_orbs['combustOrb'],
-                          underBeamsOrb=eff_orbs['underBeamsOrb'])
-        ref_rows = {r['planet']: r['score'] for r in astroextra.compute_accidental_dignity(pc)}
-        m = ctx.moment(jd)
-        for pid in cores.SEVEN:
-            mine = ext._accidental_score_at(m, ctx, pid)
-            assert mine == ref_rows[pid], (jd, pid, mine, ref_rows[pid])
+    tok = _fasp.push_request_orb_policy(system, bonus)
+    try:
+        for jd in ACC_JDS:
+            pc = _perchart_at(jd, cazimiOrb=eff_orbs['cazimiOrb'],
+                              combustOrb=eff_orbs['combustOrb'],
+                              underBeamsOrb=eff_orbs['underBeamsOrb'])
+            ref_rows = {r['planet']: r['score'] for r in astroextra.compute_accidental_dignity(pc)}
+            m = ctx.moment(jd)
+            for pid in cores.SEVEN:
+                mine = ext._accidental_score_at(m, ctx, pid)
+                assert mine == ref_rows[pid], (system, bonus, jd, pid, mine, ref_rows[pid])
+    finally:
+        _fasp.pop_request_orb_policy(tok)
 
 
 def test_classical_patterns_parity_with_astroextra():
@@ -404,3 +413,41 @@ def test_house_advance_whole_sign_exempt():
     ctx_def = es.ScanContext({'zone': ZONE, 'gpsLat': 39.9042, 'gpsLon': 116.4074,
                               'hsys': 3, 'zodiacal': 0, 'ad': 1})
     assert ctx_def.house_advance() == 5.0
+
+
+
+@pytest.mark.parametrize('system,bonus', [('perObject', 20), ('byAspect', 0), ('wholeSign', 0), ('wholeSignMoiety', 20)])
+def test_light_dynamics_core_parity_under_orb_policies(system, bonus):
+    """容许度判据体系 / 发光体轨加成非缺省时,页签与扫描核仍逐键相同(两路都随请求的轨策略判成不成相)。"""
+    mean_speed = {pid: fprops.object.meanMotion.get(pid, 1.0) for pid in cores.SEVEN}
+    tok = _fasp.push_request_orb_policy(system, bonus)
+    try:
+        for jd in PARITY_JDS:
+            pc = _perchart_at(jd)
+            ref = astroextra.compute_aspect_dynamics(pc, void_classical=False)
+            bodies = _snapshot_from_perchart(pc)
+            node_lon = pc.chart.getObject(fc.NORTH_NODE).lon
+            mine = cores._light_dynamics_core(bodies, node_lon=node_lon, void_classical=False, mean_speed=mean_speed)
+            for key in ('aspects', 'translation', 'collection', 'aversion', 'bending',
+                        'void', 'prohibition', 'frustration', 'refranation'):
+                assert _norm_records(mine[key]) == _norm_records(ref[key]), (system, bonus, jd, key)
+    finally:
+        _fasp.pop_request_orb_policy(tok)
+
+
+def test_orb_policies_actually_change_the_aspect_set():
+    """上面的对拍不是空对空:各判据体系在这几张盘上收进的相位确与缺省不同(按相位名收紧、整星座放宽)。"""
+    def aspects_under(system, bonus):
+        tok = _fasp.push_request_orb_policy(system, bonus)
+        try:
+            out = set()
+            for jd in PARITY_JDS:
+                pc = _perchart_at(jd)
+                out |= {(jd, a['a'], a['b'], a['aspect']) for a in astroextra.compute_aspect_dynamics(pc, void_classical=False)['aspects']}
+            return out
+        finally:
+            _fasp.pop_request_orb_policy(tok)
+    base = aspects_under('perObject', 0)
+    assert aspects_under('byAspect', 0) < base
+    assert aspects_under('wholeSign', 0) != base
+    assert aspects_under('perObject', 20) > base

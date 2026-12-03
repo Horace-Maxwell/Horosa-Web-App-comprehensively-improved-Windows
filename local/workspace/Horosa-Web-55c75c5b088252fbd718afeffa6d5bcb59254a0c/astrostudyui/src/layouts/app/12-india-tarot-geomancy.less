@@ -200,7 +200,6 @@
     }
     .horosa-india-dasha-row.is-active {
         background: rgba(215, 173, 105, 0.07);
-        box-shadow: inset 2px 0 0 var(--horosa-astro-gold, #d7ad69);
     }
     .horosa-india-dasha-row.is-active.is-expanded {
         background: rgba(215, 173, 105, 0.10);
@@ -767,7 +766,7 @@
         border-radius: 6px;
         background:
             linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 46%),
-            var(--horosa-astro-panel, #090b0e);
+            var(--horosa-astro-panel, #161410);
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
     }
     // 左栏下拉框的已选文字居中(含占位符与搜索输入):在箭头左侧那段可用宽度里居中。
@@ -819,11 +818,18 @@
     .horosa-tarot-input-stack .xq-section-title:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
     .horosa-tarot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .horosa-tarot-seed-hint { font-size: var(--horosa-fs-caption); color: var(--horosa-astro-muted, #8fa0b9); word-break: break-all; opacity: 0.85; }
+    /* 实体牌录入:一行 = 位名 | 选牌(可搜)| 逆。位名列按字宽、选牌列吃余下的宽(min-width:0 让长牌名在选框里截断,下拉展开照常全显) */
+    .horosa-tarot-physical { display: flex; flex-direction: column; gap: 6px; }
+    .horosa-tarot-physical-note { font-size: var(--horosa-fs-caption); line-height: 1.6; color: var(--horosa-text-soft, var(--horosa-astro-muted)); }
+    .horosa-tarot-physical-row { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr) auto auto; align-items: center; gap: 6px; }   /* 第四列 = 单张逆位占卜的「删掉」 */
+    .horosa-tarot-physical-pos { min-width: 0; overflow-wrap: break-word; font-size: var(--horosa-fs-caption); color: var(--horosa-astro-label); }   /* 位名折行显示全(不截成省略号:键盘用户看不到悬停提示) */
+    .horosa-tarot-physical-pick { width: 100%; min-width: 0; }
+    .horosa-tarot-physical-rev-blank { display: inline-block; width: 2.6em; }
 
     .horosa-tarot-stage { flex: 1 1 auto; display: flex; flex-direction: column; gap: 12px; padding: 8px; width: 100%; min-height: 0; }
     .horosa-tarot-stage-title { text-align: center; font-size: var(--horosa-fs-subtitle); letter-spacing: 0.12em; color: var(--horosa-astro-gold, #d7ad69); font-weight: 640; }
     .horosa-tarot-grid { display: grid; gap: 10px; align-content: start; }
-    .horosa-tarot-attr { margin-top: auto; text-align: center; font-size: var(--horosa-fs-micro); color: var(--horosa-astro-muted, #8fa0b9); opacity: 0.7; }
+    .horosa-tarot-attr { margin-top: auto; text-align: center; font-size: var(--horosa-fs-micro); color: var(--horosa-text-soft, var(--horosa-astro-muted, #8fa0b9)); }   /* 出处行字小:不叠透明度,用次要正文色(此前 3.23:1) */
 
     .horosa-tarot-card { border: 1px solid var(--horosa-border, rgba(215, 173, 105, 0.3)); border-radius: 12px; padding: 11px 7px; display: flex; flex-direction: column; align-items: center; gap: 5px; background: linear-gradient(160deg, rgba(255,255,255,0.045), rgba(0,0,0,0.18)); min-height: 152px; justify-content: center; box-shadow: 0 2px 10px rgba(0,0,0,0.22); transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
     .horosa-tarot-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,0.3); border-color: var(--horosa-astro-gold, #d7ad69); }
@@ -853,7 +859,7 @@
     .horosa-tarot-geo-slot { position: absolute; }
     .horosa-tarot-geo-slot .horosa-tarot-card { min-height: 0; padding: 6px 4px; gap: 2px; }
     /* 横压牌叠在第 1 位上:暗色牌面是半透明渐变,不垫实底两张牌的字会互相透出来(亮色牌面本就不透明,垫了也看不出) */
-    .horosa-tarot-geo-slot.is-crossing > .horosa-tarot-card { background-color: var(--horosa-surface-raised, #090b0e); }
+    .horosa-tarot-geo-slot.is-crossing > .horosa-tarot-card { background-color: var(--horosa-surface-raised, #161410); }
     .horosa-tarot-geo-slot .horosa-tarot-card-symbol { font-size: 22px; }
     .horosa-tarot-geo-slot .horosa-tarot-card-name { font-size: var(--horosa-fs-small); }
     .horosa-tarot-geo-slot .horosa-tarot-card-en, .horosa-tarot-geo-slot .horosa-tarot-corr,

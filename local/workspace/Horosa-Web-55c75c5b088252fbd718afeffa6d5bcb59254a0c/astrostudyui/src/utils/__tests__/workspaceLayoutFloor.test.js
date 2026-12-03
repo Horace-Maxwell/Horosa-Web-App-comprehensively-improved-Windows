@@ -328,6 +328,31 @@ describe('⑤‴ 盘面最小字下限:1 档 / 缩小档不量字(结果恒为 0
 		for(let i = 0; i < 10; i += 1){ F.runChartTextFloorNow(); seen.add(extra()); }
 		expect([...seen].every((v)=>Math.abs(v - settled) <= 1)).toBe(true);
 	});
+	test('最小字号随盘自身尺寸变的盘(紫微:宿主宽过高时宫内星列变宽、字变大):加量不来回翻,停在字够大的那一侧', () => {
+		const { inner, extra } = stage();
+		document.documentElement.style.zoom = '1.8';
+		const svg = svgBoard(inner);
+		const t = svg.querySelector('text');
+		const W = ()=>353 + extra();   // 中栏吃满加宽量
+		Object.defineProperty(svg, 'clientWidth', { get: W, configurable: true });
+		Object.defineProperty(svg, 'clientHeight', { get: ()=>405, configurable: true });
+		Object.defineProperty(svg.parentElement, 'clientWidth', { get: W, configurable: true });
+		Object.defineProperty(svg.parentElement, 'clientHeight', { get: ()=>405, configurable: true });
+		// 设计盒随宿主横纵比:宽过高时设计宽 = 780 × 宽 / 高、设计高 780;否则设计宽 780、设计高 780 × 高 / 宽
+		Object.defineProperty(svg, 'viewBox', { get: ()=>({ baseVal: W() > 405 ? { width: 780 * W() / 405, height: 780 } : { width: 780, height: 780 * 405 / W() } }), configurable: true });
+		svg.setAttribute('data-horosa-design-box', '1'); svg.setAttribute('data-horosa-design-min', '780,780');
+		// 宫内星列宽随设计宽:宽过高时最小字 12.95,否则 8.5(真机实测两态)
+		const real = window.getComputedStyle.bind(window);
+		jest.spyOn(window, 'getComputedStyle').mockImplementation((el)=>{ const cs = real(el); if(el === t){ return { fontSize: (W() > 405 ? 12.95 : 8.5) + 'px', visibility: 'visible', display: 'inline', opacity: '1' }; } return cs; });
+		const seen = [];
+		for(let i = 0; i < 24; i += 1){ F.runChartTextFloorNow(); seen.push(extra()); }
+		const tail = seen.slice(-12);
+		expect(new Set(tail).size).toBe(1);   // 收敛,不在 0 与 106 之间来回翻
+		expect(tail[0]).toBeGreaterThan(0);
+		const vb = svg.viewBox.baseVal;
+		const sNow = Math.min(W() / vb.width, 405 / vb.height);
+		expect((W() > 405 ? 12.95 : 8.5) * sNow * 1.8).toBeGreaterThanOrEqual(F.CHART_TEXT_FLOOR_PX - 0.1);
+	});
 	test('定死标记在换档 / 宿主尺寸变了 ≥ 16px 时撤(源码锁)', () => {
 		const t = strip(read('utils/chartTextFloor.js'));
 		expect(t).toMatch(/function unstickIfMoved\(tr, el, z\)/);

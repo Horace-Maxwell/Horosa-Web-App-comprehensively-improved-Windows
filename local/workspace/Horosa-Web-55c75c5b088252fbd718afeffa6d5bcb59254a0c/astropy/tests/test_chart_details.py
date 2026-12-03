@@ -57,8 +57,8 @@ def test_house_ahead_moves_the_cusp_back_five_degrees():
 def test_eminence_lists_twenty_tests_in_order():
     rows = C.eminence_rows(view())
     assert [row['id'] for row in rows] == list(range(1, 21))
-    assert rows[0]['test'] == '福点主落福点起第十座' and rows[4]['test'] == '福点主入本座' and rows[5]['test'] == '福点主落灵点所在座'
-    assert rows[-1]['test'] == '基点主落旺点所在座'
+    assert rows[0]['test'] == '福点主落福点起第十座' and rows[4]['test'] == '福点主入本座' and rows[5]['test'] == '福点主落精神点所在座'
+    assert rows[-1]['test'] == '根基点主落擢升点所在座'
 
 
 def test_eminence_points_follow_sect():

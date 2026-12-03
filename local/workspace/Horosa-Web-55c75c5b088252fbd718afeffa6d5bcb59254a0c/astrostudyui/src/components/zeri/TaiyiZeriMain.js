@@ -9,9 +9,7 @@ import TaiYiMain, { TAIYI_PAGE_SETTINGS } from '../taiyi/TaiYiMain';
 import TaiyiZeriWorkbench, { taiyiWorkbenchParamFields } from './TaiyiZeriWorkbench';
 import { buildFullDefaults } from './zeriOptionDefaults';
 import ZeriHostEntry from './ZeriHostEntry';
-import { beginScanRun, scanRunIsCurrent, canonicalJson } from './zeriCaseRestore';
-import DateTime from '../comp/DateTime';
-import { convertLatToStr, convertLonToStr } from '../astro/AstroHelper';
+import { beginScanRun, scanRunIsCurrent, canonicalJson, restoreZeriWorkbenchFromCase, buildZeriCasePayload } from './zeriCaseRestore';
 import { newTaiyiLeaf, newTaiyiGroup, compileTaiyiTree } from '../../divination/zeri/taiyiZeriConditionTypes';
 import { scanTaiyi, explainTaiyiAt, computeTaiyiScanPan } from '../../divination/zeri/taiyiZeriScanEngine';
 import { buildTaiyiZeriSnapshotExtra } from '../../divination/zeri/taiyiZeriSnapshot';
@@ -20,7 +18,7 @@ import { TAIYI_PAGE_SCAN_KEYS, TAIYI_ZERI_LOCKED, TAIYI_RETIRED_OPTION_KEYS, loc
 import { mergeEmbedPatch, withEmbedPatch } from '../../utils/scopedFieldsSink';
 import { getStore } from '../../utils/storageutil';
 import { caseRestoreKey } from '../../utils/kentangCaseSave';
-import { pad2, todayStr, mkField, mkDT } from './zeriHostUtils';
+import { mkField, mkDT, zeriGeoFromPick, zeriInitialGeo, zeriGeoFromFields, zeriPlotZone } from './zeriHostUtils';
 
 function initialTree(){
 	return { ...newTaiyiGroup('all'), children: [newTaiyiLeaf('geju_kind')] };
@@ -39,16 +37,14 @@ export function taiyiZeriDefaultOptions(){
 export default class TaiyiZeriMain extends Component{
 	constructor(props){
 		super(props);
-		const today = todayStr();
-		const now = new Date();
-		const nowText = `${today} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
+		const { geo: geo0, today, nowText } = zeriInitialGeo(props.fields);   // 起始地点跟主盘(没有 = 北京),此刻按该地时区(不是本机钟面)
 		this.state = {
 			searchOpen: false,
 			embedPatch: {},	// 内嵌页左栏亲手改的字段:只进本宿主,不写主盘(见 utils/scopedFieldsSink)
 			embedRev: 0,
 			pickText: nowText,	// 当前起盘时刻(左栏入口板块显示;pick 改它)
 			cfg: { startDate: today, startTime: '00:00', endDate: today, endTime: '23:59' },
-			geo: { zone: '+08:00', lon: '116e28', lat: '39n54', gpsLon: 116.46, gpsLat: 39.9, ad: 1, pos: '北京' },
+			geo: geo0,
 			options: taiyiZeriFullDefaultOptions(),
 			tree: initialTree(),
 			scanning: false,
@@ -56,6 +52,7 @@ export default class TaiyiZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: 0,
 		};
 		this.unmounted = false;
@@ -76,7 +73,9 @@ export default class TaiyiZeriMain extends Component{
 		this.onPickInterval = this.onPickInterval.bind(this);
 		this.explainRow = this.explainRow.bind(this);
 		this.onGeoChange = this.onGeoChange.bind(this);
+		this.reloadFromBoard = this.reloadFromBoard.bind(this);
 		this.composeAiSnapshot = this.composeAiSnapshot.bind(this);
+		this.casePayloadExtra = this.casePayloadExtra.bind(this);
 		this.onEmbedFieldsChange = this.onEmbedFieldsChange.bind(this);
 		this.onWorkbenchOptionsChange = this.onWorkbenchOptionsChange.bind(this);
 		this.onPageCalibreChange = this.onPageCalibreChange.bind(this);
@@ -84,7 +83,31 @@ export default class TaiyiZeriMain extends Component{
 
 	// 本页已挂着时载入事盘:内嵌太乙按 fields 引用变化才还原,而这里的 fields 走记忆化、载入时引用不变 →
 	// 显式载入一换(caseRestoreKey:载入的 cid / 载入代次)就请它还原一次(它自带去重;不是太乙择日的事盘直接返回)
+	componentDidMount(){
+		this.restoreWorkbench();
+	}
+
+	// 载入本宿主的事盘:还原工作台(条件 / 时间范围 / 地点 / 参数 / 本命 / 结果 / 扫描冻结)。盘(课 / 局)由内嵌页按存档复原,
+	// 宿主不改点选时刻、不重排(workbenchOnly)—— 此前这一家存档不带工作台、载入也不还原,载入后条件与结果还是本会话的
+	restoreWorkbench(){
+		restoreZeriWorkbenchFromCase(this, 'taiyizeri', { workbenchOnly: true });
+	}
+
+	// 存为事盘时随内嵌页的存档一起写工作台(条件 / 结果 / 扫描冻结的口径);点选时刻与覆盖层随内嵌页自己的存档
+	casePayloadExtra(){
+		const zeri = buildZeriCasePayload(this, null);
+		delete zeri.embedPatch;
+		delete zeri.pickText;
+		return { zeri };
+	}
+
+	// 载入存案时还原扫描冻结口径用(zeriCaseRestore):与 runSearch 同一编译器
+	compileScanTree(tree){
+		return compileTaiyiTree(tree);
+	}
+
 	componentDidUpdate(){
+		this.restoreWorkbench();
 		let key = '';
 		try{
 			const store = getStore();
@@ -119,26 +142,15 @@ export default class TaiyiZeriMain extends Component{
 	}
 
 	onGeoChange(rec){
-		if(!rec){
-			return;
-		}
-		if(rec.gpsLng !== undefined || rec.lng !== undefined){
-			const gpsLat = rec.gpsLat !== undefined ? rec.gpsLat : rec.lat;
-			const gpsLon = rec.gpsLng !== undefined ? rec.gpsLng : rec.lng;
-			this.setState({
-				geo: {
-					...(this.state.geo || {}),
-					gpsLat,
-					gpsLon,
-					lat: convertLatToStr(gpsLat),
-					lon: convertLonToStr(gpsLon),
-					pos: rec.name || (this.state.geo && this.state.geo.pos) || '',
-					zone: rec.zone !== undefined && rec.zone !== null ? rec.zone : (this.state.geo && this.state.geo.zone),
-				},
-			});
-			return;
-		}
-		this.setState({ geo: { ...(this.state.geo || {}), ...rec } });
+		// 选地点 → 时区按新地点在时间范围起始日求(zeriHostUtils.zeriGeoFromPick,九家同一口径)
+		const geo = zeriGeoFromPick(this.state.geo, rec, this.state.cfg && this.state.cfg.startDate);
+		if(geo){ this.setState({ geo }); }
+	}
+
+	// 「从主盘重载」:地点换成当前命盘的(时区按地点在起始日求,之后随起始日重求)
+	reloadFromBoard(){
+		const geo = zeriGeoFromFields(this.props.fields, this.state.cfg && this.state.cfg.startDate);   // 时区按起始日求(主盘的是出生那天的)
+		if(geo){ this.setState({ geo }); }
 	}
 
 	// 过期判据的指纹(纯函数):给定一份扫描口径算指纹(规范化序列化,键序不同不误报);扫描时与现在都经 currentUiJson 取
@@ -201,6 +213,7 @@ export default class TaiyiZeriMain extends Component{
 		}
 		// 运行代次:只认最后一次开始的扫描(取消后立刻重扫时,上一轮晚到的进度 / 结果 / 收尾不再写)
 		const run = beginScanRun(this);
+		this._scanAt = '';
 		this._abort = typeof AbortController !== 'undefined' ? new AbortController() : { signal: { aborted: false }, abort(){ this.signal.aborted = true; } };
 		this.setState({
 			scanning: true,
@@ -208,6 +221,7 @@ export default class TaiyiZeriMain extends Component{
 			results: null,
 			truncated: false,
 			scanErr: '',
+			cancelled: null,   // 中途取消的标记(取消时写 { at })
 			scanEpoch: this.state.scanEpoch + 1,
 		});
 		try{
@@ -221,6 +235,7 @@ export default class TaiyiZeriMain extends Component{
 					if(this.unmounted || !scanRunIsCurrent(this, run)){
 						return;
 					}
+					this._scanAt = (p && p.at) || this._scanAt;   // 已扫到的那一刻(取消时写明只扫到哪)
 					this.setState({ progress: p, results: p.partial && p.partial.length ? p.partial : this.state.results });
 				},
 			});
@@ -233,7 +248,8 @@ export default class TaiyiZeriMain extends Component{
 				return;
 			}
 			if(e && e.name === 'AbortError'){
-				this.setState({ scanning: false, progress: null });
+				// 取消:已扫出的部分结果留着,但标明只是部分(表头 / 存案 / 快照都写「只扫到 某刻」,不冒充完整结果)
+				this.setState({ scanning: false, progress: null, results: this.state.results || [], cancelled: { at: this._scanAt || '' } });
 			}else{
 				this.setState({ scanning: false, progress: null, scanErr: (e && e.message) || '择时失败' });
 			}
@@ -341,6 +357,7 @@ export default class TaiyiZeriMain extends Component{
 				tree: this._scanUiTree || this.state.tree,	// 冻结树:与命中行同源(活树曾致条件描述≠结果,复审 F5)
 				results: this.state.results,
 				truncated: this.state.truncated,
+				cancelled: this.state.cancelled,
 				explainAt: (row)=>this.explainRowSync(row),   // 前 N 行判读树(全局可配)
 			});
 			return extra ? `${baseText ? `${baseText}\n\n` : ''}${extra}` : baseText;
@@ -377,7 +394,7 @@ export default class TaiyiZeriMain extends Component{
 			date: mkField(t),
 			time: mkField(t.clone ? t.clone() : t),
 			ad: mkField(1),
-			zone: mkField(geo.zone !== undefined ? geo.zone : '+08:00'),
+			zone: mkField(zeriPlotZone(geo, this.state.pickText, frozen && this._scanGeo)),   // 点选起盘按扫描口径;否则按起盘那天求(随起始日变的时区不配旧钟面)
 			lon: mkField(geo.lon),
 			lat: mkField(geo.lat),
 			gpsLat: mkField(geo.gpsLat),
@@ -416,6 +433,7 @@ export default class TaiyiZeriMain extends Component{
 						hook={this.taiyiHook}
 						height={this.props.height ? this.props.height - 40 : undefined}
 						techniqueScope="taiyizeri"
+						casePayloadExtra={this.casePayloadExtra}   /* 存为事盘带上工作台 */
 						zeriLocked={TAIYI_ZERI_LOCKED}   /* 扫描恒时计 / 钟表时 / 不用博弈:内嵌页这三项置灰 */
 						dispatch={this.props.dispatch}   /* 存档钮此前在宿主内是死钮(不传 dispatch → openKentangCaseDrawer 早退) */
 						onScopedFieldsChange={this.onEmbedFieldsChange}
@@ -430,6 +448,7 @@ export default class TaiyiZeriMain extends Component{
 					onCfgChange={(cfg)=>this.setState({ cfg })}
 					geo={this.state.geo}
 					onGeoChange={this.onGeoChange}
+					onReloadFromBoard={zeriGeoFromFields(this.props.fields) ? this.reloadFromBoard : undefined}
 					options={this.state.options}
 					onOptionsChange={this.onWorkbenchOptionsChange}
 					optionDefaults={taiyiZeriFullDefaultOptions}
@@ -451,6 +470,7 @@ export default class TaiyiZeriMain extends Component{
 					results={this.state.results}
 					truncated={this.state.truncated}
 					scanErr={this.state.scanErr}
+					cancelled={this.state.cancelled}
 				/>
 			</div>
 		);

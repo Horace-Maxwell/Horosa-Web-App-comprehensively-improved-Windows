@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// 河洛理数 条文 builder — parses the 5 Obsidian md sources into one JSON keyed by 卦名.
+// 河洛理数 条文 builder — parses the 5 Markdown sources into one JSON keyed by 卦名.
 // Source dir (override with HELUO_SRC env). Read-only on the vault; writes src/utils/data/heluoTiaowen.json.
 // All 5 files share King Wen order (64 卦); we JOIN BY INDEX (0-63) and cross-check 卦名.
 const fs = require('fs');

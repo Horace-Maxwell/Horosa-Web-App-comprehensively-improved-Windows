@@ -1,8 +1,8 @@
 // 记录深化三 Modal:断事日志 / 关联关系 / 查重与合并。
 // 数据层全在 utils/recordRelations(纯函数+闸测试);此处只做确认 UI。
 import React, { useEffect, useState } from 'react';
-import { Modal, Button, message, Popconfirm } from 'antd';
-import { XQSelect, XQTextArea, XQRadio } from '../xq-ui';
+import { Modal, Button, message } from 'antd';
+import { XQSelect, XQTextArea, XQRadio, XQPopconfirm } from '../xq-ui';
 import {
 	RELATION_TYPES, appendRecordJournal, linkRecords, unlinkRecords, findDuplicateGroups, mergeRecords,
 } from '../../utils/recordRelations';
@@ -176,9 +176,9 @@ export function DuplicateMergeModal({ visible, kind, records, timeField, onClose
 						</div>
 					))}
 					<div style={{ textAlign: 'right', marginTop: 6 }}>
-						<Popconfirm title='选中的一条为主记录，其余合并进它后移入回收站（可反悔），确定？' onConfirm={()=>doMerge(gi)}>
+						<XQPopconfirm title='选中的一条为主记录，其余合并进它后移入回收站（可反悔），确定？' onConfirm={()=>doMerge(gi)}>
 							<Button size='small'>合并本组</Button>
-						</Popconfirm>
+						</XQPopconfirm>
 					</div>
 				</div>
 			)) : <div style={{ opacity: 0.7 }}>未发现疑似重复（判据：同名同生辰分钟级 = 精确重复；同名生辰相差 24 小时内 = 近似重复）</div>}

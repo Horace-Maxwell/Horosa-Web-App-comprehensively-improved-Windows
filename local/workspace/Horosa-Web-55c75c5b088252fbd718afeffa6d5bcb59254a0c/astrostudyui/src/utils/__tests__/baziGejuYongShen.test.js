@@ -40,11 +40,11 @@ describe('扶抑派用神 · 集成', () => {
 });
 
 describe('格局/用神 · 单元', () => {
-	test('月令本气劫 → 阳刃格（先决于中气透干）', () => {
+	test('月令是阳干刃位 → 阳刃格（先决于中气透干）', () => {
 		const four = {
 			day: { stem: stem('甲', 'Wood', '日元') },
 			year: { stem: stem('丙', 'Fire', '食') },
-			month: { stem: stem('丁', 'Fire', '伤'), stemInBranch: [stem('乙', 'Wood', '劫'), stem('癸', 'Water', '印')] },
+			month: { stem: stem('丁', 'Fire', '伤'), branch: { cell: '卯' }, stemInBranch: [stem('乙', 'Wood', '劫'), stem('癸', 'Water', '印')] },
 			time: { stem: stem('癸', 'Water', '印') },
 		};
 		const r = computeGejuYongShen(four, { dayMaster: { verdict: '身弱' } });

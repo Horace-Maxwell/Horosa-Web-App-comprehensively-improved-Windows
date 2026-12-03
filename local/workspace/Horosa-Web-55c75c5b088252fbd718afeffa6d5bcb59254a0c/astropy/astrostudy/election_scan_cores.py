@@ -5,12 +5,13 @@
 范式)——每个核可被扫描叶与对拍测试(真 PerChart 抽同盘快照)双路喂料,是单源一致性的
 执行面。ctx 接线/步长/参数校验在 election_scan_ext.py。
 
-orb 口径(R3 决策表):判读页签移植核一律 `_chart_orb(a,b)=max(props.object.orb)`——与
+orb 口径:判读页签移植核一律 `_chart_in_orb`(随容许度判据体系;星体轨档 = 两星有效轨取大,发光体轨加成照算)——与
 astroextra._wheel_orb/相位页签同源;既有 feral 的 _MOIETY 均值口径冻结不动;
 用户逐星 orb 覆盖扫描侧本期不支持。
 """
 
 from flatlib import props as _fprops
+from flatlib import aspects as _faspects
 
 SEVEN = ('Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn')
 
@@ -30,15 +31,39 @@ def _dist(a, b):
     return min(d, 360.0 - d)
 
 
+def _eff_orb(i):
+    """星体有效轨:props 静态表;「发光体轨加成」开着时日、月放大(与 flatlib aspects._effOrb 同判;扫描时请求的轨策略已推入)。"""
+    o = _fprops.object.orb.get(i, 5.0)
+    pol = _faspects._orbPolicy if isinstance(_faspects._orbPolicy, dict) else {}
+    bonus = pol.get('lumBonus', 0.0) or 0.0
+    if bonus > 0 and o > 0 and i in _faspects._LUM_BONUS_IDS:
+        return o * (1.0 + bonus)
+    return o
+
+
 def _chart_orb(a, b):
-    """判读页签 orb 单源:flatlib props 静态表双向取大(金8/交点12 特征)。"""
-    return max(_fprops.object.orb.get(a, 5.0), _fprops.object.orb.get(b, 5.0))
+    """判读页签 orb 单源(星体轨档):两星有效轨双向取大(金8/交点12 特征)。"""
+    return max(_eff_orb(a), _eff_orb(b))
+
+
+def _chart_in_orb(a, b, asp, sep, sign_a=None, sign_b=None):
+    """与 astroextra._wheel_in_orb 同一套判据(随容许度判据体系):星体轨 / 按相位名 / 整星座 / 整星座半距和。"""
+    pol = _faspects._orbPolicy if isinstance(_faspects._orbPolicy, dict) else {}
+    mode = pol.get('mode', 'perObject')
+    if mode == 'byAspect':
+        return sep <= _faspects._BY_ASPECT_ORBS.get(asp, _faspects.MAX_MINOR_ASP_ORB)
+    if mode in ('wholeSign', 'wholeSignMoiety') and sign_a is not None and sign_b is not None:
+        dd = abs(int(sign_a) - int(sign_b)) % 12
+        if min(dd, 12 - dd) * 30 != int(asp):
+            return False
+        return True if mode == 'wholeSign' else sep <= (_eff_orb(a) + _eff_orb(b)) / 2.0
+    return sep <= _chart_orb(a, b)
 
 
 # ---------------------------------------------------------------------------
 # light_dynamics:光线连接八学说(传光/聚光/阻止/挫败/收回/空亡/不合意/交点弯曲)。
 # 单源=astroextra.compute_aspect_dynamics(:743-909,相位·格局页签)判据逐字重建于裸快照;
-# tab 对拍测试以真 PerChart 双路喂料断言九键集合恒等。orb=_chart_orb(props 表)。
+# tab 对拍测试以真 PerChart 双路喂料断言九键集合恒等。成相判据 = _chart_in_orb(与 astroextra._wheel_in_orb 同一套)。
 # ---------------------------------------------------------------------------
 
 def _light_dynamics_core(bodies, node_lon=None, void_classical=False, mean_speed=None):
@@ -64,7 +89,7 @@ def _light_dynamics_core(bodies, node_lon=None, void_classical=False, mean_speed
         for b in ids[i + 1:]:
             for asp in _PTOL:
                 d = _dist(lon(a), lon(b))
-                if abs(d - asp) <= _chart_orb(a, b):
+                if _chart_in_orb(a, b, asp, abs(d - asp), bodies[a].get('sign_idx'), bodies[b].get('sign_idx')):
                     off = (bodies[a]['sign_idx'] - bodies[b]['sign_idx']) % 12
                     hand = 'dexter' if off in (9, 10, 11, 8) else 'sinister'
                     aspects.append({'a': a, 'b': b, 'aspect': asp, 'orb': round(abs(d - asp), 2),

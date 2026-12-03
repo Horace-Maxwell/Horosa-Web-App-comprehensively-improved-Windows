@@ -272,7 +272,7 @@ export default class EastAsiaMain extends Component{
 					{ key: 'thisYear', label: '回今年', icon: 'quickComposite', disabled: !model || !this.state.flowYear, onClick: ()=>this.shiftFlowYear(0, model) },
 					{ key: 'nextYear', label: '下一年', icon: 'quickTransit', onClick: ()=>this.shiftFlowYear(1, model) },
 				]}
-				dispatch={this.props.dispatch}
+				note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch}
 			/>
 		);
 	}

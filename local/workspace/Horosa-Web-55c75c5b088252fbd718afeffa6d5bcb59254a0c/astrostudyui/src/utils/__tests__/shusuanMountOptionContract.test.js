@@ -157,3 +157,28 @@ describe('铁板框架「考刻刻位」:每档 = 框架实际所考之刻', ()=
 		expect(src).toContain("ke: ov.tiebanKe !== undefined && ov.tiebanKe !== null && ov.tiebanKe !== '' ? ov.tiebanKe : 1,");
 	});
 });
+
+describe('铁板考刻资料 / 四柱覆写:齿轮值原样进后端请求(与页面 buildPayload 同键)', ()=>{
+	test('父母生卒 / 兄弟 / 婚姻 / 子女透传;四柱只在「手动覆写」时下发且只收合法干支', async ()=>{
+		// 铁板经本机计算服务(kentang 一族走 fetch 直连):截下请求体,回失败(快照为空无妨,这里只核请求)
+		const seen = [];
+		const prevFetch = global.fetch;
+		global.fetch = jest.fn(async (url, opt)=>{ try{ seen.push({ url, body: JSON.parse(opt && opt.body) }); }catch(e){ seen.push({ url, body: null }); } throw new Error('offline'); });
+		const base = { ...REC, birth: DAY_BIRTH, method: 'kunji', fatherBirthYear: 1960, motherDeathYear: 2020, siblingsInfo: '兄弟二人', maritalStatus: '已婚', childrenInfo: '一子' };
+		await regenerateChartTechniqueSnapshot({ ...base, pillarOverride: 0, yearGz: '甲子' }, 'tieban');
+		await regenerateChartTechniqueSnapshot({ ...base, pillarOverride: 1, yearGz: '甲子', monthGz: '乙乙', dayGz: '戊辰' }, 'tieban');
+		const bodies = seen.filter((x)=>/tieban/.test(`${x.url}`) && x.body).map((x)=>x.body);
+		expect(bodies.length).toBeGreaterThanOrEqual(2);
+		const [a, b] = [bodies[0], bodies[bodies.length - 1]];
+		['fatherBirthYear', 'motherDeathYear', 'siblingsInfo', 'maritalStatus', 'childrenInfo'].forEach((k)=>expect([k, a[k]]).toEqual([k, base[k]]));
+		expect(a.yearGz).toBeUndefined();                 // 自动换算:不下发覆写的四柱
+		expect([b.yearGz, b.monthGz, b.dayGz]).toEqual(['甲子', undefined, '戊辰']);   // 不合法的「乙乙」不收
+		global.fetch = prevFetch;
+	});
+	test('齿轮字段与页面左栏同名同域', ()=>{
+		['fatherBirthYear', 'fatherDeathYear', 'motherBirthYear', 'motherDeathYear'].forEach((n)=>expect([field('tieban', n).min, field('tieban', n).max]).toEqual([1, 16799]));
+		expect(field('tieban', 'pillarOverride').options.map((o)=>o.value)).toEqual(['', 0, 1]);
+		expect(field('tieban', 'yearGz').showWhen({ pillarOverride: 1 })).toBe(true);
+		expect(field('tieban', 'yearGz').showWhen({ pillarOverride: '' })).toBe(false);
+	});
+});

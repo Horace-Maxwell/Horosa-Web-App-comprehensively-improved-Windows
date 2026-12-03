@@ -33,6 +33,7 @@ const REGISTRY = {
 		birth: 'natal', calcBirth: 'natal',
 		liureng: 'derived', runyear: 'derived', calcFields: 'base', calcChart: 'derived',
 		wuxingUserSet: ex('只记十二长生五行是否亲手选过(右栏长生表);择日条件不判长生'),
+		wuxingAutoGan: ex('只记十二长生自动档取十干还是五行(右栏长生表);择日条件不判长生'),
 		rightPanelTab: 'ui', pinnedXiang: 'ui',
 	},
 	taiyi: {

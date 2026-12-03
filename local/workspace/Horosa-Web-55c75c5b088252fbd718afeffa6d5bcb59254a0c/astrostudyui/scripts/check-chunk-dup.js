@@ -227,7 +227,7 @@ for (const f of fs.readdirSync(DIST).filter((x) => x.endsWith('.async.js'))) {
 //    首屏是 14.4MB;拆开后 6.3MB。谁再把重模块静态挂回首屏,这里按字节当场红(源码层另有 firstScreenStaticGraph 合同)。
 //    ⑦ 只被懒页面 / 首帧之后才用的命名块(下表)出现在首屏集合 = 有人把它们拉回了同步路径。
 const BUDGET_FILE = path.join(__dirname, 'first-screen-budget.json');
-const LAZY_ONLY_CHUNKS = ['shared-technique', 'agent-boot', 'task-center', 'technique-help', 'vendors-echarts', 'vendors-gl'];
+const LAZY_ONLY_CHUNKS = ['shared-technique', 'agent-boot', 'task-center', 'technique-help', 'vendors-echarts', 'vendors-gl', 'ai-export-settings', 'unified-backup', 'record-lists'];
 let FIRST_SCREEN_BYTES = -1;
 {
 	if (!ROOT_ROUTE_STEMS) {

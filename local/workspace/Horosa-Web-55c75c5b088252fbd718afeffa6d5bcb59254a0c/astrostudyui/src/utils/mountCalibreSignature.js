@@ -5,6 +5,7 @@
 import { getClassicalChartGlobals, CLASSICAL_GLOBAL_DEFAULTS } from './classicalChartGlobals';
 import { divinationJudgeOverrides } from './divinationJudgeGlobals';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from './dayBoundary';
+import { readGlobalSetupField } from './globalSetupStore';
 
 export const MOUNT_CALIBRE_SIGNATURE_VERSION = 1;
 
@@ -44,6 +45,10 @@ export function mountCalibreSignature(){
 	let lz = 1;
 	try{ a23 = defaultAfter23NewDay(); }catch(_e){ a23 = 1; }
 	try{ lz = defaultLateZiHourUseNextDay(); }catch(_e){ lz = 1; }
-	const body = `${MOUNT_CALIBRE_SIGNATURE_VERSION}|${stableJson(nonDefaultClassicalGlobals())}|${stableJson(judge)}|${a23}|${lz}`;
+	// 主限法「显示界」全局开关(设置 → 主限界;无头重算读它,见 recordFields.pdBoundsOf):关掉时进签名,
+	// 否则改了这一项,两层缓存仍判兼容、照喂带界行的旧主限表。开着(出厂)不进签名 —— 出厂态签名与此前相同,存量缓存不失效
+	let pdBoundsOff = false;
+	try{ const g = readGlobalSetupField('showPdBounds'); pdBoundsOff = g === 0 || g === '0' || g === false; }catch(_e){ pdBoundsOff = false; }
+	const body = `${MOUNT_CALIBRE_SIGNATURE_VERSION}|${stableJson(nonDefaultClassicalGlobals())}|${stableJson(judge)}|${a23}|${lz}${pdBoundsOff ? '|pdb0' : ''}`;
 	return `v${MOUNT_CALIBRE_SIGNATURE_VERSION}:${hash32(body)}`;
 }

@@ -82,7 +82,7 @@ class PlanetSelector extends Component{
 	renderLabel(item){
 		return (
 			<span className="xq-pick-item">
-				<span className="xq-pick-glyph" style={{fontFamily: AstroConst.AstroFont}}>{AstroText.AstroMsg[item]}</span>
+				<span className="xq-pick-glyph" aria-hidden="true" style={{fontFamily: AstroConst.AstroFont}}>{AstroText.AstroMsg[item]}</span>
 				<span className="xq-pick-name">{AstroText.AstroTxtMsg[item]}</span>
 			</span>
 		);

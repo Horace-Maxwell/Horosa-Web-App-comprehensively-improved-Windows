@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/zeri/TianxingElectionMain.js b/astrostudyui/src/components/zeri/TianxingElectionMain.js
-index 5499c8a8..d416af42 100644
+index 702cf4f9..e2ef85a8 100644
 --- a/astrostudyui/src/components/zeri/TianxingElectionMain.js
 +++ b/astrostudyui/src/components/zeri/TianxingElectionMain.js
 @@ -21,6 +21,8 @@ import AstroKlimata from '../astro/AstroKlimata';
@@ -11,12 +11,13 @@ index 5499c8a8..d416af42 100644
  import { newLeaf, newGroup, compileTree } from '../../divination/zeri/conditionTypes';
  import { runScan } from '../../divination/zeri/scanOrchestrator';
  import { pushHistory } from '../../divination/zeri/schemeStore';
-@@ -91,10 +93,40 @@ export default class TianxingElectionMain extends Component{
+@@ -92,11 +94,41 @@ export default class TianxingElectionMain extends Component{
  			results: null,
  			truncated: false,
  			scanErr: '',
 +			// horosa_zeri_render_slice_v1(W3b-Z2):右栏页签受控化(FreezeSubTab 需要 activeKey)。
 +			sideTab: '1',
+ 			cancelled: null,   // 中途取消的标记(取消时写 { at })
  		};
  		this._abort = null;
  		this._scanGeo = null;
@@ -52,7 +53,7 @@ index 5499c8a8..d416af42 100644
  	}
  
  	componentWillUnmount(){
-@@ -294,15 +326,29 @@ export default class TianxingElectionMain extends Component{
+@@ -323,15 +355,29 @@ export default class TianxingElectionMain extends Component{
  	renderRight({ chart, fields, patchFields }){
  		this._patchFields = patchFields;
  		const chartObj = chart;
@@ -83,7 +84,7 @@ index 5499c8a8..d416af42 100644
  					<AstroInfo mode="summary" height={tabHeight}
  						value={chartObj} fields={fields}
  						planetDisplay={this.props.planetDisplay}
-@@ -310,8 +356,10 @@ export default class TianxingElectionMain extends Component{
+@@ -339,8 +385,10 @@ export default class TianxingElectionMain extends Component{
  						showAstroMeaning={this.props.showAstroMeaning}
  						showOnlyRulExaltReception={this.props.showOnlyRulExaltReception}
  					/>
@@ -94,7 +95,7 @@ index 5499c8a8..d416af42 100644
  					<AstroAspect
  						value={chartObj} height={tabHeight}
  						lotsDisplay={this.props.lotsDisplay}
-@@ -319,8 +367,10 @@ export default class TianxingElectionMain extends Component{
+@@ -348,8 +396,10 @@ export default class TianxingElectionMain extends Component{
  						showPlanetHouseInfo={this.props.showPlanetHouseInfo}
  						showAstroMeaning={this.props.showAstroMeaning}
  					/>
@@ -105,7 +106,7 @@ index 5499c8a8..d416af42 100644
  					<div className="horosa-planet-with-lots" style={{ height: tabHeight }}>
  						<AstroPlanet
  							value={chartObj}
-@@ -333,8 +383,10 @@ export default class TianxingElectionMain extends Component{
+@@ -362,8 +412,10 @@ export default class TianxingElectionMain extends Component{
  							<AstroLots value={chartObj} fill={true} showAstroMeaning={this.props.showAstroMeaning}/>
  						</div>
  					</div>
@@ -116,7 +117,7 @@ index 5499c8a8..d416af42 100644
  					<div style={{ height: tabHeight, overflowY: 'auto', overflowX: 'auto' }}>
  						<AstroInfo mode="classical" height={tabHeight}
  							value={chartObj} fields={fields}
-@@ -354,23 +406,30 @@ export default class TianxingElectionMain extends Component{
+@@ -383,23 +435,30 @@ export default class TianxingElectionMain extends Component{
  							<AstroKlimata value={chartObj} fields={fields} />
  						</div>
  					</div>
@@ -147,7 +148,7 @@ index 5499c8a8..d416af42 100644
  				</TabPane>
  			</XQTabs>
  		);
-@@ -469,13 +528,7 @@ export default class TianxingElectionMain extends Component{
+@@ -492,13 +551,7 @@ export default class TianxingElectionMain extends Component{
  					scanEpoch={this._scanEpoch || 0}
  					frozenTree={this._scanUiTree}
  					resultsStale={!!(this.state.results && this._scanUiJson && this.currentUiJson() !== this._scanUiJson)}

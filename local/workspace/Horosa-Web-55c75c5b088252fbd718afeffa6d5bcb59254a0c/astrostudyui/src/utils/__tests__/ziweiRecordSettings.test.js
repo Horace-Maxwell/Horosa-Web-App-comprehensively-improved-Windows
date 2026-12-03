@@ -2,7 +2,7 @@
 // addChart 全链真落库 · 载入后 AI 挂载构造器按盘取值 · 紫微页已加载时同步写引擎单例与四化缓存。
 import {
 	captureZiweiRecordSettings, applyZiweiRecordSettings, currentZiweiSettings, registerZiweiEngineAdapter,
-	ZIWEI_SETTINGS_GEN_KEY, ZIWEI_RECORD_SETTINGS_EVENT, ZIWEI_RECORD_SETTINGS, ZIWEI_USER_SEED_KEY,
+	ZIWEI_SETTINGS_GEN_KEY, ZIWEI_SETTINGS_GEN, ZIWEI_RECORD_SETTINGS_EVENT, ZIWEI_RECORD_SETTINGS, ZIWEI_USER_SEED_KEY,
 	noteZiweiUserPrefWrite, restoreZiweiUserSeed, currentZiweiUserSeed, ziweiRecordWithDefaults,
 	currentZiweiSessionTables, dropZiweiSessionTablesUnlessFor,
 } from '../ziweiRecordSettings';
@@ -28,7 +28,7 @@ beforeEach(()=>{ window.localStorage.clear(); registerZiweiEngineAdapter(null); 
 
 describe('捕获', ()=>{
 	it('全默认 = 只有代次标记;非默认键原样落(数字 / 局数 / 开关 / 关系人)', ()=>{
-		expect(captureZiweiRecordSettings()).toEqual({ [ZIWEI_SETTINGS_GEN_KEY]: 1 });
+		expect(captureZiweiRecordSettings()).toEqual({ [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });
 		localStorage.setItem('ziweiSihuaSchool', 'zhongzhou');
 		localStorage.setItem('ziweiDaxianSpan', 'ju');
 		localStorage.setItem('ziweiChildLimit', '1');
@@ -38,7 +38,7 @@ describe('捕获', ()=>{
 		const c = captureZiweiRecordSettings();
 		expect(c).toEqual({
 			sihuaSchool: 'zhongzhou', daxianSpan: 'ju', childLimit: true, ziweiXiaoxianYinyang: '1',
-			taiSuiRelatives: [{ branch: '午', role: '母', sex: 'female' }], [ZIWEI_SETTINGS_GEN_KEY]: 1,
+			taiSuiRelatives: [{ branch: '午', role: '母', sex: 'female' }], [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN,
 		});
 	});
 	it('晚子时旧默认 zi_chu 未迁移 = 跟随全局(不落);迁移后显式选的照落', ()=>{
@@ -66,7 +66,7 @@ describe('还原', ()=>{
 		const events = [];
 		const h = (e)=>events.push(e.detail);
 		window.addEventListener(ZIWEI_RECORD_SETTINGS_EVENT, h);
-		const r = applyZiweiRecordSettings({ cid: 'c1', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'zhongzhou', daxianSpan: 'ju', borrowPalace: true });
+		const r = applyZiweiRecordSettings({ cid: 'c1', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'zhongzhou', daxianSpan: 'ju', borrowPalace: true });
 		window.removeEventListener(ZIWEI_RECORD_SETTINGS_EVENT, h);
 		expect(localStorage.getItem('ziweiSihuaSchool')).toBe('zhongzhou');
 		expect(localStorage.getItem('ziweiDaxianSpan')).toBe('ju');
@@ -90,7 +90,7 @@ describe('还原', ()=>{
 	});
 	it('温启恢复不套用;没变化不广播', ()=>{
 		localStorage.setItem('ziweiHuoling', 'nanpai');
-		expect(applyZiweiRecordSettings({ cid: 'b', bootRestore: true, [ZIWEI_SETTINGS_GEN_KEY]: 1 }).changed).toBe(0);
+		expect(applyZiweiRecordSettings({ cid: 'b', bootRestore: true, [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN }).changed).toBe(0);
 		expect(localStorage.getItem('ziweiHuoling')).toBe('nanpai');
 		const events = [];
 		const h = ()=>events.push(1);
@@ -102,7 +102,7 @@ describe('还原', ()=>{
 	it('🔴 自定义表:记录随盘的表 = 本次会话的临时表(不写本机、不进 IDB;本机的表原样);可切到「自定义」;都没有时不切;「新命盘」撤掉', ()=>{
 		const { currentZiweiSessionTables, restoreZiweiUserSeed } = require('../ziweiRecordSettings');
 		localStorage.setItem('ziweiBrightnessCustom', '{"本机":1}');
-		applyZiweiRecordSettings({ cid: 'x', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'custom', sihuaCustomTable: '{"甲":[]}', brightnessSource: 'custom', brightnessCustomTable: '{"记录":1}' });
+		applyZiweiRecordSettings({ cid: 'x', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'custom', sihuaCustomTable: '{"甲":[]}', brightnessSource: 'custom', brightnessCustomTable: '{"记录":1}' });
 		expect(localStorage.getItem('ziweiBrightnessCustom')).toBe('{"本机":1}');   // 本机的表不覆盖
 		expect(localStorage.getItem('ziweiSihuaCustom')).toBe(null);               // 记录的表不写进本机
 		expect(currentZiweiSessionTables()).toEqual({ sihua: '{"甲":[]}', brightness: '{"记录":1}' });
@@ -112,20 +112,20 @@ describe('还原', ()=>{
 		const { captureZiweiRecordSettings } = require('../ziweiRecordSettings');
 		expect(captureZiweiRecordSettings().sihuaCustomTable).toBe('{"甲":[]}');
 		// 载入一张不带表的盘 → 临时表撤掉
-		applyZiweiRecordSettings({ cid: 'z', [ZIWEI_SETTINGS_GEN_KEY]: 1 });
+		applyZiweiRecordSettings({ cid: 'z', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });
 		expect(currentZiweiSessionTables()).toEqual({ sihua: null, brightness: null });
-		applyZiweiRecordSettings({ cid: 'x2', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaCustomTable: '{"乙":[]}' });
+		applyZiweiRecordSettings({ cid: 'x2', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaCustomTable: '{"乙":[]}' });
 		restoreZiweiUserSeed();
 		expect(currentZiweiSessionTables()).toEqual({ sihua: null, brightness: null });
 		// 记录与本机都没有四化表 → 不切「自定义」,带标记的盘回到默认北派(不停在上一张盘的流派)
 		localStorage.clear();
 		localStorage.setItem('ziweiSihuaSchool', 'zhongzhou');
-		applyZiweiRecordSettings({ cid: 'y', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'custom' });
+		applyZiweiRecordSettings({ cid: 'y', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'custom' });
 		expect(localStorage.getItem('ziweiSihuaCustom')).toBe(null);
 		expect(localStorage.getItem('ziweiSihuaSchool')).toBe('zhongzhou');   // 无表可用:保持原流派不动(不切到空表)
 	});
 	it('🔴 临时表重启后随温启恢复的同一张盘沿用(此前只在内存:重启后左栏仍「自定义」、盘面回落通用表);别的盘不沿用;编辑哪张自己的表只撤哪张', ()=>{
-		const rec = { cid: 'keep-1', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'custom', sihuaCustomTable: '{"甲":["太阳"]}', brightnessSource: 'custom', brightnessCustomTable: '{"记录":2}' };
+		const rec = { cid: 'keep-1', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'custom', sihuaCustomTable: '{"甲":["太阳"]}', brightnessSource: 'custom', brightnessCustomTable: '{"记录":2}' };
 		applyZiweiRecordSettings(rec);
 		expect(JSON.parse(localStorage.getItem('ziweiSessionTables'))).toEqual({ cid: 'keep-1', sihua: '{"甲":["太阳"]}', brightness: '{"记录":2}' });
 		const persisted = localStorage.getItem('ziweiSessionTables');
@@ -161,10 +161,10 @@ describe('还原', ()=>{
 		restoreZiweiUserSeed();
 	});
 	it('没有 cid 的记录带来的临时表:归属记为空(不沿用上一张盘的 cid)、只放内存不落盘;温启放弃时不误撤正看着的这张', ()=>{
-		const A = { cid: 'boot-A', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'custom', sihuaCustomTable: '{"甲":["太阳"]}' };
+		const A = { cid: 'boot-A', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'custom', sihuaCustomTable: '{"甲":["太阳"]}' };
 		applyZiweiRecordSettings(A);
 		expect(JSON.parse(localStorage.getItem('ziweiSessionTables')).cid).toBe('boot-A');
-		const X = { [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'custom', sihuaCustomTable: '{"乙":["天机"]}' };
+		const X = { [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'custom', sihuaCustomTable: '{"乙":["天机"]}' };
 		applyZiweiRecordSettings(X);
 		expect(currentZiweiSessionTables().sihua).toBe('{"乙":["天机"]}');
 		expect(localStorage.getItem('ziweiSessionTables')).toBe(null);   // 无归属不落盘
@@ -210,7 +210,7 @@ describe('全链', ()=>{
 		expect(rec).toBeTruthy();
 		expect(rec.sihuaSchool).toBe('zhongzhou');
 		expect(rec.kuiYue).toBe('geng_ma_hu');
-		expect(rec[ZIWEI_SETTINGS_GEN_KEY]).toBe(1);
+		expect(rec[ZIWEI_SETTINGS_GEN_KEY]).toBe(ZIWEI_SETTINGS_GEN);
 		expect(rec.huoling).toBeUndefined();
 		// 换成别的设置后载入该盘 → 还原成存盘时的样子
 		localStorage.setItem('ziweiSihuaSchool', 'beipai');
@@ -240,7 +240,7 @@ describe('全链', ()=>{
 			}catch(e){ /* 写回之后的盘面拼装依赖真响应,不在本测试范围 */ }
 			return sawCall;
 		};
-		const rec = { cid: 'local-zw-2', name: '载入', birth: '1990-05-05 10:00:00', zone: '+08:00', lat: '39n54', lon: '116e23', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'zhongzhou' };
+		const rec = { cid: 'local-zw-2', name: '载入', birth: '1990-05-05 10:00:00', zone: '+08:00', lat: '39n54', lon: '116e23', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'zhongzhou' };
 		localStorage.setItem('ziweiHuoling', 'nanpai');
 		drive({ ...rec, bootRestore: true }, { Result: { params: {} } });
 		expect(localStorage.getItem('ziweiSihuaSchool')).toBe(null);
@@ -256,10 +256,10 @@ describe('全链', ()=>{
 describe('你自己的设置(新盘种子)与本盘生效值分开', ()=>{
 	it('🔴 载入记录只改本盘生效值;载入前你自己的设置存一份,「新命盘」时用回', ()=>{
 		localStorage.setItem('ziweiSihuaSchool', 'zhongzhou');      // 你平时用中州派
-		applyZiweiRecordSettings({ cid: 'a', [ZIWEI_SETTINGS_GEN_KEY]: 1 });   // 载入一张全默认存的盘
+		applyZiweiRecordSettings({ cid: 'a', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });   // 载入一张全默认存的盘
 		expect(currentZiweiSettings().sihuaSchool).toBe('beipai');  // 本盘生效 = 北派
 		expect(currentZiweiUserSeed().sihuaSchool).toBe('zhongzhou');
-		applyZiweiRecordSettings({ cid: 'b', [ZIWEI_SETTINGS_GEN_KEY]: 1, huoling: 'nanpai' });   // 再载入别的盘:种子不变
+		applyZiweiRecordSettings({ cid: 'b', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, huoling: 'nanpai' });   // 再载入别的盘:种子不变
 		expect(currentZiweiUserSeed().sihuaSchool).toBe('zhongzhou');
 		expect(currentZiweiUserSeed().huoling).toBe('sanhe');
 		const r = restoreZiweiUserSeed();
@@ -271,13 +271,13 @@ describe('你自己的设置(新盘种子)与本盘生效值分开', ()=>{
 		localStorage.setItem('ziweiKuiYue', 'geng_ma_hu');
 		noteZiweiUserPrefWrite('ziweiKuiYue');
 		expect(currentZiweiUserSeed().kuiYue).toBe('geng_ma_hu');
-		applyZiweiRecordSettings({ cid: 'c', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'quanshu' });
+		applyZiweiRecordSettings({ cid: 'c', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'quanshu' });
 		localStorage.setItem('ziweiHuoling', 'nanpai');            // 看着别的盘时亲手改火铃
 		noteZiweiUserPrefWrite('ziweiHuoling');
 		noteZiweiUserPrefWrite('ziweiChartType');                   // 非随盘键:忽略
 		restoreZiweiUserSeed();
 		expect(currentZiweiSettings()).toEqual(expect.objectContaining({ sihuaSchool: 'beipai', kuiYue: 'geng_ma_hu', huoling: 'nanpai' }));
-		expect(Object.keys(JSON.parse(localStorage.getItem(ZIWEI_USER_SEED_KEY))).sort()).toEqual(ZIWEI_RECORD_SETTINGS.map((it)=>it.key).sort());
+		expect(Object.keys(JSON.parse(localStorage.getItem(ZIWEI_USER_SEED_KEY))).sort()).toEqual([...ZIWEI_RECORD_SETTINGS.map((it)=>it.key), ZIWEI_SETTINGS_GEN_KEY].sort());
 	});
 	it('从没存过种子时「新命盘」什么都不动', ()=>{
 		localStorage.setItem('ziweiHuoling', 'nanpai');
@@ -297,7 +297,7 @@ describe('你自己的设置(新盘种子)与本盘生效值分开', ()=>{
 			}catch(e){ /* 只看用回种子那一步的副作用 */ }
 		};
 		localStorage.setItem('ziweiSihuaSchool', 'zhongzhou');
-		applyZiweiRecordSettings({ cid: 'd', [ZIWEI_SETTINGS_GEN_KEY]: 1 });
+		applyZiweiRecordSettings({ cid: 'd', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });
 		expect(currentZiweiSettings().sihuaSchool).toBe('beipai');
 		drive({ fields: astroModel.state.fields }, { Result: {} });
 		expect(currentZiweiSettings().sihuaSchool).toBe('beipai');
@@ -306,7 +306,7 @@ describe('你自己的设置(新盘种子)与本盘生效值分开', ()=>{
 		drive({}, { Result: {} });
 		expect(currentZiweiSettings().sihuaSchool).toBe('zhongzhou');
 		// 🔴 带字段但「当新盘处理」(启动的此刻盘 / 玄学史建盘):同样用回你自己的设置
-		applyZiweiRecordSettings({ cid: 'e', [ZIWEI_SETTINGS_GEN_KEY]: 1 });
+		applyZiweiRecordSettings({ cid: 'e', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });
 		expect(currentZiweiSettings().sihuaSchool).toBe('beipai');
 		drive({ fields: astroModel.state.fields, asNewChart: true }, { Result: {} });
 		expect(currentZiweiSettings().sihuaSchool).toBe('zhongzhou');
@@ -351,7 +351,7 @@ describe('挂载齿轮覆盖(内外两层同锚)', ()=>{
 		try{
 			localStorage.setItem('ziweiSihuaSchool', 'zhongzhou');
 			ZWConst.ZWSchool.school = 'zhongzhou';
-			const rec = { cid: 'zw-m', name: 'M', birth: '1990-05-05 10:00:00', zone: '+08:00', lat: '39n54', lon: '116e23', gender: 1, [ZIWEI_SETTINGS_GEN_KEY]: 1 };
+			const rec = { cid: 'zw-m', name: 'M', birth: '1990-05-05 10:00:00', zone: '+08:00', lat: '39n54', lon: '116e23', gender: 1, [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN };
 			const base = effectiveMountBaseline('ziwei', rec);
 			expect(base.sihuaSchool).toBe('beipai');
 			const opts = pruneOptionsToNonDefault('ziwei', { sihuaSchool: 'zhongzhou' }, base);
@@ -365,37 +365,83 @@ describe('挂载齿轮覆盖(内外两层同锚)', ()=>{
 	});
 });
 
+describe('出厂值改过之后的老记录 / 老种子(代次 1 → 2:天马按生年支、命主按命宫支)', ()=>{
+	it('🔴 代次 1 的记录缺这两个键 = 存盘时是旧出厂值(月马 / 生年支):载入照旧还原,AI 挂载按盘取值同此', ()=>{
+		applyZiweiRecordSettings({ cid: 'old-1', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'zhongzhou' });
+		expect(currentZiweiSettings()).toEqual(expect.objectContaining({ tianmaBasis: 'month', lifeMasterBy: 'year_branch', sihuaSchool: 'zhongzhou' }));
+		expect(ziweiRecordWithDefaults({ cid: 'old-2', [ZIWEI_SETTINGS_GEN_KEY]: 1 })).toEqual(expect.objectContaining({ tianmaBasis: 'month', lifeMasterBy: 'year_branch' }));
+	});
+	it('🔴 当前代次的记录缺键 = 新出厂值(生年支马 / 命宫支)', ()=>{
+		localStorage.setItem('ziweiTianmaBasis', 'month');
+		applyZiweiRecordSettings({ cid: 'new-1', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });
+		expect(currentZiweiSettings()).toEqual(expect.objectContaining({ tianmaBasis: 'year', lifeMasterBy: 'ming_branch' }));
+		expect(ziweiRecordWithDefaults({ cid: 'new-2', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN })).toEqual(expect.objectContaining({ tianmaBasis: 'year', lifeMasterBy: 'ming_branch' }));
+	});
+	it('🔴 挂载齿轮基线按记录自己的代次补缺键;代次 1 的盘选新出厂值不被剪成死开关', ()=>{
+		const { effectiveMountBaseline, pruneOptionsToNonDefault } = require('../techniqueMountSettings');
+		const old = { cid: 'gear-1', birth: '1990-05-05 10:00:00', [ZIWEI_SETTINGS_GEN_KEY]: 1 };
+		const now = { cid: 'gear-2', birth: '1990-05-05 10:00:00', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN };
+		expect(effectiveMountBaseline('ziwei', old)).toEqual(expect.objectContaining({ tianmaBasis: 'month', lifeMasterBy: 'year_branch' }));
+		expect(effectiveMountBaseline('ziwei', now)).toEqual(expect.objectContaining({ tianmaBasis: 'year', lifeMasterBy: 'ming_branch' }));
+		// 代次 1 的盘上在齿轮里改选新出厂值 = 真改动(与基线不同),不许当「等于默认」剪掉
+		// (各剪枝入口的锚都是 effectiveMountBaseline(key, record))
+		expect(pruneOptionsToNonDefault('ziwei', { tianmaBasis: 'year', lifeMasterBy: 'ming_branch' }, effectiveMountBaseline('ziwei', old))).toEqual(expect.objectContaining({ tianmaBasis: 'year', lifeMasterBy: 'ming_branch' }));
+		expect(pruneOptionsToNonDefault('ziwei', { tianmaBasis: 'year' }, effectiveMountBaseline('ziwei', now))).toEqual({});
+	});
+	it('🔴 升级后第一次温启恢复代次 1 的盘:没显式值的项补成旧出厂值;之后亲手改的不被温启冲掉', ()=>{
+		const rec = { cid: 'boot-g1', bootRestore: true, [ZIWEI_SETTINGS_GEN_KEY]: 1, huoling: 'nanpai' };
+		localStorage.setItem('ziweiLifeMasterBy', 'ming_branch');            // 本机显式值:不动
+		applyZiweiRecordSettings(rec);
+		expect(currentZiweiSettings()).toEqual(expect.objectContaining({ tianmaBasis: 'month', lifeMasterBy: 'ming_branch' }));
+		expect(localStorage.getItem('ziweiHuoling')).toBe(null);             // 温启不套用记录自带的排盘设置
+		localStorage.removeItem('ziweiTianmaBasis');                          // 之后亲手改回生年支马(= 新出厂值,删键)
+		applyZiweiRecordSettings(rec);
+		expect(currentZiweiSettings().tianmaBasis).toBe('year');
+	});
+	it('老种子里等于旧出厂值的项迁成新出厂值一次;亲手改成别的值的不动', ()=>{
+		const seed = {};
+		ZIWEI_RECORD_SETTINGS.forEach((spec)=>{ seed[spec.key] = spec.kind === 'list' ? [] : spec.def; });
+		Object.assign(seed, { tianmaBasis: 'month', lifeMasterBy: 'year_branch', huoling: 'nanpai' });
+		localStorage.setItem(ZIWEI_USER_SEED_KEY, JSON.stringify(seed));   // 老种子:没有代次标记
+		const now = currentZiweiUserSeed();
+		expect(now).toEqual(expect.objectContaining({ tianmaBasis: 'year', lifeMasterBy: 'ming_branch', huoling: 'nanpai', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN }));
+		// 迁过一次后再改回月马 = 亲手选的,不再被迁
+		localStorage.setItem(ZIWEI_USER_SEED_KEY, JSON.stringify({ ...now, tianmaBasis: 'month' }));
+		expect(currentZiweiUserSeed().tianmaBasis).toBe('month');
+	});
+});
+
 describe('其它入口', ()=>{
 	it('🔴 新建记录的通用标记同时打紫微代次标记(名人库加入 / AI 建档 / AI 名人建档 / AI 分析快速存盘都经它)', ()=>{
-		expect(markFieldsCaptured({ cid: 'n' })).toEqual(expect.objectContaining({ fieldsCaptureGen: 1, [ZIWEI_SETTINGS_GEN_KEY]: 1 }));
-		expect(markFieldsCaptured({ cid: 'n', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'zhongzhou' }).sihuaSchool).toBe('zhongzhou');
+		expect(markFieldsCaptured({ cid: 'n' })).toEqual(expect.objectContaining({ fieldsCaptureGen: 1, [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN }));
+		expect(markFieldsCaptured({ cid: 'n', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'zhongzhou' }).sihuaSchool).toBe('zhongzhou');
 	});
 	it('🔴 编辑保存(updateChart)后重新载入用库里的完整记录:随盘的紫微设置整套还原,不出混合状态', ()=>{
 		const { upsertLocalChart } = require('../localcharts');
 		upsertLocalChart({ cid: 'local-ed', name: '旧名', birth: '1990-05-05 10:00:00', zone: '+08:00', lat: '39n54', lon: '116e23', gender: 1,
-			[ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'zhongzhou', kuiYue: 'geng_ma_hu' });
+			[ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'zhongzhou', kuiYue: 'geng_ma_hu' });
 		const puts = [];
 		const io = { select: (sel)=>({ __SELECT__: sel }), put: (a)=>{ puts.push(a); return { __PUT__: a }; }, call: ()=>({ __CALL__: true }) };
 		const gen = userModel.effects.updateChart.call(userModel, { payload: { cid: 'local-ed', name: '新名', lat: '39n54', lon: '116e23', gender: 1 } }, io);
 		for(let g = 0; g < 20; g += 1){ const st = gen.next(); if(st.done){ break; } }
 		const fetch = puts.find((a)=>a.type === 'astro/fetchByChartData');
-		expect(fetch.payload).toEqual(expect.objectContaining({ name: '新名', [ZIWEI_SETTINGS_GEN_KEY]: 1, sihuaSchool: 'zhongzhou', kuiYue: 'geng_ma_hu' }));
+		expect(fetch.payload).toEqual(expect.objectContaining({ name: '新名', [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, sihuaSchool: 'zhongzhou', kuiYue: 'geng_ma_hu' }));
 		const cur = puts.find((a)=>a.type === 'setCurrentChart');
-		expect(cur.payload).toEqual(expect.objectContaining({ [ZIWEI_SETTINGS_GEN_KEY]: 1, kuiYue: 'geng_ma_hu' }));
+		expect(cur.payload).toEqual(expect.objectContaining({ [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, kuiYue: 'geng_ma_hu' }));
 	});
 	it('🔴 AI 挂载按盘取值:带标记的盘缺键补出厂默认(不回落当前全局);旧盘照旧回落', ()=>{
 		const { buildChartZiweiParams } = require('../aiAnalysisContext');
 		const base = { cid: 'm', birth: '1990-05-05 10:00:00', zone: '+08:00', lat: '39n54', lon: '116e23', gender: 1 };
 		localStorage.setItem('ziweiSihuaSchool', 'zhongzhou');
 		localStorage.setItem('ziweiHuoling', 'nanpai');
-		const p = buildChartZiweiParams({ ...base, [ZIWEI_SETTINGS_GEN_KEY]: 1, kuiYue: 'geng_ma_hu' });
+		const p = buildChartZiweiParams({ ...base, [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN, kuiYue: 'geng_ma_hu' });
 		expect(p).toEqual(expect.objectContaining({ sihuaSchool: 'beipai', huoling: 'sanhe', kuiYue: 'geng_ma_hu', childLimit: false, taiSuiRelatives: [] }));
 		const old = buildChartZiweiParams({ ...base });
 		expect(old.sihuaSchool).toBeUndefined();
 		expect(old.huoling).toBeUndefined();
 		expect(old.taiSuiRelatives).toBeUndefined();
 		const { effectiveMountBaseline } = require('../techniqueMountSettings');
-		const bl = effectiveMountBaseline('ziwei', { ...base, [ZIWEI_SETTINGS_GEN_KEY]: 1 });
+		const bl = effectiveMountBaseline('ziwei', { ...base, [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN });
 		expect(bl.sihuaSchool).toBe('beipai');
 		expect(bl.huoling).toBe('sanhe');
 		const { ZWEngineOptions } = require('../../components/ziwei/ziweiOptions');
@@ -403,7 +449,7 @@ describe('其它入口', ()=>{
 		ZWEngineOptions.huoling = 'nanpai';
 		try{
 			expect(effectiveMountBaseline('ziwei', { ...base }).huoling).toBe('nanpai');   // 旧盘:现状 = 当前全局
-			expect(effectiveMountBaseline('ziwei', { ...base, [ZIWEI_SETTINGS_GEN_KEY]: 1 }).huoling).toBe('sanhe');
+			expect(effectiveMountBaseline('ziwei', { ...base, [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN }).huoling).toBe('sanhe');
 		}finally{ ZWEngineOptions.huoling = prevHl; }
 		expect(ziweiRecordWithDefaults({ cid: 'z' })).toEqual({ cid: 'z' });
 	});

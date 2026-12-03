@@ -48,14 +48,14 @@ VARIANT_SPECS = {
     # ── Jaimini 座运族 ─────────────────────────────────────────
     'charaDirection': {
         'values': ('lagna_parity_sign', 'ninth_foot'),
-        'default': 'lagna_parity_sign',   # 现状:Lagna 奇偶「象」定全序方向
-        'doc_default': 'ninth_foot',      # 文档主流:自 Lagna 第 9 座「足性」定向
-        'affects': 'Chara 大运 12 座全序方向',
+        'default': 'lagna_parity_sign',   # 现状:Lagna 奇偶「象」定全序方向,每座按自身奇偶象数年(非 BPHS)
+        'doc_default': 'ninth_foot',      # BPHS 46:自 Lagna 第 9 座「足性」定向,每座按自身足性数年,天蝎 / 水瓶双主按 BPHS 取
+        'affects': 'Chara 大运 / 中运全序方向、期长数法与双主取主',
     },
     'charaDignity': {
         'values': ('plus_minus_one', 'none'),
-        'default': 'plus_minus_one',      # 现状:主旺 +1/落 −1 恒施
-        'doc_default': 'none',            # 文档主流:不施
+        'default': 'plus_minus_one',      # 现状 = BPHS 46:主旺 +1 / 落 −1
+        'doc_default': 'plus_minus_one',  # BPHS 即施;「不施」是部分现代释本的做法
         'affects': 'Chara 期长尊位修正',
     },
     'jaiminiStrengthOrder': {

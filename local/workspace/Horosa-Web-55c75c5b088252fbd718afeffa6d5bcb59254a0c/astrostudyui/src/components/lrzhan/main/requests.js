@@ -4,7 +4,7 @@
 import { Modal } from 'antd';
 import * as Constants from '../../../utils/constants';
 import request from '../../../utils/request';
-import * as LRConst from '../../liureng/LRConst';
+import { resolveZhangShengKey } from '../../liureng/LRZhangSheng';
 import DateTime from '../../comp/DateTime';
 import { clearModuleAISnapshot } from '../../../utils/moduleAiSnapshot';
 import { castSourceKey, castFailureKeeps } from '../../../utils/derivedChartSource';
@@ -214,7 +214,7 @@ export const requestMethods = {
 		let dayGan = dayGanZi.substr(0, 1);
 		// 缺省随日干五行;但用户手选过(或载档带来存档值)之后不得再覆盖 —— 此前每次
 		// 起课(含改时间、步进一格)都无条件重置,所选五行守不住,右栏十二长生表与取象卡随之跳回。
-		let wx = this.state.wuxingUserSet ? this.state.wuxing : LRConst.GanZiWuXing[dayGan];
+		let wx = this.state.wuxingUserSet ? this.state.wuxing : resolveZhangShengKey(this.state.wuxingAutoGan ? 'auto_gan' : 'auto', dayGan, this.state.wuxing);
 		const appliedBirth = buildBirthFields(this.state.birth, new DateTime());
 		const st = {
 			liureng: result.liureng,

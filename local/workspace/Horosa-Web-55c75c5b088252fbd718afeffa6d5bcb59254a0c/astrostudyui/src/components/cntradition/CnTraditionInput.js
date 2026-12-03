@@ -8,6 +8,11 @@ import { dstAwareZoneAt } from '../../utils/timezone';
 import { geoNameFieldPatch } from '../../utils/geoName';
 import DateTime from '../comp/DateTime';
 import { resolveLateZiHourUseNextDay } from '../../utils/dayBoundaryResolve';
+import { isLunarJsYearReliable } from '../../utils/lunarDomainGuard';
+import { parseYearFromDateStr } from '../../utils/dateStrSafe';
+
+// 公元前与万年以后改由计算服务排盘,下列几项只在本地引擎里起作用:置灰并说明(不让人以为改了有用)
+const OUT_OF_DOMAIN_TITLE = '公元前与万年以后的年份由计算服务排盘，这一项暂不生效';
 
 const {Option} = Select
 
@@ -455,7 +460,19 @@ class CnTraditionInput extends Component{
 		}
 	}
 
+		// 出生年份在本地历法引擎可靠域外(公元前 / 万年以后)→ 改由计算服务排盘
+		outOfLocalDomain(){
+			const f = this.props.fields;
+			const d = f && f.date && f.date.value;
+			if(!d || typeof d.format !== 'function'){ return false; }
+			const y = parseYearFromDateStr(d.format('YYYY-MM-DD'));
+			const ad = f.ad && f.ad.value !== undefined ? Number(f.ad.value) : Number(d.ad || 1);
+			const year = ad < 0 && y > 0 ? -y : y;
+			return Number.isFinite(year) && !isLunarJsYearReliable(year);
+		}
+
 		render(){
+			const outOfDomain = this.outOfLocalDomain();
 			let fields = this.props.fields ? this.props.fields : {};
 			// 显示区里有几项只被「新星阙 UI」的中栏部件读取:旧星阙 UI 与古法盘不画它们,
 			// 拨了盘面逐字节不动。按真消费面置灰 + title(手法同本区既有的「流派标记」)。
@@ -534,7 +551,7 @@ class CnTraditionInput extends Component{
 						</div>
 						<div className="horosa-field-block">
 							<div className="horosa-field-label" title="天医两家起法只取其一:协纪辨方书正月起戌顺行、地医为其对冲;子平月支退一位(正月见丑)、无地医">天医口径</div>
-							<Select value={(this.props.baziOpt && this.props.baziOpt.tianyiSchool) || 'xieji'} onChange={this.onTianyiSchoolChange} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
+							<Select value={(this.props.baziOpt && this.props.baziOpt.tianyiSchool) || 'xieji'} onChange={this.onTianyiSchoolChange} disabled={outOfDomain} title={outOfDomain ? OUT_OF_DOMAIN_TITLE : undefined} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
 								<Option value="xieji">协纪辨方书(兼地医)</Option>
 								<Option value="ziping">子平(月支退一位)</Option>
 							</Select>
@@ -581,9 +598,9 @@ class CnTraditionInput extends Component{
 						</div>
 						<div className="horosa-field-block">
 							<div className="horosa-field-label">月律分野</div>
-							<Select value={(this.props.baziOpt && this.props.baziOpt.fenyeVersion) || 'common'} onChange={this.onFenyeVersionChange} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
+							<Select value={(this.props.baziOpt && this.props.baziOpt.fenyeVersion) || 'common'} onChange={this.onFenyeVersionChange} disabled={outOfDomain} title={outOfDomain ? OUT_OF_DOMAIN_TITLE : undefined} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
 								<Option value="common">通行版</Option>
-								<Option value="fajue">法诀版</Option>
+								<Option value="fajue" title="据《三命通会》〈论人元司事〉分日表；午、酉、子三月个别日数与原文不同（使各月合三十日），详见帮助">法诀版</Option>
 							</Select>
 						</div>
 						<div className="horosa-field-block">
@@ -595,14 +612,14 @@ class CnTraditionInput extends Component{
 						</div>
 						<div className="horosa-field-block">
 							<div className="horosa-field-label">起运精度</div>
-							<Select value={(this.props.baziOpt && this.props.baziOpt.dayunPrecision) || 'precise'} onChange={this.onDayunPrecisionChange} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
-								<Option value="precise">精确(年月日时)</Option>
+							<Select value={(this.props.baziOpt && this.props.baziOpt.dayunPrecision) || 'precise'} onChange={this.onDayunPrecisionChange} disabled={outOfDomain} title={outOfDomain ? OUT_OF_DOMAIN_TITLE : undefined} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
+								<Option value="precise">精确(年月日)</Option>
 								<Option value="integer">整数(取整岁)</Option>
 							</Select>
 						</div>
 						<div className="horosa-field-block">
 							<div className="horosa-field-label">藏干版本</div>
-							<Select value={(this.props.baziOpt && this.props.baziOpt.cangVersion) || 'common'} onChange={this.onCangVersionChange} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
+							<Select value={(this.props.baziOpt && this.props.baziOpt.cangVersion) || 'common'} onChange={this.onCangVersionChange} disabled={outOfDomain} title={outOfDomain ? OUT_OF_DOMAIN_TITLE : undefined} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
 								<Option value="common">通行版</Option>
 								<Option value="fenye">分野加权</Option>
 							</Select>
@@ -619,7 +636,7 @@ class CnTraditionInput extends Component{
 					<XQSideSection iconName={sideSectionIcon('school')} title="断命流派" storageKey="bazi.school" className="horosa-side-input-section">
 					<div className="horosa-bazi-school-field">
 						<div className="horosa-field-label">主用流派</div>
-						<Select value={(this.props.baziOpt && this.props.baziOpt.school) || 'zonghe'} onChange={this.onSchoolChange} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
+						<Select value={(this.props.baziOpt && this.props.baziOpt.school) || 'zonghe'} onChange={this.onSchoolChange} disabled={outOfDomain} title={outOfDomain ? OUT_OF_DOMAIN_TITLE : undefined} size='small' style={{width:'100%'}} dropdownMatchSelectWidth={false} dropdownClassName="horosa-bazi-field-dropdown">
 							<Option value="zonghe">传统综合</Option>
 							<Option value="fuyi">扶抑派</Option>
 							<Option value="geju">格局派</Option>

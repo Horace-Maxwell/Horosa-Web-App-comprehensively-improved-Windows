@@ -167,11 +167,11 @@ def repeat_list(n: int, thelist: List[str]) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
-def _civil_moment(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> Any:
+def _civil_moment(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0) -> Any:
     """民用历时刻(sxtwl 收发的是民用历标签:1582 以前儒略历)。stdlib datetime 是外推格里历,1500-02-29 抛错。
-    恒为同一类型(可互相比较、相减);1582-10-15 以后与 datetime 逐位同算术。"""
+    恒为同一类型(可互相比较、相减);1582-10-15 以后与 datetime 逐位同算术。交节时刻带秒(秒向下取整)。"""
     from kin_year_domain import civil_moment
-    return civil_moment(year, month, day, hour, minute)
+    return civil_moment(year, month, day, hour, minute, second)
 
 
 def _is_moment(value: Any) -> bool:
@@ -196,7 +196,7 @@ def _build_jieqi_dict(t: Any, jq_index: int) -> Dict[str, Any]:
         "時": int(t.h),
         "分": round(t.m),
         "節氣": jqmc[jq_index - 1],
-        "時間": _civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m)),
+        "時間": _civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s)),
     }
 
 

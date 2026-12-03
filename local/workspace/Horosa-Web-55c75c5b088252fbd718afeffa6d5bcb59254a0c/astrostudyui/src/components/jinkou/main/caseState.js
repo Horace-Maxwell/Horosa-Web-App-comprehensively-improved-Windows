@@ -9,6 +9,7 @@ import { getKentangSavedCasePayload, openKentangCaseDrawer } from '../../../util
 import { buildBirthFields, resolveDisplayRunYear, getAppliedBirth } from './runYear';
 import { buildJinKouSnapshotText, jinkouSnapshotMeta } from './snapshot';
 import { JINKOU_PAGE_SETTINGS } from './pageState';
+import { resolveZhangShengKey } from '../../liureng/LRZhangSheng';
 
 export const caseStateMethods = {
 	saveJinKouSnapshot(params, liureng, runyear, wuxing, guirengType, diFen, jinkouPan){
@@ -112,6 +113,14 @@ export const caseStateMethods = {
 		});
 		// 事盘里没有的口径键回出厂值,不沿用本机保存的偏好(见 pageSettingsStore.fillMissing 注)
 		Object.assign(next, JINKOU_PAGE_SETTINGS.fillMissing(next));
+		// AI 建的事盘十二长生可能存的是档名('auto' / 'auto_gan')而非解析值:按存下的课的日干当场解析(与起课同一取法),
+		// 免得课回来前右栏长生表把档名当五行、回落成土
+		if(next.wuxing === 'auto' || next.wuxing === 'auto_gan'){
+			const choice = next.wuxing;
+			const dayGan = `${(p.liureng && p.liureng.nongli && p.liureng.nongli.dayGanZi) || ''}`.substr(0, 1);
+			next.wuxingAuto = choice === 'auto_gan' ? 'gan' : true;
+			next.wuxing = resolveZhangShengKey(choice, dayGan, this.state.wuxing || '土');
+		}
 		if(p.liureng){
 			next.liureng = p.liureng;
 			this._godsReqSeq = (this._godsReqSeq || 0) + 1;   // 在途的起课作废:课由存档复原

@@ -1,4 +1,4 @@
-// 圆周字形避让单源:双黄道主图与金融五重轮共用。
+// 圆周字形避让单源:各圆盘主图共用。
 import fs from 'fs';
 import path from 'path';
 import { spreadAngles } from '../circleSpread';
@@ -24,7 +24,7 @@ describe('spreadAngles', ()=>{
 		expect(spreadAngles([10, 80, 200], 8)).toEqual([10, 80, 200]);
 		expect(worstSep(spreadAngles([359, 1], 8))).toBeGreaterThanOrEqual(7.99);
 	});
-	it('双黄道主图、黄道制主图与金融五重轮都走这个单源,不再各留一份', ()=>{
+	it('双黄道主图、黄道制主图都走这个单源,不再各留一份', ()=>{
 		const read = (p)=>fs.readFileSync(path.resolve(__dirname, '..', '..', p), 'utf8');
 		const michon = read('components/astro/MichonDualRing.js');
 		expect(importsName(read('components/auxchart/ZodiacRing.js'), { name: 'spreadAngles', from: '../../utils/circleSpread' })).toBe(true);

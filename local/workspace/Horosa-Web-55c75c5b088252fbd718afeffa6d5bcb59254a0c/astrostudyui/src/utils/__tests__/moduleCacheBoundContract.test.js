@@ -18,6 +18,8 @@ const EXEMPT = {
 	'utils/aiAnalysisStore.js|MEMORY_DB': '无 IndexedDB 时的内存替身库,键 = 库名(代码登记);各库条目走与 IndexedDB 相同的淘汰',
 	'utils/aiTools/ledger.js|undoHandlers': '键 = 代码里登记的撤销种类',
 	'utils/aiTools/zeriSchools.js|cache': '键 = 择日流派名(有限枚举)',
+	'utils/moduleAiSnapshot.js|SNAPSHOT_VERSION': '键 = 快照槽名(技法模块名,有限枚举)',
+	'components/common/quickDockTargets.js|DETACHED': '键 = 事盘类型(有限枚举),每类只留一条',
 	'utils/idleWarmQueue.js|DATA_WARM_REGISTRY': '键 = 代码里登记的预热任务名',
 	'utils/processCacheRegistry.js|REGISTRY': '键 = 代码里登记的缓存名(各模块载入时登记一次)',
 	'utils/scriptConvert/hantConverter.js|tradCache': '键 = 单个汉字,上限 = 字库大小',

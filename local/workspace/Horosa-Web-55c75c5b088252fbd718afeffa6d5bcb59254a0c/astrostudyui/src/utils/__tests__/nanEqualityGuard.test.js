@@ -66,7 +66,10 @@ describe('NaN 相等比较护栏(判 NaN 必须用 Number.isNaN)', ()=>{
 		expect(files.length).toBeGreaterThan(500);
 		const hits = [];
 		files.forEach((f)=>{
-			const lines = nanComparisons(fs.readFileSync(f, 'utf8'));
+			// 并行跑时别的套件会在源码树里临时建一个探针文件再删掉(layoutDomainStaticGuard):列出来之后、读之前已删 = 跳过
+			let src = null;
+			try{ src = fs.readFileSync(f, 'utf8'); }catch(e){ if(e && e.code === 'ENOENT'){ return; } throw e; }
+			const lines = nanComparisons(src);
 			(lines || []).forEach((ln)=>hits.push(`${path.relative(SRC_ROOT, f)}:${ln}`));
 		});
 		expect(hits).toEqual([]);

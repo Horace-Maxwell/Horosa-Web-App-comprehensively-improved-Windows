@@ -17,29 +17,33 @@
 //   params          null | { layout: 'inline' | 'panel', fields: () => [字段描述], chipKeys?: [键](panel 收起时的胶囊), chipPrefix?: { 键: 前缀 },
 //                            extra?: (props)=>节点(inline 末尾) }
 //                   字段描述:{ key, label, options | optionsFor(o), dv?(缺省值), selectValue?(o), disabled?(o), when?(o), kind?: 'input' }
-//   reloadFromBoard true = 地点行带「从主盘重载」(宿主给 onReloadFromBoard)
+//   reloadFromBoard 提示文字(真值即带)= 地点行带「从主盘重载」(宿主给 onReloadFromBoard;给不出来 = 按钮禁用)
 //   natal           null | { label, note?: (natal)=>节点 }   用事人本命区(解锁「本命」组条件)
 //   badge           null | { header, width, text: (row)=>字符串 }   结果表徽标列
 //   preview         (ctx)=>节点 | 缺省 ZeriMiniPanPopup;ctx = { row, props, onClose }
 import { useState, useEffect, useRef } from 'react';
 import { XQToggleCaret } from '../xq-icons';
 import { emptyNumberFieldError } from '../../divination/zeri/conditionFieldCheck';   // 空数字框统一校验
-import { Modal, Dropdown, Menu, message } from 'antd';
-import { XQButton, XQSelect, XQCheckItem, XQInput } from '../xq-ui';
+import { Modal, message } from 'antd';
+import { XQButton, XQSelect, XQCheckItem, XQInput, XQPopconfirm } from '../xq-ui';
 import ConditionParamsForm from './ConditionParamsForm';
 import ZeriMiniPanPopup from './ZeriMiniPanPopup';
 import ZeriRowBadge from './ZeriRowBadge';
 import GeoCoordModal from '../amap/GeoCoordModal';
 import { formatGpsDms } from '../../divination/zeri/tianxingSnapshot';
 import { JOINER_CN, auditTreeAgainstRegistry } from '../../divination/zeri/conditionTypes';
-import { downloadJson, JOINER_OPTIONS, getAt, mapAt, removeAt, collectUiLeaves, GATE_CN2, dateStrOf } from './zeriTreeOps';
+import { JOINER_OPTIONS, getAt, mapAt, removeAt, collectUiLeaves, GATE_CN2, dateStrOf, treeRunProblem, rangeProblem, downloadText, toCsv, localStampText } from './zeriTreeOps';
 import { withFullDefaults } from './zeriOptionDefaults';
 import { schemeOptionsOf } from '../../divination/zeri/zeriPageCalibre';
 import { normalizeSavedNatal, restoredNatalInput } from './zeriNatal';
 import { formatZoneLabel } from '../../utils/zoneText';   // 时区一律 UTC±HH:MM
+import { resolveGeoZone } from '../../utils/timezone';
 import { ZERI_WB_TOP_STYLE, ZERI_WB_COND_BODY_STYLE } from './zeriWorkbenchLayout';
 import IsoDateTimeField from '../comp/IsoDateTimeField';   // 日期 / 时刻走全站时间组件(不用系统原生日期框)
 import { pressable } from '../../utils/pressable';
+import { civilJdnOfDateStr, civilDateStrOfJdn } from '../../utils/dateStrSafe';
+import { zeriNow, zeriAutoZoneAt, zeriSavedGeo } from './zeriHostUtils';
+import { ZeriSchemeBar, ZeriSchemeManager, treeSummary } from './ZeriSchemeKit';
 
 const Option = XQSelect.Option;
 const OptGroup = XQSelect.OptGroup;
@@ -56,7 +60,6 @@ export const DEFAULT_VOCAB = {
 	action: '择时',
 	rangeTitle: '时间范围·地点·参数',
 	presets: [['今日', 1], ['3天', 3], ['7天', 7], ['30天', 30]],
-	progressUnit: '样',
 	countUnit: '个时段',
 	pickHint: '点击行即起盘看盘',
 	startHeader: '开始(点击=起始时刻起盘)',
@@ -68,7 +71,23 @@ export const DEFAULT_VOCAB = {
 	staleWhat: '条件/时间范围',
 	previewHeader: '盘',
 	previewButton: '盘',
+	allLoadLabel: '连时间地点载入',
 };
+
+// 扫描进度:百分比 · 已扫至某日 · 命中数(此前「960/8760 样」「第3/12段」是引擎内部的计数单位)
+export function scanProgressText(p){
+	if(!p){ return ''; }
+	const total = Number(p.total) || 0;
+	const pct = total > 0 ? Math.min(100, Math.floor((Number(p.done) || 0) / total * 100)) : 0;
+	const at = p.at ? `已扫至 ${`${p.at}`.slice(0, 10)}` : '';
+	return [`扫描中 ${pct}%`, at, `已命中 ${p.hits || 0}`].filter(Boolean).join(' · ');
+}
+
+// 结果表的排序值
+function durationValue(row, dayGrain){
+	return Number(dayGrain ? row.days : row.durationMin) || 0;
+}
+
 
 // 参数字段的当前值 / 显示文字(各家同一判据;显示值换算的键叫 selectValue —— 叫 valueOf 会撞上对象原型的 valueOf,恒真)
 export function workbenchParamValue(f, o){
@@ -92,6 +111,16 @@ export function categoryOrderOf(types, seed){
 		if(c && !seen.includes(c)){ seen.push(c); }
 	});
 	return seen;
+}
+
+// 判读回包里的原因码 → 用户话(本地引擎排不出盘 / 条件树缺失)
+const EXPLAIN_ERR_TEXT = {
+	no_pan: '这一刻排不出盘(日期超出引擎支持的范围,或参数组合不成立),无法逐条判读',
+	no_day: '这一天的黄历日课取不到(日期超出历表范围),无法逐条判读',
+	invalid_time: '判读时刻无效(日期或时刻的格式不对)',
+};
+export function explainErrText(code){
+	return (code && EXPLAIN_ERR_TEXT[code]) || (code ? `判读失败(${code})` : '判读失败:没有返回结果');
 }
 
 function renderExplainNode(node, uiLeaves, counter, depth, school){
@@ -129,7 +158,7 @@ export default function ZeriWorkbenchShell(props){
 		open, onClose, cfg, onCfgChange, geo, onGeoChange, options, onOptionsChange, optionDefaults, getSchemeOptions, onReloadFromBoard,
 		natal, natalInput, onNatalInputChange, onResolveNatal, onClearNatal, onRestoreNatal,
 		tree, frozenTree, onTreeChange, onRun, onCancelScan, onPickInterval, onExplain, scanEpoch, resultsStale, staleCalibreNote,
-		scanning, progress, results, truncated, scanErr,
+		scanning, progress, results, truncated, scanErr, cancelled,
 	} = props;
 	const vocab = { ...DEFAULT_VOCAB, ...(school.vocab || {}) };
 	const types = school.types;
@@ -142,11 +171,16 @@ export default function ZeriWorkbenchShell(props){
 	const [expandKey, setExpandKey] = useState(null);
 	const [previewRow, setPreviewRow] = useState(null);	// 概览浮窗行
 	const [explainMap, setExplainMap] = useState({});
-	const [schemeName, setSchemeName] = useState('');
-	const [schemeTick, setSchemeTick] = useState(0);
-	const [renameId, setRenameId] = useState(null);
-	const [renameText, setRenameText] = useState('');
-	const [schemeMsg, setSchemeMsg] = useState('');
+	const [undo, setUndo] = useState(null);	// 条件树一步撤销:{ tree: 改之前, after: 改之后, label }
+	const [sort, setSort] = useState({ key: 'start', dir: 1 });	// 结果表排序
+	const [picked, setPicked] = useState(null);	// 当前盘所在的结果行:{ epoch, i, which }
+	// 本命换了(解析 / 清除 / 载入方案或存案)那一刻的输入;之后输入再改 = 本命待重新解析(渲染时就记,不等 effect,免得闪一下「待解析」)
+	const natalStampRef = useRef(null);
+	const prevNatalRef = useRef(natal);
+	if(natalStampRef.current === null || prevNatalRef.current !== natal){
+		prevNatalRef.current = natal;
+		natalStampRef.current = JSON.stringify(natalInput || {});
+	}
 
 	useEffect(() => {
 		if(scanning){ setView('result'); }
@@ -157,9 +191,15 @@ export default function ZeriWorkbenchShell(props){
 		if(!open){ setPreviewRow(null); }
 	}, [open]);
 
+	// 时区按地点自动的(选点没手改时区 / 主盘播种):时间范围起始日变了就按那天重求(夏令时)。手改过的时区不动
+	const autoZone = !school.dayGrain && open ? zeriAutoZoneAt(geo, cfg && cfg.startDate) : null;
+	useEffect(() => {
+		if(autoZone && geo && autoZone !== geo.zone && typeof onGeoChange === 'function'){ onGeoChange({ ...geo, zone: autoZone }); }
+	}, [autoZone, geo && geo.zone]);	// eslint-disable-line react-hooks/exhaustive-deps
+	// 依赖带上当前时区:坐标没变、时区却被换成别的(从主盘重载带回出生那天的时区)时也要按起始日重求
+
 	// 「从未打开过」粘性短路:弹窗关着时零渲染成本;打开过后永远走完整树(草稿 / 视图态 / 关闭动画全保留)
 	const everOpenRef = useRef(!!open);
-	const importInputRef = useRef(null);
 	if(open && !everOpenRef.current){ everOpenRef.current = true; }
 	if(!everOpenRef.current){ return null; }
 
@@ -186,34 +226,74 @@ export default function ZeriWorkbenchShell(props){
 	// 空数字框先判(与表单红框同一判据),再走各类型自校验
 	const draftError = emptyNumberFieldError(draftSpec, draftParams) || (draftSpec.validate ? draftSpec.validate(draftParams) : '');
 
+	// 条件树改动都经这里:记下怎么撤回,给「撤销」用(只留一步;外面换了树 —— 载入存案 / 宿主改 —— 撤销自动失效)。
+	// restore 缺省 = 把树换回改之前那一份;载入方案另带要一起撤回的参数 / 本命 / 时间地点(见 applyScheme)
+	const changeTree = (next, label, restore, note) => {
+		const prev = tree;
+		setUndo(label ? { after: next, label, note: note || '', restore: restore || (() => onTreeChange(prev)) } : null);
+		onTreeChange(next);
+	};
+	const undoAvailable = !!(undo && undo.after === tree);
 	const appendTargetPath = selectedIsGroup ? selectedPath : [];
 	const doAdd = () => {
 		const leaf = JSON.parse(JSON.stringify(draftLeaf));
-		onTreeChange(mapAt(tree, appendTargetPath, (g) => ({ ...g, children: [...g.children, leaf] })));
+		changeTree(mapAt(tree, appendTargetPath, (g) => ({ ...g, children: [...g.children, leaf] })), '添加');
 	};
+	// 替换 = 换条件本身(类型 / 参数 / 取反),这一行与上方的连接门留原样(此前整节点替换,「或」悄悄变回缺省的「且」)
 	const doReplace = () => {
 		if(!selectedIsLeaf){ return; }
-		onTreeChange(mapAt(tree, selectedPath, () => JSON.parse(JSON.stringify(draftLeaf))));
+		changeTree(mapAt(tree, selectedPath, (old) => {
+			const next = JSON.parse(JSON.stringify(draftLeaf));
+			return old && old.joiner !== undefined ? { ...next, joiner: old.joiner } : next;
+		}), '替换');
 	};
 	const doAddGroup = () => {
-		onTreeChange(mapAt(tree, appendTargetPath, (g) => ({ ...g, children: [...g.children, school.newGroup('any')] })));
+		changeTree(mapAt(tree, appendTargetPath, (g) => ({ ...g, children: [...g.children, school.newGroup('any')] })), '添加分组');
 	};
 	const doRemove = (path) => {
-		onTreeChange(removeAt(tree, path));
+		changeTree(removeAt(tree, path), '删除');
+		setSelectedPath(null);
+	};
+	const doClearAll = () => {
+		changeTree({ ...tree, children: [] }, '清空');
 		setSelectedPath(null);
 	};
 
-	const applyScheme = (rec) => {
+	// 载入方案 / 最近记录。mode:'conditions' = 只载条件(条件 / 参数 / 本命),时间范围与地点留当前的;'all' = 连时间范围与地点
+	const applyScheme = (rec, how) => {
+		const mode = how && how.mode === 'all' ? 'all' : 'conditions';
+		const fromHistory = !!(how && how.source === 'history');
 		// 载入前审计值域:方案里的条件类 / 选项值可能已随版本演进被删 —— 那类行会静默恒不命中。
 		// 审计只提示不拦载入:用户看得见哪些行失效,自行改设;静默才是事故。
 		const issues = (rec && rec.tree) ? auditTreeAgainstRegistry(rec.tree, types) : [];
 		if(issues.length){
-			message.warning(`方案「${rec && rec.name ? rec.name : ''}」有 ${issues.length} 处已失效设置:${issues.slice(0, 2).join(';')}${issues.length > 2 ? ';…' : ''}`, 8);
+			const who = fromHistory ? `最近${vocab.action}(${localStampText(rec.at) || '时刻不明'})` : `方案「${rec && rec.name ? rec.name : ''}」`;
+			message.warning(`${who}有 ${issues.length} 处已失效设置:${issues.slice(0, 2).join(';')}${issues.length > 2 ? ';…' : ''}`, 8);
 		}
-		if(rec && rec.tree){ onTreeChange(rec.tree); }
+		// 「撤销载入」把这次载入改动的都撤回(条件树 / 参数(连内嵌页的页面口径)/ 本命 / 连时间地点时的时间范围与地点),
+		// 不只撤条件树 —— 此前撤销后参数与本命还是方案的,再择时扫的不是载入前那一套
+		const conf = (rec && rec.config) || {};
+		const prevTree = tree;
+		const prevCfg = cfg;
+		const prevGeo = geo;
+		const prevOptions = schemeOptionsOf(getSchemeOptions, opts);
+		const prevNatal = natal;
+		const prevNatalInput = natalInput;
+		const touchesNatal = !!(school.natal && (conf.natalInput || Object.prototype.hasOwnProperty.call(conf, 'natal')));
+		const restore = () => {
+			onTreeChange(prevTree);
+			if(mode === 'all' && conf.cfg){ onCfgChange(prevCfg); }
+			if(mode === 'all' && conf.geo && typeof onGeoChange === 'function' && prevGeo){ onGeoChange({ ...prevGeo, zoneAuto: !!prevGeo.zoneAuto }); }
+			if(conf.options && typeof onOptionsChange === 'function'){ onOptionsChange(prevOptions, { source: 'undo' }); }
+			if(touchesNatal && typeof onNatalInputChange === 'function'){ onNatalInputChange(prevNatalInput); }
+			if(touchesNatal && Object.prototype.hasOwnProperty.call(conf, 'natal') && typeof onRestoreNatal === 'function'){ onRestoreNatal(prevNatal); }
+		};
+		const what = ['条件', conf.options ? '参数' : '', touchesNatal ? '本命' : '', mode === 'all' && (conf.cfg || conf.geo) ? (school.dayGrain ? '时间范围' : '时间范围与地点') : ''].filter(Boolean).join('、');
+		if(rec && rec.tree){ changeTree(rec.tree, '载入', restore, `连同载入改动的${what}一起撤回`); }
 		if(rec && rec.config){
-			if(rec.config.cfg){ onCfgChange({ ...cfg, ...rec.config.cfg }); }
-			if(rec.config.geo && typeof onGeoChange === 'function'){ onGeoChange({ ...(geo || {}), ...rec.config.geo }); }
+			if(mode === 'all' && rec.config.cfg){ onCfgChange({ ...cfg, ...rec.config.cfg }); }
+			// 存下的地点没写 zoneAuto(旧方案 / 旧记录)= 当时定下的时区,不沿用会话里的「按地点自动」
+			if(mode === 'all' && rec.config.geo && typeof onGeoChange === 'function'){ onGeoChange({ ...(geo || {}), ...zeriSavedGeo(rec.config.geo) }); }
 			// 方案 / 历史里没写的参数回出厂值(宿主完整缺省打底),不取本会话现值:否则会话里改过、方案没写的键混进来,再扫得到的不是当时的结果
 			if(rec.config.options && typeof onOptionsChange === 'function'){ onOptionsChange(withFullDefaults(optionDefaults, rec.config.options), { source: 'scheme' }); }
 			// 本命与输入框同一校验(zeriNatal):方案里的本命坏形 = 没有;输入框叠在构造缺省上(不留会话里上一位的)
@@ -221,6 +301,10 @@ export default function ZeriWorkbenchShell(props){
 			if(school.natal && Object.prototype.hasOwnProperty.call(rec.config, 'natal') && typeof onRestoreNatal === 'function'){ onRestoreNatal(normalizeSavedNatal(rec.config.natal)); }
 		}
 		setSelectedPath(null);
+		if(!fromHistory && rec && rec.name){
+			const where = school.dayGrain ? '时间范围' : '时间范围与地点';
+			message.success(mode === 'all' ? `已载入方案「${rec.name}」(连${where})` : `已载入方案「${rec.name}」的条件(${where}留当前的)`);
+		}
 	};
 	// 方案随存:时刻粒度的家存地点与参数(内嵌页的页面口径键由宿主给出);带本命区的家连本命一起存
 	const schemeConfig = () => {
@@ -229,30 +313,16 @@ export default function ZeriWorkbenchShell(props){
 		if(school.natal){ conf.natal = natal; conf.natalInput = natalInput; }
 		return conf;
 	};
-
-	const schemes = store.listSchemes();
-	const history = store.listHistory();
-	const schemeMenu = (
-		<Menu>
-			{schemes.length ? schemes.map((s) => (
-				// 整项点击 / 回车 = 套用方案(菜单自带键盘导航);「删」是项内独立按钮,点它不触发套用
-				<Menu.Item key={s.id} onClick={() => applyScheme(s)}>
-					<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-						<span>{s.name}</span>
-						<button type="button" className="horosa-zeri-menu-del"
-							onClick={(e) => { e.preventDefault(); e.stopPropagation(); store.deleteScheme(s.id); setSchemeTick(schemeTick + 1); }}>删</button>
-					</span>
-				</Menu.Item>
-			)) : <Menu.Item key="none" disabled>暂无已存方案</Menu.Item>}
-			{history.length ? (
-				<Menu.SubMenu key="his" title={`最近${vocab.action}`}>
-					{history.map((h, i) => (
-						<Menu.Item key={`h${i}`} onClick={() => applyScheme(h)}>{(h.at || '').replace('T', ' ').slice(0, 16)}</Menu.Item>
-					))}
-				</Menu.SubMenu>
-			) : null}
-		</Menu>
-	);
+	// 方案 / 记录的一句说明:存下的时间范围与地点
+	const describeScheme = (rec) => {
+		const c = (rec && rec.config) || {};
+		const rc = c.cfg || {};
+		const g = c.geo || {};
+		const range = rc.startDate ? `${rc.startDate}${rc.endDate && rc.endDate !== rc.startDate ? ` ~ ${rc.endDate}` : ''}` : '';
+		const place = school.dayGrain ? '' : (g.pos || (g.gpsLat !== undefined && g.gpsLat !== null ? formatGpsDms(g.gpsLon, g.gpsLat) : ''));
+		return { range, place };
+	};
+	const summarizeTree = (t) => treeSummary(t, (leaf) => school.leafSummary(leaf));
 
 	const setNodeProp = (path, patch) => onTreeChange(mapAt(tree, path, (n) => ({ ...n, ...patch })));
 	const selIndex = selectedPath && selectedPath.length ? selectedPath[selectedPath.length - 1] : -1;
@@ -280,37 +350,40 @@ export default function ZeriWorkbenchShell(props){
 		</div>
 	);
 
+	// 已选条件一行:「选中这一行」是行里的一个按钮(读屏念出是否已选中),删除是旁边另一个按钮 ——
+	// 此前整行 role=button 里再套删除钮(按钮套按钮),选中状态也没有任何表达。点行内空白处照样选中(鼠标便利)
 	const renderRow = (node, path, index, depth) => {
 		const isSel = selectedPath && selectedPath.join('.') === path.join('.');
 		const isGroup = node.kind === 'group' || !!node.children;
+		const pick = (e) => {
+			e.stopPropagation();
+			setSelectedPath(path);
+			if(!isGroup){ loadLeafToDraft(node); }
+		};
 		return (
-			<div key={path.join('.')}
+			<div key={path.join('.')} role="presentation" onClick={pick}
 				style={{
 					border: isSel ? '1px solid var(--horosa-accent)' : '1px solid var(--horosa-border)',
 					borderRadius: 8, padding: '7px 10px', marginBottom: 6, cursor: 'pointer',
 					background: node.negate ? 'rgba(var(--horosa-danger-rgb), .06)' : (isSel ? 'rgba(var(--horosa-gold-rgb), .06)' : 'transparent'),
-				}}
-				{...pressable((e) => {
-					e.stopPropagation();
-					setSelectedPath(path);
-					if(!isGroup){ loadLeafToDraft(node); }
-				})}>
-				<div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-					{index > 0 ? (
-						<span style={{
-							fontSize: 'var(--horosa-fs-caption)', fontWeight: 700, padding: '1px 8px', borderRadius: 10,
-							background: 'rgba(var(--horosa-gold-rgb), .14)', border: '1px solid rgba(var(--horosa-gold-rgb), .4)',
-							flexShrink: 0,
-						}}>{JOINER_CN[node.joiner || 'all']}</span>
-					) : null}
-					{node.negate ? <span style={{ color: 'var(--horosa-danger)', fontWeight: 700, flexShrink: 0 }}>非</span> : null}
-					{isGroup ? (
-						<span style={{ fontSize: 'var(--horosa-fs-small)', fontWeight: 600 }}>分组({(node.children || []).length} 条)</span>
-					) : (
-						// 行首已有独立「非」标,摘要剥掉自带前缀防「非 非·」双显(快照 / 详情 / 预览无独立标,保留前缀)
-						<span style={{ fontSize: 'var(--horosa-fs-small)' }}>{school.leafSummary({ ...node, negate: false })}</span>
-					)}
-					<span style={{ flex: 1 }} />
+				}}>
+				<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+					<button type="button" className="horosa-zeri-cond-pick" aria-pressed={!!isSel} onClick={pick}>
+						{index > 0 ? (
+							<span style={{
+								fontSize: 'var(--horosa-fs-caption)', fontWeight: 700, padding: '1px 8px', borderRadius: 10,
+								background: 'rgba(var(--horosa-gold-rgb), .14)', border: '1px solid rgba(var(--horosa-gold-rgb), .4)',
+								flexShrink: 0,
+							}}>{JOINER_CN[node.joiner || 'all']}</span>
+						) : null}
+						{node.negate ? <span style={{ color: 'var(--horosa-danger)', fontWeight: 700, flexShrink: 0 }}>非</span> : null}
+						{isGroup ? (
+							<span style={{ fontSize: 'var(--horosa-fs-small)', fontWeight: 600 }}>分组({(node.children || []).length} 条)</span>
+						) : (
+							// 行首已有独立「非」标,摘要剥掉自带前缀防「非 非·」双显(快照 / 详情 / 预览无独立标,保留前缀)
+							<span style={{ fontSize: 'var(--horosa-fs-small)' }}>{school.leafSummary({ ...node, negate: false })}</span>
+						)}
+					</button>
 					<XQButton size="small" danger onClick={(e) => { e.stopPropagation(); doRemove(path); }}>删除</XQButton>
 				</div>
 				{isGroup ? (
@@ -334,28 +407,34 @@ export default function ZeriWorkbenchShell(props){
 		</div>
 	);
 
-	// 时间范围预设芯片(今日为锚,系统本地日历;仅便捷填充,扫描时区仍取地点 zone)
+	// 时间范围预设芯片:「今日」按工作台地点的时区取(宿主初值同一入口 zeriNow;此前用本机钟面,电脑不在该时区时差一天);
+	// 日粒度的家没有地点,按东八区(与宿主初值同)
 	const applyPreset = (days) => {
-		const now = new Date();
-		const start = dateStrOf(now);
-		const endDate = new Date(now.getTime() + (days - 1) * 86400e3);
+		const { today } = zeriNow(!school.dayGrain && geo && geo.zone ? geo.zone : '+08:00');
+		const end = civilDateStrOfJdn(civilJdnOfDateStr(today) + days - 1);   // 民用日历加天(不交给 JS Date)
 		onCfgChange(school.dayGrain
-			? { ...cfg, startDate: start, endDate: dateStrOf(endDate) }
-			: { ...cfg, startDate: start, startTime: '00:00', endDate: dateStrOf(endDate), endTime: '23:59' });
+			? { ...cfg, startDate: today, endDate: end }
+			: { ...cfg, startDate: today, startTime: '00:00', endDate: end, endTime: '23:59' });
 	};
 
 	// ── 参数区 ──
 	const params = school.params;
 	const paramFields = params ? params.fields().filter((f) => !f.when || f.when(opts)) : [];
+	// 参数取值的问题(字段描述 problem(o) 给;如数字起局没填报数):输入框标红,「择时 / 找局」禁用并写明原因
+	const paramProblem = paramFields.map((f) => (typeof f.problem === 'function' ? f.problem(opts) : '')).find(Boolean) || '';
 	const paramControl = (f, style) => (f.kind === 'input' ? (
 		<XQInput size="small" value={opts[f.key] === undefined || opts[f.key] === null ? '' : opts[f.key]}
-			placeholder="如 168" style={style}
+			placeholder="如 168" style={style} aria-label={f.label}
+			status={typeof f.problem === 'function' && f.problem(opts) ? 'error' : undefined}
+			aria-invalid={typeof f.problem === 'function' && f.problem(opts) ? 'true' : undefined}
 			onChange={(e) => onOptionsChange({ ...opts, [f.key]: e.target.value })} />
 	) : (
-		<XQSelect size="small" style={style} value={workbenchParamValue(f, opts)} dropdownMatchSelectWidth={false} optionLabelProp="label"
+		<XQSelect size="small" style={style} value={workbenchParamValue(f, opts)} dropdownMatchSelectWidth={false} optionLabelProp="label" aria-label={f.label}
 			disabled={f.disabled ? f.disabled(opts) : false}
 			getPopupContainer={popupInModal}
-			onChange={(v) => onOptionsChange({ ...opts, [f.key]: v })}>
+			onChange={(v) => onOptionsChange({ ...opts, [f.key]: v })}
+			// 显示值与存值不同时(如刻家把存着的「阴盘·时间起局」显示成「拆补」),点显示着的那一档下拉不发 onChange —— 这里补发,选择才落得下
+			onSelect={(v) => { if(f.selectValue && `${v}` === `${workbenchParamValue(f, opts)}` && `${v}` !== `${opts[f.key]}`){ onOptionsChange({ ...opts, [f.key]: v }); } }}>
 			{(f.optionsFor ? f.optionsFor(opts) : f.options).map((o) => (<Option key={`${o.value}`} value={o.value} label={o.short || o.label}>{o.label}</Option>))}
 		</XQSelect>
 	));
@@ -395,30 +474,66 @@ export default function ZeriWorkbenchShell(props){
 		? `📍 ${geo.pos}`
 		: (geo && geo.gpsLat !== undefined && geo.gpsLat !== null ? `📍 ${formatGpsDms(geo.gpsLon, geo.gpsLat)}` : '选择地点…');
 
+	// 用事人本命(选填;解锁「本命」组条件,未设时该组判假并提示)。出生地定出生那一刻的时区(含夏令时):
+	// 此前时区写死东八区、也没有出生地,海外出生的节气 / 朔望附近年柱、月柱、命宫可能差一档
+	const ni = natalInput || {};
+	const natalStale = !!natal && natalStampRef.current !== JSON.stringify(natalInput || {});
+	const natalPlaceLabel = ni.pos ? `📍 ${ni.pos}` : (ni.gpsLat !== undefined && ni.gpsLat !== null ? `📍 ${formatGpsDms(ni.gpsLon, ni.gpsLat)}` : '出生地…');
+	const onNatalPlace = (rec) => {
+		if(!rec){ return; }
+		const gpsLat = rec.gpsLat !== undefined ? rec.gpsLat : rec.lat;
+		const gpsLon = rec.gpsLng !== undefined ? rec.gpsLng : rec.lng;
+		const manual = rec.zone !== undefined && rec.zone !== null && rec.zone !== '';
+		const auto = manual ? null : resolveGeoZone({ gpsLat, gpsLng: gpsLon }, ni.date || null);
+		onNatalInputChange({ ...ni, gpsLat, gpsLon, pos: rec.name !== undefined ? `${rec.name || ''}` : (ni.pos || ''), zone: manual ? rec.zone : (auto || ni.zone), zoneAuto: !manual && !!auto });
+	};
+	const onNatalTime = (v) => {
+		const next = { ...ni, date: v.date, time: v.time };
+		// 出生地按地点自动求的时区:换了出生日期按那天重求(夏令时)
+		if(ni.zoneAuto && ni.gpsLat !== undefined && ni.gpsLat !== null && v.date){
+			const z = resolveGeoZone({ gpsLat: ni.gpsLat, gpsLng: ni.gpsLon }, v.date);
+			if(z){ next.zone = z; }
+		}
+		onNatalInputChange(next);
+	};
 	const natalRow = school.natal ? (
-		// 用事人本命(选填;解锁「本命」组条件,未设时该组判假并提示)
 		<div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '6px 8px', borderRadius: 8, background: 'rgba(var(--horosa-gold-rgb), .05)', border: '1px dashed rgba(var(--horosa-gold-rgb), .4)' }}>
 			<span style={{ fontSize: 'var(--horosa-fs-caption)', opacity: 0.7 }}>{school.natal.label}</span>
-			<IsoDateTimeField date={(natalInput || {}).date || ''} time={(natalInput || {}).time || '12:00'} placeholder="出生时间"
-				onChange={(v) => onNatalInputChange({ ...(natalInput || {}), date: v.date, time: v.time })} />
-			<XQSelect size="small" value={(natalInput || {}).gender} dropdownMatchSelectWidth={false}
+			<IsoDateTimeField date={ni.date || ''} time={ni.time || '12:00'} placeholder="出生时间" onChange={onNatalTime} />
+			<XQSelect size="small" value={ni.gender} dropdownMatchSelectWidth={false} aria-label="性别"
 				getPopupContainer={popupInModal}
-				onChange={(v) => onNatalInputChange({ ...(natalInput || {}), gender: v })}>
+				onChange={(v) => onNatalInputChange({ ...ni, gender: v })}>
 				<Option value={1}>男</Option>
 				<Option value={0}>女</Option>
 			</XQSelect>
-			<XQButton size="small" disabled={!(natalInput && natalInput.date)} onClick={() => { onResolveNatal(); }}>解析本命</XQButton>
+			<GeoCoordModal lat={ni.gpsLat} lng={ni.gpsLon} date={ni.date || undefined} onOk={onNatalPlace}>
+				<XQButton size="small" title="出生地:定出生那一刻的时区(含夏令时)">{natalPlaceLabel}</XQButton>
+			</GeoCoordModal>
+			<span style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-text-secondary)' }}>时区 {ni.zone ? (formatZoneLabel(ni.zone) || ni.zone) : '—'}</span>
+			<XQButton size="small" disabled={!ni.date} onClick={() => {
+				const n = onResolveNatal();
+				if(!n){ message.error('没解析出本命:请检查出生日期与时刻'); }
+			}}>解析本命</XQButton>
 			{natal ? (
-				<span style={{ fontSize: 'var(--horosa-fs-caption)', padding: '1px 8px', borderRadius: 10, background: 'var(--horosa-success-soft)', border: '1px solid var(--horosa-border)' }}>
+				<span style={{ fontSize: 'var(--horosa-fs-caption)', padding: '1px 8px', borderRadius: 10, background: 'var(--horosa-success-soft)', border: '1px solid var(--horosa-border)', opacity: natalStale ? 0.55 : 1 }}>
 					{natal.label}
 					<XQButton type="link" size="small" style={{ marginLeft: 2, padding: '0 4px', height: 'auto' }} onClick={onClearNatal}>清除</XQButton>
 				</span>
 			) : (
 				<span style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-text-secondary)' }}>未设(「本命」组条件不生效)</span>
 			)}
-			{natal && school.natal.note ? school.natal.note(natal) : null}
+			{natalStale ? <span role="status" style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-sev-medium)' }}>出生信息已改,点「解析本命」更新(现用的仍是上一次解析的本命)</span> : null}
+			{natal && !natalStale && school.natal.note ? school.natal.note(natal) : null}
 		</div>
 	) : null;
+
+	// 时间范围跨夏令时切换:本次按起始日的时区扫,切换之后的钟面会差 1 小时(引擎整段用一个偏移);写明,别让人当成精确
+	const endZone = !school.dayGrain ? zeriAutoZoneAt(geo, cfg && cfg.endDate) : null;
+	const dstNote = autoZone && endZone && autoZone !== endZone
+		? `⚠ 时间范围跨夏令时切换(起 ${formatZoneLabel(autoZone) || autoZone} → 止 ${formatZoneLabel(endZone) || endZone}):本次按起始日的时区扫描,切换之后的钟面差 1 小时;要精确请以切换日为界分两段扫描。`
+		: '';
+	// 「择时」前在编辑页就能看出的问题:按钮禁用并写明原因
+	const runProblem = tree.children.length ? (rangeProblem(cfg, school.dayGrain) || paramProblem || treeRunProblem(tree, types, emptyNumberFieldError)) : '';
 
 	const editView = (
 		<div style={{ display: 'grid', gridTemplateColumns: `minmax(0, 1fr) ${RIGHT_COL}`, gap: 12, height: VIEW_HEIGHT }}>
@@ -450,12 +565,13 @@ export default function ZeriWorkbenchShell(props){
 					) : (
 						<>
 							<div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: params && params.layout === 'panel' ? 0 : 8 }}>
-								<GeoCoordModal lat={geo && geo.gpsLat} lng={geo && geo.gpsLon} onOk={(rec) => onGeoChange(rec)}>
+								<GeoCoordModal lat={geo && geo.gpsLat} lng={geo && geo.gpsLon} date={cfg && cfg.startDate ? cfg.startDate : undefined} onOk={(rec) => onGeoChange(rec)}>
 									<XQButton size="small">{geoLabel}</XQButton>
 								</GeoCoordModal>
 								<span style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-text-secondary)' }}>时区 {geo && geo.zone !== undefined ? (formatZoneLabel(geo.zone) || geo.zone) : '—'}</span>
 								{school.reloadFromBoard ? (
-									<XQButton size="small" onClick={onReloadFromBoard} title="用左栏「起盘选项」当前值覆盖本面板的地点与参数">从主盘重载</XQButton>
+									<XQButton size="small" onClick={onReloadFromBoard} disabled={typeof onReloadFromBoard !== 'function'}
+										title={typeof school.reloadFromBoard === 'string' ? school.reloadFromBoard : '用主盘当前值覆盖本面板的地点'}>从主盘重载</XQButton>
 								) : null}
 								{inlineParams}
 								{params && params.layout === 'panel' ? (
@@ -465,6 +581,7 @@ export default function ZeriWorkbenchShell(props){
 									</>
 								) : null}
 							</div>
+							{dstNote ? <div className="horosa-zeri-dst-note" style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-sev-medium)', margin: '0 0 8px' }}>{dstNote}</div> : null}
 							{panelParams}
 							{natalRow}
 						</>
@@ -507,12 +624,20 @@ export default function ZeriWorkbenchShell(props){
 					</XQButton>
 					<XQButton size="small" onClick={doReplace} disabled={!selectedIsLeaf || !!draftError}>替换选中</XQButton>
 					<XQButton size="small" onClick={doAddGroup}>添加子分组</XQButton>
+					{undoAvailable ? (
+						<XQButton size="small" onClick={() => { undo.restore(); setUndo(null); setSelectedPath(null); }}
+							title={`撤销上一步「${undo.label}」${undo.note ? `(${undo.note})` : ''}`}>撤销{undo.label}</XQButton>
+					) : null}
 					<span style={{ flex: 1 }} />
-					<XQButton size="small" onClick={() => { onTreeChange({ ...tree, children: [] }); setSelectedPath(null); }}
-						disabled={!tree.children.length}>清空全部</XQButton>
-					<XQButton size="small" type="primary" onClick={() => { setView('result'); onRun(); }} disabled={scanning || !tree.children.length}>
+					<XQPopconfirm title={`清空全部 ${tree.children.length} 条条件?清空后可点「撤销清空」恢复。`} okText="清空" okButtonProps={{ danger: true }} cancelText="取消"
+						disabled={!tree.children.length} onConfirm={doClearAll}>
+						<XQButton size="small" disabled={!tree.children.length}>清空全部</XQButton>
+					</XQPopconfirm>
+					<XQButton size="small" type="primary" onClick={() => { setView('result'); onRun(); }} disabled={scanning || !tree.children.length || !!runProblem}
+						title={runProblem || undefined}>
 						{vocab.action}
 					</XQButton>
+					{runProblem ? <div className="horosa-zeri-run-problem" role="status" style={{ flexBasis: '100%', color: 'var(--horosa-danger)', fontSize: 'var(--horosa-fs-small)' }}>{runProblem}</div> : null}
 				</div>
 			</div>
 			{/* 右列:已选条件链 + 方案排 */}
@@ -523,22 +648,17 @@ export default function ZeriWorkbenchShell(props){
 						已选条件
 						<span style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-text-secondary)', fontWeight: 400 }}>点行选中·左下改门/取反</span>
 					</div>
-					<div style={{ flex: 1, overflowY: 'auto', padding: 10 }} {...pressable(() => setSelectedPath(null))}>
+					{/* 点列表空白处 = 取消选中(鼠标便利,不是一项操作:不进 Tab 序,键盘不需要) */}
+					<div style={{ flex: 1, overflowY: 'auto', padding: 10 }} role="presentation" onClick={() => setSelectedPath(null)}>
 						{renderNode(tree)}
 					</div>
 					{/* 窄右列(放大档)时整排折行,方案名框保底 7em,不被按钮挤成一条缝 */}
 					<div style={{ padding: '6px 10px', borderTop: '1px solid var(--horosa-border)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-						<XQInput size="small" placeholder="方案名…" value={schemeName} style={{ flex: '1 1 7em', minWidth: '7em', maxWidth: 160 }}
-							onChange={(e) => setSchemeName(e.target.value)} />
-						<XQButton size="small" disabled={!schemeName.trim()} onClick={() => {
-							const r = store.saveScheme(schemeName, schemeConfig(), tree);
-							if(r.ok){ setSchemeName(''); setSchemeTick(schemeTick + 1); }
-						}}>保存方案</XQButton>
-						<Dropdown overlay={schemeMenu} trigger={['click']}>
-							<XQButton size="small">载入方案▾</XQButton>
-						</Dropdown>
-						<XQButton size="small" onClick={() => setView('schemes')}>方案管理…</XQButton>
-						{scanErr ? <span style={{ color: 'var(--horosa-danger)', fontSize: 'var(--horosa-fs-small)', marginLeft: 8 }}>{scanErr}</span> : null}
+						<ZeriSchemeBar store={store} tree={tree} schemeConfig={schemeConfig} onApply={applyScheme}
+							summarize={summarizeTree} describe={describeScheme} actionLabel={vocab.action}
+							onOpenManager={() => setView('schemes')}
+							nameStyle={{ flex: '1 1 7em', minWidth: '7em', maxWidth: 160 }}
+							trailing={scanErr ? <span style={{ color: 'var(--horosa-danger)', fontSize: 'var(--horosa-fs-small)', marginLeft: 8 }}>{scanErr}</span> : null} />
 					</div>
 				</div>
 			</div>
@@ -549,23 +669,68 @@ export default function ZeriWorkbenchShell(props){
 	const durationCell = (row) => (school.dayGrain
 		? `${row.days}天`
 		: (row.durationMin >= 90 ? `${(row.durationMin / 60).toFixed(1)}小时` : `${Math.round(row.durationMin)}分`));
+	// 结果表排序:按起始(缺省,即扫描顺序)/ 时长 / 徽标列;序号始终是扫描顺序里的位置(详情缓存也按它取)
+	const indexed = (results || []).map((row, i) => ({ row, i }));
+	if(sort.key === 'duration'){
+		indexed.sort((a, b) => sort.dir * (durationValue(a.row, school.dayGrain) - durationValue(b.row, school.dayGrain)) || a.i - b.i);
+	}else if(sort.key === 'badge' && badge){
+		indexed.sort((a, b) => sort.dir * `${badge.text(a.row) || ''}`.localeCompare(`${badge.text(b.row) || ''}`, 'zh-Hans-CN') || a.i - b.i);
+	}else if(sort.dir < 0){
+		indexed.reverse();
+	}
+	// 排序状态写进按钮的读屏名(这张表是 div 拼的,不是表格;aria-sort 只认表头单元格,放在普通块上读屏不念)
+	const sortHeader = (key, label, style) => {
+		const active = sort.key === key;
+		const arrow = active ? (sort.dir > 0 ? ' ↑' : ' ↓') : '';
+		const state = active ? `,当前${sort.dir > 0 ? '升序' : '降序'},再点改${sort.dir > 0 ? '降序' : '升序'}` : '';
+		return (
+			<span style={style}>
+				<button type="button" className={`horosa-zeri-sort${active ? ' is-active' : ''}`}
+					aria-label={`按${label}排序${state}`} title={`按${label}排序${active ? '(再点反向)' : ''}`}
+					onClick={() => setSort(active ? { key, dir: -sort.dir } : { key, dir: 1 })}>{label}{arrow}</button>
+			</span>
+		);
+	};
+	const exportCsv = () => {
+		const header = ['序号', '开始', '结束', school.dayGrain ? '天数' : '时长(分钟)'];
+		if(badge){ header.push(badge.header); }
+		const rows = (results || []).map((row, i) => {
+			const r = [i + 1, row.start, row.end, school.dayGrain ? row.days : Math.round(Number(row.durationMin) || 0)];
+			if(badge){ r.push(badge.text(row) || ''); }
+			return r;
+		});
+		// 部分 / 截断的结果在文件名上标明(表格软件里看不到工作台表头的提示)
+		const mark = cancelled ? '(部分结果)' : (truncated ? '(达上限截断)' : '');
+		downloadText(toCsv(header, rows), `${school.name}${vocab.action}结果${mark}_${dateStrOf(new Date())}.csv`, 'text/csv;charset=utf-8');
+	};
+	const pickRow = (row, i, which) => {
+		setPicked({ epoch: scanEpoch || 0, i, which });
+		onPickInterval(row, which);
+	};
+	const cancelledAt = cancelled && cancelled.at ? `${cancelled.at}`.slice(0, 16) : '';
 	const resultView = (
 		<div style={{ height: VIEW_HEIGHT, display: 'flex', flexDirection: 'column' }}>
-			<div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+			<div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
 				<XQButton size="small" onClick={() => setView('edit')} disabled={scanning}>← 返回条件</XQButton>
 				<span style={{ fontWeight: 600 }}>{vocab.action}结果</span>
-				{scanning && progress ? (
-					<span style={{ fontSize: 'var(--horosa-fs-small)', opacity: 0.75 }}>扫描中 {vocab.progressUnit === '段' ? `第${progress.done}/${progress.total}段` : `${progress.done}/${progress.total} ${vocab.progressUnit}`} · 已命中 {progress.hits}</span>
+				{scanning ? (
+					<span role="status" style={{ fontSize: 'var(--horosa-fs-small)', opacity: 0.75 }}>{progress ? scanProgressText(progress) : '扫描中…'}</span>
 				) : null}
 				{scanning ? <XQButton size="small" onClick={onCancelScan}>取消</XQButton> : null}
 				<span style={{ flex: 1 }} />
-				{!scanning && results ? (
+				{!scanning && results && cancelled ? (
+					<span className="horosa-zeri-cancelled" style={{ fontSize: 'var(--horosa-fs-small)', color: 'var(--horosa-sev-medium)' }}>
+						已取消{cancelledAt ? ` · 只扫到 ${cancelledAt}` : ''}:{results.length ? `以下 ${results.length} ${vocab.countUnit}只是部分结果` : '此前没有命中'};{vocab.pickHint}
+					</span>
+				) : null}
+				{!scanning && results && !cancelled ? (
 					<span style={{ fontSize: 'var(--horosa-fs-small)', opacity: 0.7 }}>
 						共 {results.length} {vocab.countUnit}{truncated ? '(已达上限截断,请缩小时间段)' : ''};{vocab.pickHint}
 					</span>
 				) : null}
+				{!scanning && results && results.length ? <XQButton size="small" onClick={exportCsv} title="把结果表存成 CSV(表格软件可打开)">导出 CSV</XQButton> : null}
 			</div>
-			{!scanning && scanErr ? <div style={{ color: 'var(--horosa-danger)', fontSize: 'var(--horosa-fs-small)', marginBottom: 8 }}>{scanErr}</div> : null}
+			{!scanning && scanErr ? <div role="alert" style={{ color: 'var(--horosa-danger)', fontSize: 'var(--horosa-fs-small)', marginBottom: 8 }}>{scanErr}</div> : null}
 			{resultsStale ? (
 				<div style={{ color: 'var(--horosa-sev-medium)', background: 'rgba(var(--horosa-gold-rgb), .12)', border: '1px solid rgba(var(--horosa-gold-rgb), .4)', borderRadius: 6, fontSize: 'var(--horosa-fs-small)', padding: '5px 10px', marginBottom: 8 }}>
 					⚠ {vocab.staleWhat}已被修改:下方结果对应「上一次{vocab.action}」——请重新点「{vocab.action}」。
@@ -575,27 +740,34 @@ export default function ZeriWorkbenchShell(props){
 			<div style={{ flex: 1, minHeight: 0, overflowY: 'auto', border: '1px solid var(--horosa-border)', borderRadius: 8 }}>
 				<div style={{ display: 'flex', fontSize: 'var(--horosa-fs-small)', color: 'var(--horosa-text-secondary)', padding: '8px 12px', gap: 10, borderBottom: '1px solid var(--horosa-border)', position: 'sticky', top: 0, background: 'var(--horosa-astro-panel, #fff)', zIndex: 1 }}>
 					<span style={{ width: 36, whiteSpace: 'nowrap' }}>#</span>
-					<span style={{ flex: 1 }}>{vocab.startHeader}</span>
+					{sortHeader('start', vocab.startHeader, { flex: 1 })}
 					<span style={{ flex: 1 }}>{vocab.endHeader}</span>
-					<span style={{ width: 64, whiteSpace: 'nowrap', textAlign: 'right' }}>{school.dayGrain ? '天数' : '时长'}</span>
-					{badge ? <span style={{ width: badge.width, whiteSpace: 'nowrap', textAlign: 'center' }}>{badge.header}</span> : null}
+					{sortHeader('duration', school.dayGrain ? '天数' : '时长', { width: 64, whiteSpace: 'nowrap', textAlign: 'right' })}
+					{badge ? sortHeader('badge', badge.header, { width: badge.width, whiteSpace: 'nowrap', textAlign: 'center' }) : null}
 					<span style={{ width: 64, whiteSpace: 'nowrap', textAlign: 'center' }}>详情</span>
 					<span style={{ width: 52, whiteSpace: 'nowrap', textAlign: 'center' }}>{vocab.previewHeader}</span>{/* 行内「盘」列,表头必须等宽占位 —— 缺列致两 flex 列压窄整行左移 */}
 				</div>
 				{(!results || !results.length) && !scanning ? (
-					<div style={{ padding: 24, color: 'var(--horosa-text-secondary)' }}>{results ? vocab.emptyResult : `尚未${vocab.action}。`}</div>
+					<div style={{ padding: 24, color: 'var(--horosa-text-secondary)' }}>{results ? (cancelled ? '已取消,取消之前没有命中。' : vocab.emptyResult) : `尚未${vocab.action}。`}</div>
 				) : null}
-				{(results || []).map((row, i) => {
+				{indexed.map(({ row, i }) => {
 					const ck = `${scanEpoch || 0}:${i}`;	// 缓存键带扫描代际:重新扫描后旧判读绝不复用
 					const ex = explainMap[ck] || {};
+					const isCurrent = !!(picked && picked.epoch === (scanEpoch || 0) && picked.i === i);
 					return (
-						<div key={i} style={{ borderBottom: '1px dashed var(--horosa-border)' }}>
+						<div key={i} className={isCurrent ? 'horosa-zeri-row-current' : undefined} aria-current={isCurrent ? 'true' : undefined} style={{ borderBottom: '1px dashed var(--horosa-border)' }}>
 							<div style={{ display: 'flex', gap: 10, padding: '9px 12px', alignItems: 'center' }}>
 								<span style={{ width: 36, whiteSpace: 'nowrap', textAlign: 'right', color: 'var(--horosa-text-secondary)', fontSize: 'var(--horosa-fs-small)' }}>{i + 1}</span>
 								<span style={{ flex: 1, fontSize: 'var(--horosa-fs-body)', cursor: 'pointer' }} title={vocab.startTitle}
-									{...pressable(() => onPickInterval(row, 'start'))}>{row.start}</span>
+									{...pressable(() => pickRow(row, i, 'start'))}>
+									{row.start}
+									{isCurrent && picked.which !== 'end' ? <span className="horosa-zeri-row-current-tag">当前盘</span> : null}
+								</span>
 								<span style={{ flex: 1, fontSize: 'var(--horosa-fs-body)', cursor: 'pointer' }} title={vocab.endTitle}
-									{...pressable(() => onPickInterval(row, 'end'))}>{row.end}</span>
+									{...pressable(() => pickRow(row, i, 'end'))}>
+									{row.end}
+									{isCurrent && picked.which === 'end' ? <span className="horosa-zeri-row-current-tag">当前盘</span> : null}
+								</span>
 								<span style={{ width: 64, whiteSpace: 'nowrap', textAlign: 'right', fontSize: 'var(--horosa-fs-body)' }}>{durationCell(row)}</span>
 								{badge ? (
 									<span style={{ width: badge.width, whiteSpace: 'nowrap', textAlign: 'center', fontSize: 'var(--horosa-fs-small)' }}>
@@ -603,13 +775,15 @@ export default function ZeriWorkbenchShell(props){
 									</span>
 								) : null}
 								<span style={{ width: 64, whiteSpace: 'nowrap', textAlign: 'center' }}>
-									<XQButton size="small" onClick={() => {
+									<XQButton size="small" aria-expanded={expandKey === ck} onClick={() => {
 										if(expandKey === ck){ setExpandKey(null); return; }
 										setExpandKey(ck);
 										if(!explainMap[ck] && typeof onExplain === 'function'){
 											setExplainMap((mp) => ({ ...mp, [ck]: { loading: true } }));
 											Promise.resolve().then(() => onExplain(row)).then((rsp) => {
-												setExplainMap((mp) => ({ ...mp, [ck]: { tree: rsp && rsp.tree } }));
+												// 判读给不出树(本地引擎排不出盘之类)时带回原因:照样显示,不只剩一行说明
+												const tree0 = rsp && rsp.tree;
+												setExplainMap((mp) => ({ ...mp, [ck]: tree0 ? { tree: tree0 } : { err: explainErrText(rsp && rsp.err) } }));
 											}).catch((e) => {
 												setExplainMap((mp) => ({ ...mp, [ck]: { err: (e && e.message) || '判读失败' } }));
 											});
@@ -635,73 +809,12 @@ export default function ZeriWorkbenchShell(props){
 		</div>
 	);
 
-	const onImportFile = (e) => {
-		const file = e.target.files && e.target.files[0];
-		e.target.value = '';
-		if(!file){ return; }
-		const reader = new FileReader();
-		reader.onload = () => {
-			const r = store.importSchemes(reader.result);
-			setSchemeMsg(r.ok ? `已导入 ${r.added} 个方案(同名覆盖)` : `导入失败:${r.msg}`);
-			setSchemeTick(schemeTick + 1);
-		};
-		reader.readAsText(file);
-	};
-
 	const schemesView = (
-		<div style={{ height: VIEW_HEIGHT, display: 'flex', flexDirection: 'column' }}>
-			<div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-				<XQButton size="small" onClick={() => { setView('edit'); setSchemeMsg(''); }}>← 返回条件</XQButton>
-				<span style={{ fontWeight: 600 }}>方案管理</span>
-				<span style={{ flex: 1 }} />
-				{/* 统一按钮件 + 隐藏的文件框(此前手写 span.ant-btn:字偏高、键盘够不到) */}
-				<input ref={importInputRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onImportFile} />
-				<XQButton size="small" onClick={() => { if(importInputRef.current){ importInputRef.current.value = ''; importInputRef.current.click(); } }}>导入方案(JSON)</XQButton>
-				<XQButton size="small" disabled={!schemes.length}
-					onClick={() => downloadJson(store.exportSchemes(), `${school.name}方案_${new Date().toISOString().slice(0, 10)}.json`)}>
-					导出全部(JSON)
-				</XQButton>
-			</div>
-			{schemeMsg ? <div style={{ fontSize: 'var(--horosa-fs-small)', marginBottom: 8, opacity: 0.8 }}>{schemeMsg}</div> : null}
-			<div style={{ flex: 1, minHeight: 0, overflowY: 'auto', border: '1px solid var(--horosa-border)', borderRadius: 8 }}>
-				<div style={{ display: 'flex', fontSize: 'var(--horosa-fs-small)', color: 'var(--horosa-text-secondary)', padding: '8px 12px', gap: 10, borderBottom: '1px solid var(--horosa-border)' }}>
-					<span style={{ flex: 1 }}>方案名</span>
-					<span style={{ width: 150, whiteSpace: 'nowrap' }}>保存时间</span>
-					<span style={{ width: 70, whiteSpace: 'nowrap', textAlign: 'right' }}>条件数</span>
-					<span style={{ width: 250, whiteSpace: 'nowrap', textAlign: 'right' }}>操作</span>
-				</div>
-				{!schemes.length ? <div style={{ padding: 24, color: 'var(--horosa-text-secondary)' }}>暂无已存方案——条件页底部「保存方案」。</div> : null}
-				{schemes.map((s) => (
-					<div key={s.id} style={{ display: 'flex', gap: 10, padding: '8px 12px', alignItems: 'center', borderBottom: '1px dashed var(--horosa-border)' }}>
-						{renameId === s.id ? (
-							<span style={{ flex: 1, display: 'inline-flex', gap: 6 }}>
-								<XQInput size="small" value={renameText} style={{ flex: 1 }} onChange={(e) => setRenameText(e.target.value)} />
-								<XQButton size="small" type="primary" onClick={() => {
-									const r = store.renameScheme(s.id, renameText);
-									setSchemeMsg(r.ok ? '已重命名' : r.msg);
-									setRenameId(null);
-									setSchemeTick(schemeTick + 1);
-								}}>存</XQButton>
-								<XQButton size="small" onClick={() => setRenameId(null)}>取消</XQButton>
-							</span>
-						) : (
-							<span style={{ flex: 1, fontWeight: 600 }}>{s.name}</span>
-						)}
-						<span style={{ width: 150, whiteSpace: 'nowrap', fontSize: 'var(--horosa-fs-small)', opacity: 0.7 }}>{(s.savedAt || '').replace('T', ' ').slice(0, 16)}</span>
-						<span style={{ width: 70, whiteSpace: 'nowrap', textAlign: 'right', fontSize: 'var(--horosa-fs-small)' }}>{(s.tree && s.tree.children && s.tree.children.length) || 0}</span>
-						<span style={{ width: 250, whiteSpace: 'nowrap', textAlign: 'right', display: 'inline-flex', gap: 6, justifyContent: 'flex-end' }}>
-							<XQButton size="small" type="primary" onClick={() => { applyScheme(s); setView('edit'); }}>载入</XQButton>
-							<XQButton size="small" onClick={() => { setRenameId(s.id); setRenameText(s.name); }}>改名</XQButton>
-							<XQButton size="small" onClick={() => downloadJson(store.exportSchemes([s.id]), `${school.name}方案_${s.name}.json`)}>导出</XQButton>
-							<XQButton size="small" danger onClick={() => { store.deleteScheme(s.id); setSchemeTick(schemeTick + 1); }}>删除</XQButton>
-						</span>
-					</div>
-				))}
-			</div>
-			<div style={{ fontSize: 'var(--horosa-fs-caption)', color: 'var(--horosa-text-secondary)', marginTop: 8 }}>
-				导出为 JSON 可跨设备/跨用户分享;导入同名方案以文件内容覆盖本地。
-			</div>
-		</div>
+		<ZeriSchemeManager store={store} exportBaseName={school.name} height={VIEW_HEIGHT}
+			onApply={(rec, how) => { applyScheme(rec, how); setView('edit'); }}
+			describe={describeScheme} summarize={summarizeTree} actionLabel={vocab.action}
+			allLabel={school.dayGrain ? '连时间范围载入' : vocab.allLoadLabel}
+			onBack={() => setView('edit')} />
 	);
 
 	const closePreview = () => setPreviewRow(null);

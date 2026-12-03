@@ -74,7 +74,7 @@ describe('portal 层 astro 变量与作用域内定义等价', ()=>{
 	});
 
 	it('同一组也挂在根上(作用域与 portal 之外的页面同样解析得到;暗色基线 :root、亮色覆盖 :root[light])', ()=>{
-		// 回归原案:金融「食与月相」日数徽标写 var(--horosa-astro-gold),不在任何作用域里 → 声明作废、退回继承的 antd 缺省黑,暗底黑字
+		// 回归原案:浮层里的日数徽标写 var(--horosa-astro-gold),不在任何作用域里 → 声明作废、退回继承的 antd 缺省黑,暗底黑字
 		const darkIdx = LESS.indexOf(PORTAL_DARK);
 		const darkHead = LESS.slice(Math.max(0, darkIdx - 400), darkIdx);
 		expect(darkHead).toMatch(/\n\s*:root,\s*\n\s*\.ant-drawer,/);

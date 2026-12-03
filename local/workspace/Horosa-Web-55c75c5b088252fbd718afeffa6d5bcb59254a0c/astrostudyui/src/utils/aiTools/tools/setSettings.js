@@ -1,8 +1,9 @@
-import { SETTING_FACETS, validateFacetValues, snapshotFacet, applyFacetValues, preparePageFacet, describeFacet, captureWrittenValues, techniqueScopeNote, planMountWrite, planChartZoneForGeo, planSettingsWrite, settingsChangedKeys } from '../settingsFacets';
+import { SETTING_FACETS, expandSchoolPresetValues, validateFacetValues, snapshotFacet, applyFacetValues, preparePageFacet, describeFacet, captureWrittenValues, techniqueScopeNote, planMountWrite, planChartZoneForGeo, planSettingsWrite, settingsChangedKeys } from '../settingsFacets';
 import { getStore } from '../../storageutil';
 import { resolvePlaceOffline } from '../normalize/place';
 import { castInputRejectMessage, pageCastTechnique } from '../castInputKeys';
 import { GUIDE } from './_shared';
+import { getTechniqueSettingsCurrentDefaults, getMountTechniqueDefault, composeTechniqueDraft, linkExplicitTechniqueValues } from '../../techniqueMountSettings';
 import { settingFacetTitle, settingTechniqueTitle, settingItemNamer } from '../settingNames';
 
 // 审批卡与执行后的回包 / 动作条摘要 / 账本给用户看:设置面与技法用中文名,键名换成设置项名称、档值换成档名(找不到时才退回原值);
@@ -17,12 +18,30 @@ function noChangeOf(args, v, placeResult){
 	return { ok: false, code: 'E_SETTING_NO_CHANGE', message: `「${settingFacetTitle(args.facet, args.technique)}」设置没有变化(写的就是现值 / 删的项本来就没有),未写入` };
 }
 
+// facet=chart 的 schoolPreset:展开成八维再校验;容许度表随后挂回(它不是单独可写的键)。回 { v } 或 { v: 校验失败 }
+function validateWithPreset(args){
+	if(args.facet === 'mount'){
+		// 写挂载默认也按「亲手改」套联动(与挂载齿轮里亲手改同一规则):联动改到的键并进本次写入,写前快照 / 预览 / 撤销都带上
+		const v = validateFacetValues(args.facet, args.technique, args.values);
+		if(!v.ok){ return { v }; }
+		const base = composeTechniqueDraft(args.technique, getTechniqueSettingsCurrentDefaults(args.technique), getMountTechniqueDefault(args.technique) || {});
+		const lk = linkExplicitTechniqueValues(args.technique, base, v.values);
+		return { v: lk.linked.length ? { ...v, values: lk.values } : v };
+	}
+	if(args.facet !== 'chart'){ return { v: validateFacetValues(args.facet, args.technique, args.values) }; }
+	const ex = expandSchoolPresetValues(args.values);
+	if(!ex.ok){ return { v: { ok: false, code: ex.code, badKey: ex.badKey, message: ex.message } }; }
+	const v = validateFacetValues(args.facet, args.technique, ex.values);
+	if(!v.ok || !ex.preset){ return { v }; }
+	return { v: { ...v, values: { ...v.values, orbs: ex.orbs } }, preset: ex.preset };
+}
+
 export default {
 	name: 'set_settings',
 	level: 'additive',
 	category: 'settings',
 	undoKind: 'restore-settings',
-	description: `修改排盘口径或显示偏好(chart=当前盘口径 / mount=某技法的 AI 挂载默认 / app=全局显示偏好 / classical=古典占星全局参数 / technique=技法本地设置 / page=技法页保存的排盘设置,technique 填页键如 liureng / dunjia / taiyi)。${GUIDE}:仅当用户明确要求改设置时调用,先用 describe_settings 取合法键值;一次调用要么全部生效要么全部拒绝;不会删除档案;chart 面改地点(place 或 gpsLat+gpsLon)与页面换地点一致:时区随之换成该地在盘上日期的时区(钟面时刻不变),撤销一并还原;mount 面某个值传 null = 只把同类默认里的这一项删掉(回到不设;删完为空时拒绝,整个恢复默认请用户在挂载设置里点),「随流派」项的空串另有含义(见 describe_settings 的提示);起卦输入(种子 / 报数 / 起例模式 / 牌阵等;mount 与 page 面同一张表)不能写具体值,只能删掉(mount 面传 null)或写回「自动」那一档(见 describe_settings 的提示);密钥、模型接口、备份不在此面。撤销只还原本次改的键,且这些键之后被改过就不自动恢复;mount 面删键的撤销要求同类默认整张之后没再变过(之后同一技法又改过,请倒序撤)。`,
+	description: `修改排盘口径或显示偏好(chart=当前盘口径 / mount=某技法的 AI 挂载默认 / app=全局显示偏好 / classical=古典占星全局参数 / technique=技法本地设置 / page=技法页保存的排盘设置,technique 填页键如 liureng / dunjia / taiyi)。${GUIDE}:仅当用户明确要求改设置时调用,先用 describe_settings 取合法键值;一次调用要么全部生效要么全部拒绝;不会删除档案;chart 面改地点(place 或 gpsLat+gpsLon)与页面换地点一致:时区随之换成该地在盘上日期的时区(钟面时刻不变),撤销一并还原;mount 面某个值传 null = 只把同类默认里的这一项删掉(回到不设;删完为空时拒绝,整个恢复默认请用户在挂载设置里点),「随流派」项的空串另有含义(见 describe_settings 的提示);起卦输入(种子 / 报数 / 起例模式 / 牌阵等;mount 与 page 面同一张表)不能写具体值,只能删掉(mount 面传 null)或写回「自动」那一档(见 describe_settings 的提示);密钥、模型接口、备份不在此面。撤销只还原本次改的键,且这些键之后被改过就不自动恢复;mount 面删键的撤销要求同类默认整张之后没再变过(之后同一技法又改过,请倒序撤)。。chart 面另认 schoolPreset(流派预设键或档名,如 ptolemy / Valens):一次把当前盘的黄道 / 宫制 / 界 / 三分 / 点反转 / 区分缓冲 / 点公式 / 相位容许度切成那一档(与星盘页「流派预设」下拉同一张表),一次撤销;不能与这几项同一次给`,
 	inputSchema: {
 		type: 'object', additionalProperties: false, required: ['facet', 'values'],
 		properties: {
@@ -33,14 +52,14 @@ export default {
 	},
 	async snapshot(args){
 		if(args.facet === 'page'){ await preparePageFacet(args.technique); }   // 页面面 schema 惰性载入
-		const v = validateFacetValues(args.facet, args.technique, args.values);
+		const { v } = validateWithPreset(args);
 		if(!v.ok){ return null; }
 		return snapshotFacet(args.facet, args.technique, Object.keys(v.values));
 	},
 	// 写前预览:当前值 → 改后值(只含本次要改的键;纯读)
 	async preview(args){
 		if(args.facet === 'page'){ await preparePageFacet(args.technique); }
-		const v = validateFacetValues(args.facet, args.technique, args.values);
+		const { v } = validateWithPreset(args);
 		if(!v.ok){ return null; }
 		const keys = Object.keys(v.values).sort();
 		let placeResult = null;   // 按地名写:预览解析出的地名(无变化判定与执行同一份写入计划要它)
@@ -142,7 +161,7 @@ export default {
 	// 无变化预检(注册表在审批前、执行前都经它;纯读):判得出「这次什么也不会改」就回最终结果,不弹审批卡、不进账本
 	async noChange(args){
 		if(args.facet === 'page'){ await preparePageFacet(args.technique); }
-		const v = validateFacetValues(args.facet, args.technique, args.values);
+		const { v } = validateWithPreset(args);
 		if(!v.ok){ return null; }
 		let placeResult = null;
 		if(args.facet === 'chart' && v.values.place !== undefined){
@@ -153,13 +172,14 @@ export default {
 	},
 	async run(args){
 		if(args.facet === 'page'){ await preparePageFacet(args.technique); }
-		const v = validateFacetValues(args.facet, args.technique, args.values);
+		const { v } = validateWithPreset(args);
 		if(!v.ok){
 			if(v.castInput){
 				const castTech = args.facet === 'page' ? pageCastTechnique(args.technique) : args.technique;
 				return { ok: false, code: v.code, message: `${castInputRejectMessage(castTech, [v.badKey], { label: settingTechniqueTitle(args.facet, args.technique), facet: args.facet })}(整体未写入)` };
 			}
 			// 只读项的拒绝回包带上它在 describe 里的提示(该怎么改),不用再 describe 一次才知道
+			if(v.message && v.badKey === 'schoolPreset' || (v.message && args.facet === 'chart' && args.values && Object.prototype.hasOwnProperty.call(args.values, 'schoolPreset'))){ return { ok: false, code: v.code || 'E_SETTING_VALUE_INVALID', message: `${v.message}(整体未写入)` }; }
 			return { ok: false, code: v.code || 'E_SETTING_VALUE_INVALID', message: v.badKey ? `键「${v.badKey}」${v.code === 'E_SETTING_KEY_NOT_ALLOWED' ? '不在可改白名单' : '取值不在允许范围'}(整体未写入,请先 describe_settings)${v.hint ? `:${v.hint}` : ''}` : (v.message || '设置校验失败') };
 		}
 		const before = snapshotFacet(args.facet, args.technique, Object.keys(v.values));

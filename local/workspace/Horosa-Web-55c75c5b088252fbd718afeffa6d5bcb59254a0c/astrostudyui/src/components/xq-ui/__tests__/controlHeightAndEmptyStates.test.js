@@ -22,7 +22,7 @@ describe('搜索框(带清除钮)与搜索钮同高、暗色不发灰', ()=>{
 	});
 	it('搜索钮图标色随主题;暗色下搜索钮是平底', ()=>{
 		expect(less).toMatch(/\.xq-search\.ant-input-search > \.ant-input-group > \.ant-input-group-addon:last-child \.ant-input-search-button:not\(\.ant-btn-primary\) \{\s*color: var\(--horosa-text-soft\);/);
-		expect(less).toMatch(/:root\[data-horosa-appearance='dark'\] \.xq-search\.ant-input-search \.ant-input-group-addon \.ant-btn:not\(\.ant-btn-primary\) \{\s*background: var\(--horosa-astro-panel, #090b0e\);/);
+		expect(less).toMatch(/:root\[data-horosa-appearance='dark'\] \.xq-search\.ant-input-search \.ant-input-group-addon \.ant-btn:not\(\.ant-btn-primary\) \{\s*background: var\(--horosa-astro-panel, #161410\);/);
 	});
 });
 

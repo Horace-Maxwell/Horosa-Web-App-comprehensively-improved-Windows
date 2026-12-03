@@ -4,7 +4,7 @@
 // 规则:① 计算层(utils 下名字带 Engine 的引擎件、src/divination/**)与工具层(utils/aiTools/**)不许导入 scriptMode,
 //   也不许绕过它直接导入 scriptConvert 的比对算法 / 转换器(scriptMatch / hantConverter / hantRules);
 //   需要繁简都认的比对经 scriptNeutralMatch(只用 anyScript 档 = 与界面档位无关,不另写算法);
-//   ② 远端检索写法的两处直调方(名人库 utils/astrodata/**、玄史 services/xuanshi.js)只许从 scriptMode 取
+//   ② 远端检索写法的三处直调方(名人库 utils/astrodata/**、玄史 services/xuanshi.js、典籍 services/dianji.js)只许从 scriptMode 取
 //   与界面档位无关的两件(ensureScriptConverter / scriptQueryVariants),且每次调 scriptQueryVariants 都带 anyScript: true;
 //   ③ 全 src 里只有 scriptMode 与 scriptConvert 自身导入 scriptConvert 的算法件(其余一律经 scriptMode / scriptNeutralMatch);
 //   ④ 同一份档案、同一个查询词,list_records 在简体界面、繁体界面给出同一结果。
@@ -30,7 +30,7 @@ const IMPORTS_SCRIPT_MODE = new RegExp(`${IMPORT_HEAD}scriptMode['"]`);
 const IMPORTS_SCRIPT_CONVERT = new RegExp(`${IMPORT_HEAD}(?:scriptConvert\/)?(?:scriptMatch|hantConverter|hantRules)(?:\.js)?['"]`);
 const IMPORTS_SCRIPT_LAYER = new RegExp(`${IMPORTS_SCRIPT_MODE.source}|${IMPORTS_SCRIPT_CONVERT.source}`);
 // 远端检索写法的直调方(不对着屏幕检索):只许取这两件,且 scriptQueryVariants 恒带 anyScript: true
-const REMOTE_VARIANT_CALLERS = ['utils/astrodata', 'services/xuanshi.js'];
+const REMOTE_VARIANT_CALLERS = ['utils/astrodata', 'services/xuanshi.js', 'services/dianji.js'];
 const REMOTE_ALLOWED = ['ensureScriptConverter', 'scriptQueryVariants'];
 
 describe('导入边界', ()=>{

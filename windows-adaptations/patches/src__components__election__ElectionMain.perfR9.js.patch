@@ -1,16 +1,16 @@
 diff --git a/astrostudyui/src/components/election/ElectionMain.js b/astrostudyui/src/components/election/ElectionMain.js
-index 6490d672..d38695eb 100644
+index 9f585826..b143cc84 100644
 --- a/astrostudyui/src/components/election/ElectionMain.js
 +++ b/astrostudyui/src/components/election/ElectionMain.js
-@@ -23,6 +23,7 @@ import { SIGNS, SIGN_ORDER } from '../../divination/data/signs';
+@@ -24,6 +24,7 @@ import { SIGNS, SIGN_ORDER } from '../../divination/data/signs';
  import { definePageSettings } from '../../utils/pageSettingsStore';
  import { shellFieldSchema, seedShellFromSaved } from '../../utils/divinationShellSettings';
  import { toSlashDate, civilDateStrOfJdn, civilJdnOfDateStr } from '../../utils/dateStrSafe';
 +import { markPanelReady } from '../../utils/perfMark';
+ import { getLocalChart } from '../../utils/localcharts';
  import IsoDateTimeField from '../comp/IsoDateTimeField';   // 日期 / 时刻走全站时间组件(不用系统原生日期框)
  
- const Option = XQSelect.Option;
-@@ -506,6 +507,13 @@ class ElectionMain extends Component{
+@@ -642,6 +643,13 @@ class ElectionMain extends Component{
  	}
  
  	renderRight({ chart, extra }){
@@ -21,6 +21,6 @@ index 6490d672..d38695eb 100644
 +			this._readyChart = chart;
 +			markPanelReady('auxchart');
 +		}
- 		return <ElectionJudgment chart={chart} topicId={extra.topicId || 'marriage'} westSchool={extra.westSchool || 'modern_main'} surgeryPart={extra.surgeryPart || null} crisisBase={extra.crisisBase || null} electionParams={extra.electionParams || null} tradeSide={extra.tradeSide || ''} talismanStar={extra.talismanStar || null} surgeryPartOpposite={!!extra.surgeryPartOpposite} natalFacts={this.state.natalFacts} mundaneSet={this.state.mundaneSet} returnSet={this.state.returnSet} pdHits={this.state.pdHits} />;
+ 		return <ElectionJudgment chart={chart} topicId={extra.topicId || 'marriage'} westSchool={extra.westSchool || 'modern_main'} surgeryPart={extra.surgeryPart || null} crisisBase={extra.crisisBase || null} electionParams={extra.electionParams || null} tradeSide={extra.tradeSide || ''} talismanStar={extra.talismanStar || null} surgeryPartOpposite={!!extra.surgeryPartOpposite} natalFacts={this.liveNatalFacts()} mundaneSet={this.liveMundaneSet()} returnSet={this.liveReturnSet()} pdHits={this.livePdHits()} />;
  	}
  

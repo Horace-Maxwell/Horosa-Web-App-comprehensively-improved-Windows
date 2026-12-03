@@ -49,7 +49,7 @@ export function buildGeomancySnapshotText(result){
 		// 传本对齐新增:图形入宫三式 / 上升三源 / 起卦诸法
 		house_placement: { angular: '入宫=四正入宫(四果宫取合成卦)', golden_dawn: '入宫=近世学派置换' },
 		asc_source: { fresh_points: '上升=另起四行点', judge_figure: '上升=取法官之图' },
-		cast_method: { numbers: '起卦=报数(十六数奇偶定爻)', dice: '起卦=掷骰子', coins: '起卦=抛硬币',
+		cast_method: { numbers: '起卦=报数(十六数奇偶定爻)', time: '起卦=时间起卦(起卦时刻定盘)', dice: '起卦=掷骰子', coins: '起卦=抛硬币',
 			sand: '起卦=沙痕点点', tablets: '起卦=掷片' },
 	};
 	Object.keys(GNAME).forEach((k)=>{ const hit = GNAME[k][gs[k]]; if(hit){ tb.push(hit); } });
@@ -356,6 +356,7 @@ export async function buildGeomancySnapshotForFields(fields, opts){
 		// 传本对齐:图形入宫(齿轮可选)/报数所报之数/行星地占盘四键亦须随档复算,否则 AI 复算出的盘与界面两样
 		let housePlacement = o.housePlacement;
 		let castNumbers = o.castNumbers;
+		let castMethod = o.castMethod;
 		let planetaryChart = o.planetaryChart;
 		let planetaryChartZodiac = o.planetaryChartZodiac;
 		let planetaryChartNodes = o.planetaryChartNodes;
@@ -373,6 +374,7 @@ export async function buildGeomancySnapshotForFields(fields, opts){
 				if(quesitedHouse === undefined || quesitedHouse === null){ quesitedHouse = so.quesitedHouse; }
 				if(housePlacement === undefined){ housePlacement = so.housePlacement; }
 				castNumbers = so.castNumbers;
+				castMethod = so.castMethod;
 				if(planetaryChart === undefined){ planetaryChart = so.planetaryChart; }
 				if(planetaryChartZodiac === undefined){ planetaryChartZodiac = so.planetaryChartZodiac; }
 				if(planetaryChartNodes === undefined){ planetaryChartNodes = so.planetaryChartNodes; }
@@ -422,6 +424,13 @@ export async function buildGeomancySnapshotForFields(fields, opts){
 			if(planetaryChartExtras){ payload.planetaryChartExtras = true; }
 		}
 		if(payload.seedMode === 'manual'){ payload.seed = seed || 0; }
+		// 时间起卦的存档(起卦法 time_seed + 当时定下的种子):按「时间起卦」回放 —— 同一随机序列(盘不变),判读里如实写起卦法是时间
+		if(castMethod === 'time_seed' && payload.castMethod !== 'numbers' && Number.isInteger(Number(seed)) && `${seed}` !== ''){
+			delete payload.seed;
+			payload.seedMode = 'time_seed';
+			payload.castMethod = 'time';
+			payload.timeSeed = Number(seed);
+		}
 		const result = await postGeomancy('reading', payload);
 		return buildGeomancySnapshotText(result);
 	}catch(e){ return ''; }

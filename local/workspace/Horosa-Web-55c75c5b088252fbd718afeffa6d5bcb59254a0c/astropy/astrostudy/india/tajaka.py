@@ -829,9 +829,8 @@ def patyayini_dasa(planet_lons, lagna_lon, year_days=None, lagna_point='degree')
     相邻差 = patyamsa，期长(日) = 年长 × patyamsa / Σpatyamsa（Σ = 最大 krisamsa）。
 
     输入：年度盘七曜黄经 + lagna 黄经。返回 {'order':[{ref,krisamsa,patyamsa,days}], 'totalDays'}。
-    第一项(最小 krisamsa)的 patyamsa = 其自身 krisamsa(Charak《Textbook of
-    Varshaphala》p.47「The dasha lord with the minimum Krishamshas has the same value for its Patyamshas」;
-    Raman《Varshaphal》Art.49「not omitting the position of the planet having the lowest number of degrees」),
+    第一项(最小 krisamsa)的 patyamsa = 其自身 krisamsa(Tajaka 年运通行口径:度数最小的那颗星不略去,
+    其 Patyamsa 与自身 Krishamsa 相同),
     故 Σpatyamsa = 最大 krisamsa(与本 docstring 首句一致)。此前首项取 0、Σ = max − min,座内度数最小者恒 0 天。
     """
     year_len = _TAJAKA_YEAR_DAYS if year_days is None else float(year_days)

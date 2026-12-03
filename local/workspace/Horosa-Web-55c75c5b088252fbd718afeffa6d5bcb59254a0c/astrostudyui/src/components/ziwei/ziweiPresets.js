@@ -5,9 +5,9 @@
 // 一个 preset = { sihua(=ZWSchool.school), + ZWEngineOptions 字段(含亮度源 + 6 显示 overlay 开关) }。
 // 注:taiSuiRelatives(数组)不入 preset 比较(值型 === 无法比数组);由用户单独维护。
 const D = {
-	daxianSpan: 10, tianmaBasis: 'month', starSet: 'full', sanPan: 'tian', shangShi: 'fixed',
+	daxianSpan: 10, tianmaBasis: 'year', starSet: 'full', sanPan: 'tian', shangShi: 'fixed',
 	leapMonth: 'mid_split', lateZi: 'global', yearBoundary: 'lunar_1_1', huoling: 'sanhe', kongNaming: 'modern',
-	brightnessSource: 'zi_jian', lifeMasterBy: 'year_branch', liuYueBasis: 'doujun', liunianSihuaGan: 'year_gan', changshengStart: 'shui_tu', changshengDirection: 'yinyang', kuiYue: 'jia_wu_geng', kongwangStyle: 'double', xiaoxianMode: '0',
+	brightnessSource: 'zi_jian', lifeMasterBy: 'ming_branch', liuYueBasis: 'doujun', liunianSihuaGan: 'year_gan', changshengStart: 'shui_tu', changshengDirection: 'yinyang', kuiYue: 'jia_wu_geng', kongwangStyle: 'double', xiaoxianMode: '0',
 	flowLuanXi: false, flowHuoLing: false, flowShenshaOnChart: false, childLimit: false, zhongxian: false, huoPan: false, qishuWei: false, borrowPalace: false, taiSuiRuGua: false,
 };
 
@@ -15,8 +15,8 @@ export const ZIWEI_SCHOOL_PRESETS = {
 	sanhe:     { label: '三合派(通用)', sihua: 'beipai', ...D },
 	feixing:   { label: '飞星派', sihua: 'beipai', ...D },                       // 排盘同三合,读法走四化盘
 	zhongzhou: { label: '中州派', sihua: 'zhongzhou', ...D, shangShi: 'yinyang', borrowPalace: true },// 中州四化+天伤阴阳互换+借宫安星;亮度=默认表(基表即中州五档口径,血统金标钉死),配任何新源都是死选项
-	qintian:   { label: '钦天派', sihua: 'beipai', ...D, daxianSpan: 'ju' },      // 大限=局数年
-	quanshu:   { label: '全书派', sihua: 'quanshu', ...D, brightnessSource: 'quanshu' },  // 《全书》四化(庚天同科/壬天府科)+《全书》煞星亮度改订(修「选全书派不切全书亮度」接线洞)
+	qintian:   { label: '钦天派', sihua: 'beipai', ...D },                       // 排盘同三合,读法走四化象(据所见近人的钦天四化讲义整理本,原书未见,钦天四化也是十年一运;「局数年」并非钦天之说)
+	quanshu:   { label: '全书派', sihua: 'quanshu', ...D, brightnessSource: 'quanshu', changshengDirection: 'gender' },  // 《全书》四化(壬天府科;庚「日武阴同」与通行同)+《全书》煞星亮度改订(修「选全书派不切全书亮度」接线洞)+ 长生男顺女逆(《全书》卷二)
 	heluo:     { label: '河洛派', sihua: 'beipai', ...D, starSet: 'north18', qishuWei: true },    // 精简18星+气数位一六共宗
 	ziyun:     { label: '紫云派', sihua: 'beipai', ...D, taiSuiRuGua: true },     // 三合 base + 太岁入卦
 	shenshi:   { label: '沈氏派', sihua: 'beipai', ...D, zhongxian: true },       // 三合 base + 三限法2.5年
@@ -38,6 +38,17 @@ export function presetMatches(preset, school, opts){
 	if(!p){ return false; }
 	if(p.sihua !== school){ return false; }
 	return OPT_KEYS.every((k)=>p[k] === opts[k]);
+}
+
+// 旧版预设组合(只用于升级迁移):天马 / 命主缺省改按《全书》、钦天派改十年一限、全书派长生改男顺女逆之前,
+// 每个预设套出来的是 { ...该预设现值, 月马, 生年支命主, 及下表各自的旧值 }
+const LEGACY_PRESET_COMMON = { tianmaBasis: 'month', lifeMasterBy: 'year_branch' };
+const LEGACY_PRESET_EXTRA = { qintian: { daxianSpan: 'ju' }, quanshu: { changshengDirection: 'yinyang' } };
+export function legacyPresetMatches(preset, school, opts){
+	const p = ZIWEI_SCHOOL_PRESETS[preset];
+	if(!p || !opts || p.sihua !== school){ return false; }
+	const legacy = { ...p, ...LEGACY_PRESET_COMMON, ...(LEGACY_PRESET_EXTRA[preset] || {}) };
+	return OPT_KEYS.every((k)=>legacy[k] === opts[k]);
 }
 
 // 给定当前 school+opts + 用户上次所选 preset(消歧三合/飞星等同源组),返回应显示的 preset key(不匹配→'custom')。

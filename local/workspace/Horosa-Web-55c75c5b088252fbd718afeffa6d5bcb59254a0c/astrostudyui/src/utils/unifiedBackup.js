@@ -29,7 +29,7 @@ import JSZip from 'jszip';
 import { isSecretStore, redactSecretRecord } from './aiSecretStores';
 import { exportLocalChartsBackup, importLocalChartsBackup, previewLocalChartsBackup, validateLocalChartsBackup, backfillLocalChartsMissingField, countLocalChartsMissingField, getLocalChart, getLocalChartsStoreHealth } from './localcharts';
 import { exportLocalCasesBackup, importLocalCasesBackup, previewLocalCasesBackup, validateLocalCasesBackup, getLocalCase, getLocalCasesStoreHealth } from './localcases';
-import { safeLocalStorageGet, safeLocalStorageSet, safeLocalStorageRemove } from './safeStorage';
+import { safeLocalStorageGet, safeLocalStorageSet, safeLocalStorageRemove, archiveCorruptStorageValue } from './safeStorage';
 import { planNewChartSeedsRestore, applyNewChartSeedsRestorePlan, NEW_CHART_SEEDS_RECORD_MISSING_KEY } from './newChartSeeds';
 import { recordStorePersisted } from './recordStoreNotice';
 import { backfillRevisionsMissingField } from './recordRevisions';
@@ -37,11 +37,15 @@ import { trashEntryLive, TRASH_CAP } from './localRecordStore';
 import { mirrorZiweiCustomTable } from './ziweiCustomTablesPersist';
 import { mirrorShadowWrite } from './shadowMirror';
 import { classifyStorageKey, collectBackupKeys } from './storageKeyRegistry';
-import { AI_ANALYSIS_STORES, AI_BACKUP_EXCLUDED_STORES, listStoreRecords, getStoreRecord, putStoreRecord, getAiStoreHealth, probeAiStoreHealth } from './aiAnalysisStore';
+import { AI_ANALYSIS_STORES, AI_BACKUP_EXCLUDED_STORES, listStoreRecords, getStoreRecord, putStoreRecord, mergeStoreRecord, getAiStoreHealth, probeAiStoreHealth } from './aiAnalysisStore';
+import { DIANJI_BOOK_TAG, isBookBodyMaterial, DIANJI_CITE_SEQ_KEY, BOOK_BODY_FIELDS, bookHasBody, bodyDonorMatches, withBookBodyFrom } from './dianjiBookTag';
+import { reconcileRestoredCite, renumberCiteMarks } from './dianjiReanchor';
 import { flushStorageWrites, dropPendingStorageWrite } from './deferredStorage';
 import { settleBootChartSnapshotAfterRestore } from './bootChartRestore';
 import { observeBackupHealth, storeHealthKind, settleBackupIncidentAfterRestore } from './backupIncident';
 import { buildManifestChecksums, verifyManifestChecksums, sha256Hex } from './backupChecksum';
+import { mergeArrayLists, capLocalFirst } from './unifiedBackup/listMerge';
+export { RESTORE_COMBINER_NAMES, RESTORE_ACCEPT_NAMES, RESTORE_NORMALIZER_NAMES, reidDuplicateIds, restoreMergeIdentities } from './unifiedBackup/listMerge';
 
 export const UNIFIED_BACKUP_FORMAT = 'horosa-unified-backup';
 export const UNIFIED_BACKUP_VERSION = 2;
@@ -331,9 +335,32 @@ export function buildUnifiedBackupManifest(){
 	};
 }
 
+// 藏书(典籍页「我的藏书」= 资料库里由文件读进来的条目,在典籍页加的与 AI 分析资料库上传的同一份;判据单源 dianjiBookTag.isBookBodyMaterial)正文:原文件(originBlob)+ 抽出的文字。
+// 体积大时导出前让用户选带不带正文;不带 = 只留书目、指纹(fileHash / textHash)与划线批注,记 bodyOmitted —— 恢复后这本书标明
+// 「正文没随备份」,重新添加同一文件即补回正文(恢复不覆盖本机已有的同 id 条目,本机有正文的不受影响;本机那本没带正文、
+// 包里同一个文件带着正文的,恢复时补回)。正文字段清单单源 dianjiBookTag.BOOK_BODY_FIELDS(单独恢复 AI 工作区保留本机正文用同一份)。
+export const BOOK_MATERIAL_TAG = DIANJI_BOOK_TAG;
+export const BOOK_BODY_ASK_BYTES = 20 * 1024 * 1024;
+const isBookMaterial = isBookBodyMaterial;   // 与「我的藏书」列表同一条:文件读进来的资料(典籍页 / AI 分析资料库上传的都算),或带「藏书」标签的
+export function stripBookBody(rec){
+	if(!isBookMaterial(rec)){ return rec; }
+	const out = { ...rec, bodyOmitted: true };
+	BOOK_BODY_FIELDS.forEach((k)=>{ delete out[k]; });
+	return out;
+}
+// 藏书正文大约多少字节(按 JSON 里的字符数估:中文正文 / base64 都按一字一字节以上算,宁大勿小)
+export async function estimateBookBodyBytes(){
+	try{
+		const list = await listStoreRecords(AI_ANALYSIS_STORES.materials);
+		return (Array.isArray(list) ? list : []).filter(isBookMaterial).reduce((n, r)=>n + BOOK_BODY_FIELDS.reduce((m, k)=>m + (typeof r[k] === 'string' ? r[k].length * (k === 'extractedText' || k === 'searchText' ? 3 : 1) : 0), 0), 0);
+	}catch(e){ return 0; }
+}
+
 // AI 工作区段(async,IndexedDB 面):全 store dump;providerProfiles 剥明文 apiKey。
 // IDB 整体不可用/单 store 失败 → 尽力而为(缺 store 不阻断其余;全空返回 null 段)。
-export async function collectAiWorkspaceDump(){
+// opts.omitBookBodies:藏书只留书目不带正文(见上)
+export async function collectAiWorkspaceDump(opts){
+	const omitBooks = !!(opts && opts.omitBookBodies);
 	const stores = {};
 	let any = false;
 	// 派生缓存不入包(体积大且恢复后按 sourceUpdatedAt 立刻失效)。
@@ -349,6 +376,9 @@ export async function collectAiWorkspaceDump(){
 			// 带密钥的店按单源 AI_SECRET_STORES 穷举剥密(此前硬写两个店名;新增带密钥店会原样进包)
 			if(isSecretStore(name)){
 				list = list.map((rec)=>redactSecretRecord(rec));
+			}
+			if(omitBooks && name === AI_ANALYSIS_STORES.materials){
+				list = list.map((rec)=>stripBookBody(rec));
 			}
 			stores[name] = list;
 			if(list.length){
@@ -371,12 +401,14 @@ export async function buildUnifiedBackupBlob(prebuilt){
 
 // 完整 manifest(含 aiWorkspace 段与分段校验和)。checksums 在全部数据段就绪后计算,
 // 覆盖 charts/cases/trash/raw 逐键/aiWorkspace —— 恢复端逐段复核,坏段指认而非整包拒收。
-export async function buildFullUnifiedManifest(){
+// opts.omitBookBodies:藏书不带正文(用户在导出前选的;自动备份不传 = 照旧全带)
+export async function buildFullUnifiedManifest(opts){
 	const manifest = buildUnifiedBackupManifest();
 	let aiRead = false;
 	try{
-		manifest.aiWorkspace = await collectAiWorkspaceDump();
+		manifest.aiWorkspace = await collectAiWorkspaceDump(opts);
 		aiRead = true;
+		if(opts && opts.omitBookBodies){ manifest.bookBodiesOmitted = true; }
 	}catch(e){
 		manifest.aiWorkspace = null;
 	}
@@ -513,69 +545,16 @@ function rawImportMode(k){
 // 有上限的本机先占容量、剩余按时间取包里较新的;最后按声明的顺序排。坏形状跳过不写(本机不动)。
 // 预览与执行同一个函数(opts.dryRun)。此前整值替换:恢复较早的包把之后新增的择日方案 / 塔罗日志 / 书签整批冲掉
 const LIST_MERGE_DETAIL = '与本机合并：本机已有的保留，备份里本机没有的补进来';
-// 规格的身份:id 为字段名数组 = 一组身份字段;为数组的数组 = 几组身份任一组相同即「同一条」
-// (择日方案:id 相同(改过名)或名字相同(同名再存换了新 id)都算同一条)。身份值去首尾空白再比(各 store 写入时同样 trim)
-export function restoreMergeIdentities(spec){
-	const id = spec && spec.id;
-	if(!Array.isArray(id) || !id.length){ return []; }
-	return Array.isArray(id[0]) ? id.filter((t)=>Array.isArray(t) && t.length) : [id];
-}
-function mergeArrayLists(localList, incomingList, spec){
-	const tuples = restoreMergeIdentities(spec);
-	const idsOf = (x)=>{
-		if(!x || typeof x !== 'object'){ return null; }
-		if(!tuples.length){ return [JSON.stringify(x)]; }
-		const out = [];
-		tuples.forEach((fields, ti)=>{
-			const parts = fields.map((f)=>(x[f] === undefined || x[f] === null ? '' : `${x[f]}`.trim()));
-			if(!parts.every((v)=>v === '')){ out.push(`${ti}\u0002${parts.join('\u0001')}`); }
-		});
-		return out.length ? out : [JSON.stringify(x)];
-	};
-	const local = localList.filter((x)=>x !== undefined && x !== null);
-	const seen = new Set();
-	local.forEach((x)=>{ (idsOf(x) || []).forEach((v)=>seen.add(v)); });
-	const added = [];
-	incomingList.forEach((x)=>{
-		const ids = idsOf(x);
-		if(ids === null || ids.some((v)=>seen.has(v))){ return; }
-		ids.forEach((v)=>seen.add(v));
-		added.push(x);
-	});
-	const timeOf = (x)=>{
-		const v = spec && spec.time && x && typeof x === 'object' ? x[spec.time] : undefined;
-		if(typeof v === 'number'){ return v; }
-		const t = parseDateTimeMs(`${v || ''}`);
-		return Number.isFinite(t) ? t : `${v || ''}`;
-	};
-	const cmpDesc = (a, b)=>{ const ta = timeOf(a); const tb = timeOf(b); return ta === tb ? 0 : (ta < tb ? 1 : -1); };
-	const all = [...local, ...added];
-	let dropped = 0;
-	let kept = all;
-	const cap = Number(spec && spec.cap) > 0 ? Number(spec.cap) : 0;
-	if(cap){
-		const byTime = spec && spec.time ? all.map((x, i)=>({ x, i })).sort((a, b)=>cmpDesc(a.x, b.x) || a.i - b.i).map((o)=>o.x) : all;
-		const capped = capLocalFirst(byTime, local, cap);
-		const keepSet = new Set(capped.list);
-		kept = all.filter((x)=>keepSet.has(x));
-		dropped = capped.dropped;
-	}
-	if(spec && spec.time && spec.order === 'newest-first'){
-		kept = kept.map((x, i)=>({ x, i })).sort((a, b)=>cmpDesc(a.x, b.x) || a.i - b.i).map((o)=>o.x);
-	}else if(spec && spec.time && spec.order === 'oldest-first'){
-		kept = kept.map((x, i)=>({ x, i })).sort((a, b)=>cmpDesc(b.x, a.x) || a.i - b.i).map((o)=>o.x);
-	}
-	return { list: kept, added: added.length - dropped, dropped };
-}
 export function mergeListRaw(key, incomingRaw, opts){
 	const e = classifyStorageKey(key);
 	const spec = e && e.restoreMerge;
 	if(!spec || typeof spec !== 'object'){ return mergeStatus(MERGE_SHAPE); }
 	let incoming;
 	try{ incoming = JSON.parse(`${incomingRaw}`); }catch(err){ return mergeStatus(MERGE_SHAPE); }
-	let local;
-	const localText = safeLocalStorageGet(key);
-	try{ local = localText ? JSON.parse(localText) : null; }catch(err){ local = null; }
+	const dry = !!(opts && opts.dryRun);
+	const lr = readLocalForMerge(key, spec.shape === 'array' ? Array.isArray : isPlainObj, dry);
+	if(lr.unarchived){ return mergeStatus(MERGE_LOCAL_UNARCHIVED); }
+	const local = lr.value;
 	let out;
 	let dropped = 0;
 	if(spec.shape === 'array'){
@@ -587,6 +566,16 @@ export function mergeListRaw(key, incomingRaw, opts){
 		if(!incoming || typeof incoming !== 'object' || Array.isArray(incoming)){ return mergeStatus(MERGE_SHAPE); }
 		const base = local && typeof local === 'object' && !Array.isArray(local) ? local : {};
 		out = { ...incoming, ...base };
+	}else if(spec.shape === 'max'){
+		// 单个计数(只增不减):逐个字段取本机与备份的较大者,其余字段保本机
+		if(!incoming || typeof incoming !== 'object' || Array.isArray(incoming)){ return mergeStatus(MERGE_SHAPE); }
+		const base = local && typeof local === 'object' && !Array.isArray(local) ? local : {};
+		out = { ...incoming, ...base };
+		(spec.fields || []).forEach((f)=>{
+			const a = Number(base[f]); const b = Number(incoming[f]);
+			const v = Math.max(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0);
+			if(v > 0){ out[f] = v; }
+		});
 	}else if(spec.shape === 'fields'){
 		if(!incoming || typeof incoming !== 'object' || Array.isArray(incoming)){ return mergeStatus(MERGE_SHAPE); }
 		const base = local && typeof local === 'object' && !Array.isArray(local) ? local : null;
@@ -601,9 +590,9 @@ export function mergeListRaw(key, incomingRaw, opts){
 	}else{
 		return mergeStatus(MERGE_SHAPE);
 	}
-	if(opts && opts.dryRun){ return mergeStatus(MERGE_OK, dropped); }
+	if(dry){ return withLocalNote(mergeStatus(MERGE_OK, dropped), lr); }
 	dropPendingStorageWrite(key);
-	return safeLocalStorageSet(key, JSON.stringify(out)) ? mergeStatus(MERGE_OK, dropped) : mergeStatus(MERGE_QUOTA);
+	return safeLocalStorageSet(key, JSON.stringify(out)) ? withLocalNote(mergeStatus(MERGE_OK, dropped), lr) : mergeStatus(MERGE_QUOTA);
 }
 
 // raw 值形状:必须是字符串(存储里只有字符串;对象 / 数字 / null 整值写进去会变成 "[object Object]" / "42" / "null",
@@ -780,9 +769,11 @@ export function previewUnifiedRestore(pkgManifest, opts){
 		const total = Object.keys(manifest.aiWorkspace.stores)
 			.reduce((acc, s)=>acc + (Array.isArray(manifest.aiWorkspace.stores[s]) ? manifest.aiWorkspace.stores[s].length : 0), 0);
 		const aiHealth = getAiStoreHealth();
+		const mats = manifest.aiWorkspace.stores[AI_ANALYSIS_STORES.materials];
+		const bodyNote = `${Array.isArray(mats) && mats.some((r)=>isBookMaterial(r) && bookHasBody(r)) ? '；本机正文没随备份的书，这份备份里带着同一文件正文的会补回（按文件认，不论编号）' : ''}${Array.isArray(mats) && mats.some((r)=>r && r.bodyOmitted === true) ? '；备份里没带正文的书，本机已有同一文件正文的会用那份正文补上' : ''}`;
 		rows.push({ key: 'aiWorkspace', label: 'AI 分析工作区（对话/消息/配置）', detail: aiHealth && aiHealth.degraded
 			? `${total} 条记录；${aiWorkspaceUnavailableText(aiHealth.reason)}，这一部分不会写入（写进去刷新就没了）`
-			: `${total} 条记录，同 ID 保本机；密钥不随备份，恢复后需重填` });
+			: `${total} 条记录，同 ID 保本机${bodyNote}；密钥不随备份，恢复后需重填` });
 	}
 	return rows;
 }
@@ -887,23 +878,33 @@ const TRASH_MERGE_DETAIL = '与本机合并，本机已有的保留；已在库�
 const MERGE_OK = 'ok';
 const MERGE_SHAPE = 'shape';
 const MERGE_QUOTA = 'quota';
+// 本机这一项现在读不出来(坏了)、又没能原样另存一份留档(空间不足):不合并,本机原串不动
+const MERGE_LOCAL_UNARCHIVED = 'local-unarchived';
 const mergeStatus = (status, dropped)=>({ status, dropped: dropped || 0 });
 const WRITE_FAILED_DETAIL = '没能保存（可能是存储空间不足）';
+const LOCAL_UNARCHIVED_DETAIL = '本机这一项现在读不出来，又没能原样另存一份留档（可能是存储空间不足），没有合并，本机原样留着；腾出空间后再恢复一次';
+const LOCAL_ARCHIVED_NOTE = '；本机原来那份读不出来，已原样另存一份留档（「存储健康」里可导出）再按备份写入';
+const LOCAL_CORRUPT_PREVIEW_NOTE = '；本机现在这份读不出来，恢复时先原样另存一份留档再写入';
 function mergeResultDetail(r, okDetail){
-	if(r && r.status === MERGE_OK){ return r.dropped ? `${okDetail}；备份里 ${r.dropped} 条超出上限未并入` : okDetail; }
+	if(r && r.status === MERGE_OK){ return `${r.dropped ? `${okDetail}；备份里 ${r.dropped} 条超出上限未并入` : okDetail}${r.localArchived ? LOCAL_ARCHIVED_NOTE : (r.localCorrupt ? LOCAL_CORRUPT_PREVIEW_NOTE : '')}`; }
+	if(r && r.status === MERGE_LOCAL_UNARCHIVED){ return LOCAL_UNARCHIVED_DETAIL; }
 	return r && r.status === MERGE_QUOTA ? WRITE_FAILED_DETAIL : '数据格式不对，已跳过';
 }
-
-// 有容量上限的并集:本机条目全留(本来就不超上限),剩余容量按时间倒序放包里的条目,最后按时间倒序排(时间相同保原序)。
-// 此前整体按时间截断:包里较新的条目多时,本机较早的条目被挤掉,与「本机条目保留」不符
-function capLocalFirst(sortedAll, localList, cap){
-	const localSet = new Set(localList);
-	const keepLocal = new Set(sortedAll.filter((x)=>localSet.has(x)).slice(0, cap));
-	const room = Math.max(0, cap - keepLocal.size);
-	const incoming = sortedAll.filter((x)=>!localSet.has(x));
-	const keepIn = new Set(incoming.slice(0, room));
-	return { list: sortedAll.filter((x)=>(localSet.has(x) ? keepLocal.has(x) : keepIn.has(x))), dropped: Math.max(0, incoming.length - keepIn.size) };
+const isPlainObj = (v)=>!!v && typeof v === 'object' && !Array.isArray(v);
+// 合并前读本机现值:读不出 / 形状不对 = 坏值。照读端单源的「坏值留档」做法(safeStorage.archiveCorruptStorageValue,留档键 horosa.corrupt.<原键>.<时刻>,
+// 注册表已登记):执行时先把坏原串原样另存一份再当空合并;留不成档(空间不足)就不合并 —— 这一项跳过、本机原串不动,结果行写明。
+// 预览只读、不留档(只在结果里注明)。此前读不出就当空、合并结果直接写回,本机那份坏原串一份留档都没有
+function readLocalForMerge(key, shapeOk, dryRun){
+	const text = safeLocalStorageGet(key);
+	if(typeof text !== 'string' || text === ''){ return { value: null }; }
+	let v;
+	let bad = false;
+	try{ v = JSON.parse(text); }catch(e){ bad = true; }
+	if(!bad && (v === null || shapeOk(v))){ return { value: v }; }
+	if(dryRun){ return { value: null, corrupt: true }; }
+	return archiveCorruptStorageValue(key, text) ? { value: null, corrupt: true, archived: true } : { value: null, corrupt: true, unarchived: true };
 }
+const withLocalNote = (st, lr)=>(lr && lr.corrupt ? { ...st, ...(lr.archived ? { localArchived: true } : { localCorrupt: true }) } : st);
 
 // 本机库 / 回收站 / 删除日志里「这条记录的去向」(合并回收站与删除日志共用)。sim:预览时模拟随本包导入的记录与回收站
 // (预览发生在导入之前,不模拟则预览与结果的条数对不上)
@@ -945,8 +946,10 @@ function mergeDeletedLogRaw(incomingRaw, opts){
 	let incoming;
 	try{ incoming = JSON.parse(`${incomingRaw}`); }catch(e){ return mergeStatus(MERGE_SHAPE); }
 	if(!(incoming instanceof Array)){ return mergeStatus(MERGE_SHAPE); }
-	let local = [];
-	try{ const cur = JSON.parse(safeLocalStorageGet(DELETED_LOG_KEY) || '[]'); local = cur instanceof Array ? cur : []; }catch(e){ local = []; }
+	const dry = !!(opts && opts.dryRun);
+	const lr = readLocalForMerge(DELETED_LOG_KEY, Array.isArray, dry);
+	if(lr.unarchived){ return mergeStatus(MERGE_LOCAL_UNARCHIVED); }
+	const local = Array.isArray(lr.value) ? lr.value : [];
 	const valid = (e)=>e && typeof e === 'object' && e.record && typeof e.record === 'object' && e.record.cid;
 	const idOf = (e)=>`${e.store}|${e.purgedAt}|${e.record.cid}`;
 	const where = recordWhereabouts(opts && opts.sim);
@@ -968,8 +971,8 @@ function mergeDeletedLogRaw(incomingRaw, opts){
 		})
 		.map((x)=>x.e);
 	const capped = capLocalFirst(merged, local, DELETED_LOG_MAX);
-	if(opts && opts.dryRun){ return mergeStatus(MERGE_OK, capped.dropped); }
-	return safeLocalStorageSet(DELETED_LOG_KEY, JSON.stringify(capped.list)) ? mergeStatus(MERGE_OK, capped.dropped) : mergeStatus(MERGE_QUOTA);
+	if(dry){ return withLocalNote(mergeStatus(MERGE_OK, capped.dropped), lr); }
+	return safeLocalStorageSet(DELETED_LOG_KEY, JSON.stringify(capped.list)) ? withLocalNote(mergeStatus(MERGE_OK, capped.dropped), lr) : mergeStatus(MERGE_QUOTA);
 }
 
 // 人生事件删除记录 { id: 删除时刻 }(本机的 + 包里的):包里这些 id 的事件不带回
@@ -993,8 +996,10 @@ function mergeLifeEventTombstonesRaw(incomingRaw){
 	let incoming = null;
 	try{ incoming = JSON.parse(incomingRaw); }catch(e){ return mergeStatus(MERGE_SHAPE); }
 	if(!incoming || typeof incoming !== 'object' || Array.isArray(incoming)){ return mergeStatus(MERGE_SHAPE); }
+	const lr = readLocalForMerge(LIFE_EVENTS_TOMBSTONE_KEY, isPlainObj, false);
+	if(lr.unarchived){ return mergeStatus(MERGE_LOCAL_UNARCHIVED); }
 	const merged = lifeEventTombstones(incomingRaw);
-	return safeLocalStorageSet(LIFE_EVENTS_TOMBSTONE_KEY, JSON.stringify(merged)) ? mergeStatus(MERGE_OK) : mergeStatus(MERGE_QUOTA);
+	return safeLocalStorageSet(LIFE_EVENTS_TOMBSTONE_KEY, JSON.stringify(merged)) ? withLocalNote(mergeStatus(MERGE_OK), lr) : mergeStatus(MERGE_QUOTA);
 }
 
 // 人生事件 per-出生签名 id-并集(同 id 保本机);本机删过的事件(删除记录里有)不再从备份带回;坏形状跳过不写(诚实上报)。
@@ -1009,16 +1014,9 @@ function mergeLifeEventsRaw(incomingRaw, tombRaw){
 	if(!incoming || typeof incoming !== 'object' || Array.isArray(incoming)){
 		return mergeStatus(MERGE_SHAPE);
 	}
-	let local = {};
-	try{
-		const cur = safeLocalStorageGet(LIFE_EVENTS_KEY);
-		local = cur ? JSON.parse(cur) : {};
-	}catch(e){
-		local = {};
-	}
-	if(!local || typeof local !== 'object' || Array.isArray(local)){
-		local = {};
-	}
+	const lr = readLocalForMerge(LIFE_EVENTS_KEY, isPlainObj, false);
+	if(lr.unarchived){ return mergeStatus(MERGE_LOCAL_UNARCHIVED); }
+	const local = isPlainObj(lr.value) ? lr.value : {};
 	const tomb = lifeEventTombstones(tombRaw);
 	Object.keys(incoming).forEach((sig)=>{
 		const inList = Array.isArray(incoming[sig]) ? incoming[sig] : [];
@@ -1033,7 +1031,7 @@ function mergeLifeEventsRaw(incomingRaw, tombRaw){
 		});
 		local[sig] = merged;
 	});
-	return safeLocalStorageSet(LIFE_EVENTS_KEY, JSON.stringify(local)) ? mergeStatus(MERGE_OK) : mergeStatus(MERGE_QUOTA);
+	return safeLocalStorageSet(LIFE_EVENTS_KEY, JSON.stringify(local)) ? withLocalNote(mergeStatus(MERGE_OK), lr) : mergeStatus(MERGE_QUOTA);
 }
 
 // 回收站并集:按 cid 保本机;两边都只算没过期的(与回收站清理同一判据);备份里的条目,这条记录已在对应库里(已找回 / 随本包导入)、
@@ -1048,16 +1046,10 @@ function mergeTrashRaw(trashKey, incomingRaw, opts){
 	if(!Array.isArray(incoming)){
 		return mergeStatus(MERGE_SHAPE);
 	}
-	let local = [];
-	try{
-		const cur = safeLocalStorageGet(trashKey);
-		local = cur ? JSON.parse(cur) : [];
-	}catch(e){
-		local = [];
-	}
-	if(!Array.isArray(local)){
-		local = [];
-	}
+	const dry = !!(opts && opts.dryRun);
+	const lr = readLocalForMerge(trashKey, Array.isArray, dry);
+	if(lr.unarchived){ return mergeStatus(MERGE_LOCAL_UNARCHIVED); }
+	const local = Array.isArray(lr.value) ? lr.value : [];
 	const store = trashKey === TRASH_KEYS.cases ? 'case' : 'chart';
 	const now = Date.now();
 	const where = recordWhereabouts(opts && opts.sim);
@@ -1077,24 +1069,63 @@ function mergeTrashRaw(trashKey, incomingRaw, opts){
 	});
 	merged.sort((a, b)=>`${(b && b.deletedAt) || ''}`.localeCompare(`${(a && a.deletedAt) || ''}`));
 	const capped = capLocalFirst(merged, localLive, TRASH_CAP);
-	if(opts && opts.dryRun){
+	if(dry){
 		const localSet = new Set(localLive);
-		return { ...mergeStatus(MERGE_OK, capped.dropped), kept: capped.list.filter((r)=>!localSet.has(r)) };
+		return { ...withLocalNote(mergeStatus(MERGE_OK, capped.dropped), lr), kept: capped.list.filter((r)=>!localSet.has(r)) };
 	}
 	const text = JSON.stringify(capped.list);
 	if(!safeLocalStorageSet(trashKey, text)){ return mergeStatus(MERGE_QUOTA); }
 	try{ mirrorShadowWrite(trashKey, text); }catch(e){ /* 影子副本写不进:主键已写成,下次回收站写入再补 */ }
-	return mergeStatus(MERGE_OK, capped.dropped);
+	return withLocalNote(mergeStatus(MERGE_OK, capped.dropped), lr);
 }
 
 // AI 工作区恢复:逐 store 逐条,同 id 保本机(先查有则跳);单条失败不拖垮其余。
+// 典籍引文(〔典N〕)一台机器上一号一条:资料先并(与本机撞号的换新号、同一处同原文的不重复并),
+// 再并对话消息 —— 并进来的消息里的〔典N〕按换过的号改写(否则旧回答点开的是本机另一条引文)。
+// 补回正文:本机那本是「正文没随备份」(bodyOmitted)、包里同一个文件那份带着正文(指纹相同;本机没有指纹时按 id)→ 把正文补到本机那条上
+// (与典籍页重新添加同一文件补回同一规则:同 id、划线批注照旧挂着、书名标签等留本机的、去掉 bodyOmitted;库内读改写,不拿包里那份整条盖)。
+// 按指纹跨 id 认(与「只恢复 AI 工作区」那条路 aiWorkspaceRestore.keepLocalBookBodies 同口径):
+//   · 本机那本没正文、包里同一文件那份 id 不同但带着正文 → 同样补到本机那条上(包里那份照常作为另一条写入);
+//   · 包里那本没带正文、本机没有这个 id,但本机(或包里别的条目)有同一文件带着正文的 → 写入时就带上那份正文(结果另计「用同一文件的正文补上」)。
+// 此前只在同 id 时补:两台机器各加过同一文件(id 不同),恢复后挂着批注的那本没有正文,资料库去重再删掉带正文的那本 = 正文没了
 async function restoreAiWorkspace(section){
 	const stores = section && section.stores && typeof section.stores === 'object' ? section.stores : {};
 	const valid = new Set(Object.values(AI_ANALYSIS_STORES));
 	let put = 0;
 	let kept = 0;
 	let failed = 0;
-	const names = Object.keys(stores);
+	let refilled = 0;
+	let filledOnWrite = 0;
+	const M = AI_ANALYSIS_STORES.materials;
+	const names = Object.keys(stores).sort((a, b)=>(a === M ? -1 : (b === M ? 1 : 0)));
+	const citeMap = {};   // 备份里的号 → 本机认的号
+	let localMats = null;
+	let citeNext = 0;
+	const nextCiteNo = ()=>{ citeNext += 1; return citeNext; };
+	const pkgMats = Array.isArray(stores[M]) ? stores[M].filter((r)=>r && typeof r === 'object') : [];
+	const hasCite = pkgMats.some((r)=>r.citeKey);
+	const hasBooks = pkgMats.some((r)=>isBookMaterial(r));
+	if(hasCite || hasBooks){
+		try{ localMats = (await listStoreRecords(M)) || []; }catch(e){ localMats = null; }
+		if(localMats && hasCite){
+			let hwm = 0;
+			try{ const v = JSON.parse(safeLocalStorageGet(DIANJI_CITE_SEQ_KEY) || 'null'); hwm = v && Number.isInteger(v.hwm) ? v.hwm : 0; }catch(e){ hwm = 0; }
+			citeNext = [...localMats, ...stores[M]].reduce((m, x)=>Math.max(m, x && Number.isInteger(x.citeNo) ? x.citeNo : 0), hwm);
+		}
+	}
+	// 正文的来源(按文件指纹跨 id 认):包里带正文的书、本机带正文的书;本机正文没随备份的书(恢复前那一刻的)
+	const pkgDonors = pkgMats.filter((r)=>isBookMaterial(r) && bookHasBody(r));
+	const localDonors = (localMats || []).filter((r)=>r && isBookMaterial(r) && bookHasBody(r));
+	const localOmitted = (localMats || []).filter((r)=>r && r.id && r.bodyOmitted === true);
+	const refilledIds = new Set();
+	// 「真的补了」由合并函数自己记:合并函数回 null(库里那本已不是「正文没随备份」、或换成了别的文件)时 mergeStoreRecord 回的是
+	// 库里现存那份,拿它有没有正文判断会把「早已有正文、没补」算成补回
+	const refillLocal = async (id, donor)=>{
+		let did = false;
+		const filled = await mergeStoreRecord(M, id, (now)=>((did = !!(now && now.bodyOmitted === true && bodyDonorMatches(now, donor))) ? withBookBodyFrom(now, donor) : null));
+		if(did && filled && !filled.bodyOmitted && bookHasBody(filled)){ refilledIds.add(`${id}`); refilled += 1; return true; }
+		return false;
+	};
 	for(let i=0; i<names.length; i++){
 		const name = names[i];
 		if(!valid.has(name) || AI_BACKUP_EXCLUDED_STORES.indexOf(name) >= 0){
@@ -1110,18 +1141,61 @@ async function restoreAiWorkspace(section){
 				// eslint-disable-next-line no-await-in-loop
 				const cur = await getStoreRecord(name, rec.id);
 				if(cur){
+					// 同一条引文早先恢复时换过号(id 没变):这次也要记下「包里的号 → 本机的号」,否则包里新来的回答里的〔典N〕原样留下、指到本机另一条
+					if(name === M && rec.citeKey && Number.isInteger(rec.citeNo) && Number.isInteger(cur.citeNo) && cur.citeNo !== rec.citeNo){ citeMap[rec.citeNo] = cur.citeNo; }
+					if(name === M && cur.bodyOmitted === true && !refilledIds.has(`${cur.id}`)){
+						// 同 id 那份带着正文先认它;不带就按指纹找包里别的条目(id 不同的同一文件)
+						const donor = bodyDonorMatches(cur, rec) ? rec : pkgDonors.find((d)=>bodyDonorMatches(cur, d));
+						// eslint-disable-next-line no-await-in-loop
+						if(donor && await refillLocal(rec.id, donor)){ continue; }
+					}
 					kept += 1;
 					continue;
 				}
+				let toPut = rec;
+				if(name === M && localMats && rec.citeKey){
+					const r = reconcileRestoredCite(rec, localMats, nextCiteNo);
+					if(Number.isInteger(rec.citeNo) && Number.isInteger(r.citeNo)){ citeMap[rec.citeNo] = r.citeNo; }
+					if(r.action === 'skip'){ kept += 1; continue; }
+					toPut = r.rec;
+				}else if(name === AI_ANALYSIS_STORES.messages && Object.keys(citeMap).length && typeof rec.content === 'string'){
+					toPut = { ...rec, content: renumberCiteMarks(rec.content, citeMap) };
+				}
+				// 包里这本没带正文、本机没有这个 id:本机(先)或包里别的条目有同一文件带着正文的 → 写入时就带上那份正文
+				let filling = false;
+				if(name === M && toPut.bodyOmitted === true && toPut.fileHash){
+					const donor = localDonors.find((d)=>bodyDonorMatches(toPut, d)) || pkgDonors.find((d)=>d !== rec && bodyDonorMatches(toPut, d));
+					if(donor){ toPut = withBookBodyFrom(toPut, donor); filling = true; }
+				}
 				// eslint-disable-next-line no-await-in-loop
-				await putStoreRecord(name, rec, name);
+				const saved = await putStoreRecord(name, toPut, name);
+				if(name === M && localMats){ localMats.push(saved || toPut); }
 				put += 1;
+				if(filling){ filledOnWrite += 1; }   // 写进去了才算补上(写入失败落到下面的 failed)
 			}catch(e){
 				failed += 1;
 			}
 		}
+		// 本机正文没随备份、这份包里没有同 id 的书:包里同一文件(id 不同)带着正文 → 补到本机那条上
+		if(name === M){
+			for(let j=0; j<localOmitted.length; j++){
+				const mine = localOmitted[j];
+				if(refilledIds.has(`${mine.id}`) || pkgMats.some((r)=>`${r.id}` === `${mine.id}`)){ continue; }
+				const donor = pkgDonors.find((d)=>bodyDonorMatches(mine, d));
+				if(!donor){ continue; }
+				// eslint-disable-next-line no-await-in-loop
+				try{ await refillLocal(mine.id, donor); }catch(e){ /* 补不进:那本照旧标「正文没随备份」 */ }
+			}
+		}
 	}
-	return { put, kept, failed };
+	if(citeNext > 0){
+		try{
+			const v = JSON.parse(safeLocalStorageGet(DIANJI_CITE_SEQ_KEY) || 'null');
+			const hwm = v && Number.isInteger(v.hwm) ? v.hwm : 0;
+			if(citeNext > hwm){ safeLocalStorageSet(DIANJI_CITE_SEQ_KEY, JSON.stringify({ hwm: citeNext })); }
+		}catch(e){ /* 计数写不进:下次新引文仍取现存最大号 + 1,不会重号 */ }
+	}
+	return { put, kept, failed, refilled, filledOnWrite };
 }
 
 // 逐 store 独立 try:一项失败不拖垮其余;返回分项成败清单(与预览行同 key)。async(AI 工作区段)。
@@ -1311,7 +1385,7 @@ export async function restoreUnifiedBackup(manifest, opts){
 		}else{
 			try{
 				const r = await restoreAiWorkspace(manifest.aiWorkspace);
-				results.push({ key: 'aiWorkspace', ok: true, detail: `写入 ${r.put} 条、本机已有保留 ${r.kept} 条${r.failed ? `，失败 ${r.failed} 条` : ''}` });
+				results.push({ key: 'aiWorkspace', ok: true, detail: `写入 ${r.put} 条、本机已有保留 ${r.kept} 条${r.refilled ? `、补回正文 ${r.refilled} 本（本机那本正文没随备份，这份备份里带着同一文件的正文）` : ''}${r.filledOnWrite ? `、备份里没带正文的 ${r.filledOnWrite} 本用同一文件的正文补上（本机已有的，或这份备份里另一条带着的）` : ''}${r.failed ? `，失败 ${r.failed} 条` : ''}`, ...(r.refilled ? { refilledBooks: r.refilled } : {}), ...(r.filledOnWrite ? { filledOnWriteBooks: r.filledOnWrite } : {}) });
 			}catch(e){
 				results.push({ key: 'aiWorkspace', ok: false, detail: '工作区恢复异常' });
 			}

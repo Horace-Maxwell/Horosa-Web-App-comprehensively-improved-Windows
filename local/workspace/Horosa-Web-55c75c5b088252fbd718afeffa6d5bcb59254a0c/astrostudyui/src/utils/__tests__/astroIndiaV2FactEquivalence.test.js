@@ -232,7 +232,13 @@ function translateDignity(out, keys){
 	keys.filter((k)=>Array.isArray(o[k])).forEach((k)=>{ o[k] = o[k].map((ln)=>`${ln}`.replace(DIGNITY_ENUM_RE, (m)=>INDIA_DIGNITY_CN[m])); });
 	return o;
 }
-const baseOut = translateDignity(baseline(FIXTURE), ['星曜状态', '分盘吉位 Vaiśeṣikāṁśa']);
+// 误译更正:基线把 Jaimini 写成「耆那」(那是耆那教 Jain 的译名),现行直接写 Jaimini —— 同一事实换了写法,比对前照译
+function fixJaiminiName(out){
+	const o = { ...(out || {}) };
+	Object.keys(o).forEach((k)=>{ if(Array.isArray(o[k])){ o[k] = o[k].map((ln)=>`${ln}`.replace(/Chara（耆那 /g, 'Chara（Jaimini · ')); } });
+	return o;
+}
+const baseOut = fixJaiminiName(translateDignity(baseline(FIXTURE), ['星曜状态', '分盘吉位 Vaiśeṣikāṁśa']));
 // 卡拉卡段首行「方案：7/8 卡拉卡,共 N 行」是表化后新增的方案标注(基线散文无此行):事实比对前剥掉,其余逐行零丢失照旧。
 function stripSchemeLine(out){
 	const o = { ...(out || {}) };

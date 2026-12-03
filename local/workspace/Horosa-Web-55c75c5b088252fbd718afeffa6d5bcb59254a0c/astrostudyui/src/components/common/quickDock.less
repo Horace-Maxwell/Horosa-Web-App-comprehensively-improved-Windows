@@ -1,0 +1,250 @@
+// =========================================================
+// 本盘动作栏(底栏)的「当前盘 ▾ / 当前这一课 ▾」、常用按钮、「自定义」与自定义对话框。经 app.less @import 全局加载,必须 :global 包裹。
+// 按钮几何(高 52、定宽可收)沿用 22-tail-fixes 的底栏规则;这里只写这几种新件。只用全站令牌,亮 / 暗随主题;不用左侧彩色竖条。
+// =========================================================
+:global {
+	// ① 位最前:当前盘 / 当前这一课。两行:名字(粗) / 出生或起课时刻(小、次要色),右侧一枚 ▾
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-quick-current {
+		display: flex;
+		flex: 0 1 196px;
+		align-items: center;
+		gap: 6px;
+		box-sizing: border-box;
+		width: 196px;
+		min-width: 120px;
+		height: 52px;
+		padding: 4px 8px 4px 12px;
+		border: 1px solid var(--horosa-border);
+		border-radius: 6px;
+		background: transparent;
+		color: var(--horosa-text);
+		text-align: left;
+		cursor: pointer;
+		transition: border-color 0.18s ease, background 0.18s ease;
+	}
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-quick-current:hover {
+		border-color: var(--horosa-border-strong);
+		background: var(--horosa-accent-soft);
+	}
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-quick-current:focus-visible {
+		outline: var(--horosa-focus-outline);
+		outline-offset: var(--horosa-focus-offset);
+	}
+	.horosa-quick-current-text {
+		display: grid;
+		flex: 1 1 auto;
+		gap: 2px;
+		min-width: 0;
+	}
+	.horosa-quick-current-name {
+		overflow: hidden;
+		font-size: var(--horosa-fs-body);
+		font-weight: 650;
+		line-height: 1.25;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.horosa-quick-current-meta {
+		overflow: hidden;
+		color: var(--horosa-muted);
+		font-size: var(--horosa-fs-caption);
+		font-variant-numeric: tabular-nums;
+		line-height: 1.2;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.horosa-quick-current.is-unsaved .horosa-quick-current-name {
+		color: var(--horosa-text-soft);
+		font-weight: 500;
+	}
+	// 底栏放不下时(窄窗 / 放大档):「当前盘」收成一行名字,时间与 ▾ 收起(名字与时间都在悬停提示与读屏名里)
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-quick-current.is-compact {
+		flex: 0 1 72px;
+		width: 72px;
+		min-width: 72px;
+		padding: 4px 8px;
+		.horosa-quick-current-meta, .horosa-quick-current-caret { display: none; }
+	}
+	.horosa-quick-current-caret {
+		flex: none;
+		color: var(--horosa-muted);
+		font-size: var(--horosa-fs-caption);
+	}
+
+	// 「当前盘 ▾」菜单里的最近打开:名字 + 时间两行
+	.horosa-quick-recent-menu .ant-dropdown-menu {
+		min-width: 232px;
+		max-width: 320px;
+	}
+	.horosa-quick-recent {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
+	}
+	.horosa-quick-recent-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.horosa-quick-recent-meta {
+		color: var(--horosa-muted);
+		font-size: var(--horosa-fs-caption);
+		font-variant-numeric: tabular-nums;
+	}
+
+	// 停用的底栏按钮(没盘时的「存为事盘」等):看得出不可用 —— 去饱和、次要色、普通指针、悬停不亮(桌面控件的通行规范:不可用的控件呈暗淡外观)
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.horosa-bottom-quick-button:disabled,
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.horosa-bottom-quick-button:disabled:hover {   /* 类名写两遍:压过后面主按钮(is-primary)的金底规则 */
+		border-color: var(--horosa-border);
+		background: transparent;
+		color: var(--horosa-muted);
+		cursor: default;
+		filter: grayscale(1);
+	}
+
+	// 常用里「当前页」那一项:与本法里的选中态同一种亮法(不可点,位置不跳)
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.is-pinned.is-active {
+		cursor: default;
+	}
+
+	// 「添加常用」:没放常用时一枚虚线钮(说清这里能放东西);放了之后收成窄的「自定义」。
+	//   多一个类名:压过 05c 亮色主题里按钮的实底与字色(同权重时它在后面)
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.horosa-quick-customize {
+		border-style: dashed;
+		background: transparent;
+		color: var(--horosa-muted);
+	}
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.horosa-quick-customize.is-compact {
+		flex: 0 1 64px;
+		width: 64px;
+		min-width: 52px;
+		border-color: transparent;
+		background: transparent;
+	}
+	:root .horosa-workspace-shell .horosa-bottom-quick-dock .horosa-bottom-quick-button.horosa-quick-customize:hover {
+		border-color: var(--horosa-border-strong);
+		color: var(--horosa-accent-strong);
+	}
+
+	// 自定义对话框(挂在 body 下,不在工作区壳里)。窗口矮时内容区自己滚,页脚的保存 / 取消始终在视野里(桌面对话框的通行规范)
+	.quick-dock-customize .ant-modal-body {
+		max-height: ~"calc(100 * var(--horosa-lvh, 1vh) - 200px)";
+		overflow-y: auto;
+	}
+	.quick-dock-customize-intro {
+		margin: 0 0 14px;
+		color: var(--horosa-text-soft);
+		font-size: var(--horosa-fs-small);
+		line-height: 1.6;
+	}
+	.quick-dock-customize-cols {
+		display: grid;
+		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+		gap: 18px;
+		h4 {
+			margin: 0 0 8px;
+			color: var(--horosa-text);
+			font-size: var(--horosa-fs-body);
+			font-weight: 650;
+			small { margin-left: 6px; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); font-weight: 400; }
+		}
+	}
+	.quick-dock-customize-placed {
+		display: grid;
+		gap: 4px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		li {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			min-height: 34px;
+			padding: 0 4px 0 10px;
+			border: 1px solid var(--horosa-border);
+			border-radius: 6px;
+			background: var(--horosa-panel-soft);
+		}
+	}
+	// 到头的挪动按钮:看得出不可用,但仍可聚焦(焦点不丢)
+	.quick-dock-customize-placed .is-inert {
+		color: var(--horosa-muted);
+		cursor: default;
+		filter: grayscale(1);
+	}
+	.quick-dock-customize-icon {
+		color: var(--horosa-accent-strong);
+	}
+	.quick-dock-customize-name {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.quick-dock-customize-empty {
+		margin: 0;
+		padding: 12px;
+		border: 1px dashed var(--horosa-border);
+		border-radius: 6px;
+		color: var(--horosa-muted);
+		font-size: var(--horosa-fs-small);
+	}
+	.quick-dock-customize-group + .quick-dock-customize-group {
+		margin-top: 10px;
+	}
+	.quick-dock-customize-group-title {
+		margin-bottom: 6px;
+		color: var(--horosa-muted);
+		font-size: var(--horosa-fs-caption);
+	}
+	.quick-dock-customize-pool {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.quick-dock-customize-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 28px;
+		padding: 0 10px;
+		border: 1px solid var(--horosa-border);
+		border-radius: 6px;
+		background: transparent;
+		color: var(--horosa-text);
+		font-size: var(--horosa-fs-small);
+		cursor: pointer;
+		.xq-icon, svg { color: var(--horosa-accent-strong); }
+	}
+	.quick-dock-customize-chip:hover:not(.is-inert) {
+		border-color: var(--horosa-border-strong);
+		background: var(--horosa-accent-soft);
+	}
+	.quick-dock-customize-chip:focus-visible {
+		outline: var(--horosa-focus-outline);
+		outline-offset: var(--horosa-focus-offset);
+	}
+	.quick-dock-customize-chip.is-inert {
+		cursor: default;
+		filter: grayscale(1);
+		color: var(--horosa-muted);
+	}
+	.quick-dock-customize-chip.is-placed {
+		border-style: dashed;
+	}
+	.quick-dock-customize-foot {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.quick-dock-customize-spacer {
+		flex: 1 1 auto;
+	}
+
+	// 右下角后端状态灯:是按钮,键盘聚焦时要看得见
+	.horosa-backend-status-dot:focus-visible {
+		outline: var(--horosa-focus-outline);
+		outline-offset: var(--horosa-focus-offset);
+	}
+}

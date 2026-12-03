@@ -24,6 +24,7 @@ const INDIA_SCHOOL = {
 	categorySeed: ['五肢', '上升', '曜位', '日段', '本命'],
 	defaultDraftType: 'tithi',
 	store: indiaZeriSchemeStore,
+	reloadFromBoard: '用当前命盘的地点覆盖本面板的地点(时区按时间范围起始日求)',	// 「从主盘重载」只换地点(本家参数与命盘无关)
 	disclaimerSubject: '印度盘面',
 	params: { layout: 'inline', fields: indiaWorkbenchParamFields },
 	natal: null,	// 本命月宿 / 月座在参数行(0 = 未设)

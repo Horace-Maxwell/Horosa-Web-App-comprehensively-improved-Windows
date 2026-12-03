@@ -355,7 +355,7 @@ def _fortune(frame):
 
 
 def _spirit(frame):
-    """灵点是福点关于上升的镜像。"""
+    """精神点是福点关于上升的镜像。"""
     return norm360(2.0 * frame['points']['Asc']['lon'] - _fortune(frame))
 
 

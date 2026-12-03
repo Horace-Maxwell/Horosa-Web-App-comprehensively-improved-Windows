@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import {
 	randomBytes, randomUint32, randomInt, randomBit, newEntropySeed, isEntropySeed, entropySeedBytes,
-	isReplayableSeed, parseManualSeedInput, seedDisplayText, ENTROPY_SEED_PREFIX,
+	isReplayableSeed, parseManualSeedInput, manualSeedInputProblem, seedDisplayText, ENTROPY_SEED_PREFIX,
 } from '../trueRandom';
 import { entropyReader } from '../entropyTape';
 import { readSource } from './helpers/sourceSet';
@@ -147,6 +147,32 @@ describe('真随机记录', ()=>{
 		expect(parseManualSeedInput('12a34', 999999999)).toBe(1234);
 		expect(parseManualSeedInput('99999999999', 999999999)).toBe(999999999);
 		expect(parseManualSeedInput('', 10)).toBe(0);
+	});
+
+	test('🔴 粘进手填框的若是真随机记录的短写 / 残缺记录:认出来并说明(不悄悄变成另一个数字种子);完整记录与普通数字不拦', ()=>{
+		const full = newEntropySeed(32);
+		expect(manualSeedInputProblem(full)).toBe('');
+		expect(manualSeedInputProblem(` ${full.toUpperCase().replace('TR1', 'tr1')} `)).toBe('');
+		['12345', '12a34', '', '   ', undefined, null, 0].forEach((v)=>expect(manualSeedInputProblem(v)).toBe(''));
+		// 短写:界面 / 导出里显示的那种(seedDisplayText 的产物),以及手抄时把省略号写成三个点的
+		const short = seedDisplayText(full);
+		expect(short).toMatch(/^真随机 [0-9a-f]{8}…$/);
+		expect(manualSeedInputProblem(short)).toMatch(/短写/);
+		expect(manualSeedInputProblem('9a87c08c…')).toMatch(/短写/);
+		expect(manualSeedInputProblem('9a87c08c...')).toMatch(/短写/);
+		// 残缺:十六进制位数是单数、夹了别的字符、只剩前缀
+		expect(manualSeedInputProblem('tr1-9f3a1')).toMatch(/不完整/);
+		expect(manualSeedInputProblem(`${full}5`)).toMatch(/不完整/);
+		expect(manualSeedInputProblem(`${full.slice(0, 20)} ${full.slice(20)}`)).toMatch(/不完整/);
+		expect(manualSeedInputProblem('tr1-')).toMatch(/不完整/);
+		expect(manualSeedInputProblem('TR1')).toMatch(/不完整/);
+		[short, 'tr1-9f3a1'].forEach((v)=>expect(manualSeedInputProblem(v)).toMatch(/种子没有改/));
+		// 三个手填种子框都先过这一道再取数字
+		['components/geomancy/main/inputPanel.js', 'components/jingjue/JingJueMain.js', 'components/taixuan/TaiXuanMain.js'].forEach((rel)=>{
+			const src = fs.readFileSync(path.join(SRC, rel), 'utf8');
+			expect(src).toMatch(/const bad = manualSeedInputProblem\(e\.target\.value\); if\(bad\)\{ message\.warning\(bad\); return; \}/);
+			expect(src).toMatch(/import \{[^}]*\bmessage\b[^}]*\} from 'antd';/);
+		});
 	});
 
 	test('读法:逐字节、高位在前;int 拒绝采样;chance(0.5) 读一位', ()=>{

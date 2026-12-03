@@ -7,6 +7,7 @@
 import AstrodataPage from '../AstrodataPage';
 import { buildLocalChartRecord, upsertLocalChart } from '../../../utils/localcharts';
 import { openExternalUrl } from '../../../utils/aiAnalysisDesktop';
+import { ZIWEI_SETTINGS_GEN } from '../../../utils/ziweiRecordSettings';   // 新记录打当前紫微设置代次
 
 describe('数据库导入命盘 · 字符串 birth 数据路径', () => {
 	// 名人库详情 postMessage 的 chart:birth 是 "YYYY-MM-DD HH:mm:ss" 字符串、group 为数组。
@@ -61,7 +62,7 @@ describe('AstrodataPage.onMsg 接线', () => {
 		// 经名人建档单源构造:原字段不动,补来源备注(评级没随消息来时取分组里的评级)、新盘缺省设置与代次标记
 		const { buildCelebrityChartValues } = require('../../../utils/astrodata/celebrityDedupe');
 		expect(calls[0].payload).toEqual(buildCelebrityChartValues(chart, { rodden: 'A' }));
-		expect(calls[0].payload).toEqual(expect.objectContaining({ cid: 'adb-1', name: 'X', memo: '来自名人库(Astro-Databank,Rodden A)', fieldsCaptureGen: 1, ziweiSettingsGen: 1 }));
+		expect(calls[0].payload).toEqual(expect.objectContaining({ cid: 'adb-1', name: 'X', memo: '来自名人库(Astro-Databank,Rodden A)', fieldsCaptureGen: 1, ziweiSettingsGen: ZIWEI_SETTINGS_GEN }));
 		expect(chart.memo).toBeUndefined();   // 不改调用方的对象
 	});
 
@@ -161,7 +162,7 @@ describe('命盘列表导入名人库 JSON(名人库页单独打开时复制出�
 		expect(payload.charts.map((c)=>c.cid)).toEqual(['adb-9', 'adb-7', 'local-x']);
 		expect(payload.charts[0]).toEqual({ cid: 'adb-9', celebrityId: 'adb-9', updateTime: expect.any(String), birth: '1950-01-01 11:30:00', zone: '+01:00', lat: '2n0', lon: '2e0', gpsLat: 2, gpsLon: 2, pos: 'P' });
 		expect(payload.charts[1].group).toEqual(['Astrodatabank', 'AA']);
-		expect(payload.charts[1]).toMatchObject({ fieldsCaptureGen: 1, ziweiSettingsGen: 1 });
+		expect(payload.charts[1]).toMatchObject({ fieldsCaptureGen: 1, ziweiSettingsGen: ZIWEI_SETTINGS_GEN });
 		expect(payload.charts[1].importAsNewChart).toBeUndefined();
 		expect(payload.charts[2]).toBe(json.charts[3]);
 		// 与命盘列表同一口径:名人库 JSON 按字段合并(刷新出生数据,保留你改过的名字与备注),不按「较新者整条胜出」

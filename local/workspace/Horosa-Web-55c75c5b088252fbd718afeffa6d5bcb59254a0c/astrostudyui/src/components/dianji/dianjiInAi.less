@@ -1,0 +1,106 @@
+// =========================================================
+// 典籍在 AI 分析页里露面的样式:回答里的引文芯片〔典N〕与出处卡、右侧「典籍」抽屉、引过的书名链接。
+// 都在典籍页之外(挂在 body 或 AI 分析页里),只用根上的令牌;经 layouts/app.less 紧接 dianjiTheme.less 引入。
+// =========================================================
+:global {
+	// AI 回答里的引文芯片〔典N〕(在典籍页之外,只用根上的令牌):✓ 与原文逐字一致 / ⚠ 原文里找不到 / 只标出处
+	.dianji-cite-chip {
+		display: inline-block;
+		margin: 0 2px;
+		padding: 0 5px;
+		border: 1px solid var(--horosa-border-strong, var(--horosa-border));
+		border-radius: 4px;
+		background: var(--horosa-accent-soft);
+		color: var(--horosa-accent-strong);
+		font-size: var(--horosa-fs-caption);
+		line-height: 1.5;
+		vertical-align: .15em;
+		text-decoration: none;
+		white-space: nowrap;
+		cursor: pointer;
+		&:hover { border-color: var(--horosa-accent); }
+		&.is-ok { border-color: color-mix(in srgb, var(--horosa-jade, var(--horosa-accent)) 55%, transparent); }
+		@supports not (color: color-mix(in srgb, red, red)) { &.is-ok { border-color: var(--horosa-border-strong, var(--horosa-border)); } }
+		&.is-bad { border-color: var(--horosa-danger); background: var(--horosa-danger-soft, var(--horosa-accent-soft)); color: var(--horosa-danger); }
+		&.is-unknown { cursor: help; color: var(--horosa-muted); background: transparent; }
+	}
+	// 出处卡(芯片悬停 / 聚焦弹出;挂在 body 上,只用根上的令牌;实底,背后的字不透上来)
+	.dianji-cite-card {
+		position: fixed;
+		z-index: var(--horosa-z-hovercard);
+		box-sizing: border-box;
+		width: 340px;   // 实际宽由组件按布局视口量出来写在行内(不用 vw)
+		padding: 10px 12px;
+		border: 1px solid var(--horosa-border-strong, var(--horosa-border));
+		border-radius: var(--horosa-radius-sm, 6px);
+		background: var(--horosa-surface-solid, var(--horosa-surface));
+		box-shadow: var(--horosa-shadow);
+		color: var(--horosa-text);
+		font-size: var(--horosa-fs-small);
+		line-height: 1.6;
+		display: grid;
+		gap: 6px;
+		.dianji-cite-card-head { display: flex; align-items: baseline; gap: 8px; b { color: var(--horosa-accent-strong); font-weight: 600; white-space: nowrap; } span { font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif; font-size: var(--horosa-fs-body); } }
+		.dianji-cite-card-note { color: var(--horosa-text-soft); }
+		&.is-ok .dianji-cite-card-note { color: var(--horosa-jade, var(--horosa-text-soft)); }
+		&.is-bad .dianji-cite-card-note { color: var(--horosa-danger); }
+		.dianji-cite-card-text {
+			margin: 0;
+			padding: 6px 8px;
+			border-radius: var(--horosa-radius-xs);
+			background: var(--horosa-panel-soft);
+			font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+			font-size: var(--horosa-fs-body);
+			line-height: 1.8;
+			user-select: text;
+		}
+		.dianji-cite-card-foot { color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+	}
+	// 浮层一律实底(背后的字不许透上来):「Aa」面板与「典籍」抽屉
+	.dianji-display-pop .ant-popover-inner, .dianji-display-pop .ant-popover-arrow-content { background: var(--horosa-surface-solid, var(--horosa-surface)); }
+	.dianji-peek .ant-drawer-content, .dianji-peek .ant-drawer-header { background: var(--horosa-surface-solid, var(--horosa-surface)); }
+	// AI 分析页右侧「典籍」抽屉(在弹层里,不在 .dianji-app 之内):正文块的样式在这里给一份精简版
+	.dianji-peek {
+		--dj-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+		.dianji-peek-body { display: grid; gap: 10px; }
+		.dianji-peek-head { display: flex; align-items: baseline; gap: 8px; b { font-family: var(--dj-serif); font-size: var(--horosa-fs-title-sm); } span { color: var(--horosa-muted); font-size: var(--horosa-fs-small); } }
+		.dianji-peek-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+		.dianji-peek-cite { margin: 0; padding: 6px 8px; border-radius: var(--horosa-radius-xs); background: var(--horosa-panel-soft); color: var(--horosa-text-soft); font-size: var(--horosa-fs-small); }
+		.dianji-peek-text {
+			--fs: 15px;
+			max-height: ~"calc(100 * var(--horosa-lvh, 1vh) - 330px)";
+			overflow-y: auto;
+			padding: 4px 6px;
+			border: 1px solid var(--horosa-border);
+			border-radius: var(--horosa-radius-xs);
+			font-family: var(--dj-serif);
+			font-size: var(--horosa-fs-body-lg);
+			line-height: 1.9;
+			color: var(--horosa-text);
+			p { margin: .3em 0; }
+			.dianji-b-p { text-indent: 2em; }
+			.dianji-b-p.is-low, .dianji-b-n { padding-left: 2em; text-indent: 0; color: var(--horosa-text-soft); }
+			.dianji-b-h { margin: .8em 0 .3em; font-size: var(--horosa-fs-title-sm); font-weight: 600; color: var(--horosa-text); }
+			.dianji-b-by { text-align: right; color: var(--horosa-text-soft); }
+			.dianji-b-v { margin: .3em 0 .3em 2em; }
+			.dianji-note-inline { font-size: var(--horosa-fs-small); color: var(--horosa-text-soft); }
+			.dianji-pb { margin: 0 2px; font-size: var(--horosa-fs-micro); color: var(--horosa-muted); vertical-align: .45em; border: 0; background: none; padding: 0; }
+			.dianji-figure { color: var(--horosa-muted); font-size: var(--horosa-fs-small); }
+		}
+		.dianji-peek-p.is-target { border-radius: var(--horosa-radius-xs); background: var(--horosa-accent-soft); }
+		.dianji-peek-hits {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: grid;
+			gap: 4px;
+			button { display: grid; gap: 2px; width: 100%; padding: 6px 8px; border: 1px solid var(--horosa-border); border-radius: var(--horosa-radius-xs); background: var(--horosa-surface); color: var(--horosa-text); text-align: left; cursor: pointer; font: inherit; &:hover { border-color: var(--horosa-accent); } }
+			b { font-weight: 500; font-size: var(--horosa-fs-small); }
+			span { color: var(--horosa-text-soft); font-size: var(--horosa-fs-small); }
+		}
+		.dianji-side-hint { margin: 0; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+	}
+	// AI 分析回答里引过的典籍书名(在典籍页之外,只用根上的令牌):链接色 + 虚下划线,与回答里普通链接区分
+	.dianji-cite-link { color: var(--horosa-link, var(--horosa-accent-strong)); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+	.dianji-cite-link:hover { text-decoration-style: solid; }
+}

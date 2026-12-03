@@ -9,7 +9,6 @@ import { ZWBrightnessCustom, normalizeBrightnessCustomTable } from '../data/ziwe
 import { ZWEngineOptions, ziweiNeedsLocalEngine, collectEngineOpts } from '../ziweiOptions';
 import { registerZiweiTempOverride, notifyZiweiTempOverrideRestored } from '../ziweiTempOverrideScope';
 import { calcZiwei, deriveSanPan, applyLifeMasterOption } from '../ZiweiCalc';
-import { isYangGan } from '../ziweiCore';
 import { detectPatterns } from '../ziweiPatterns';
 import { stableSignature } from '../../../utils/memoBySignature';
 import { buildZiWeiSnapshotText } from './snapshot';
@@ -96,7 +95,9 @@ export const ZW_ENGINE_SWITCH_KEYS = ['daxianSpan', 'tianmaBasis', 'starSet', 's
 	// 手册补齐:亮度源 + 6 显示 overlay + 紫云关系人(挂载侧 per-技法 record 显式覆盖时透传)。
 	'brightnessSource', 'lifeMasterBy', 'liuYueBasis', 'liunianSihuaGan', 'changshengStart', 'changshengDirection', 'kuiYue', 'kongwangStyle', 'flowLuanXi', 'flowHuoLing', 'flowShenshaOnChart', 'childLimit', 'zhongxian', 'huoPan', 'qishuWei', 'borrowPalace', 'taiSuiRuGua', 'taiSuiRelatives', 'xiaoxianMode'];
 
-export function applyZiweiRecordOverride(params){
+// opts.display === false:不在这里设宫格显示开关(无头快照只在同步组装正文那一刻设,见 applyZiweiDisplayOverride);
+// 盘面截图(ChartCaptureMount)照旧在这里一起设 —— 它整段渲染期间都要用
+export function applyZiweiRecordOverride(params, opts){
 	const p = params || {};
 	// 流派由可变单例 ZWSchool.school + getActiveSiHuaGan 驱动(snapshot/格局判定都读它),故须临时切换 + 用毕还原
 	const overrideSchool = p.sihuaSchool && `${p.sihuaSchool}` !== '' ? `${p.sihuaSchool}` : null;
@@ -132,6 +133,9 @@ export function applyZiweiRecordOverride(params){
 			tempEngine[k] = ZWEngineOptions[k];
 		}
 	});
+	// 宫格显示开关(日干四化徽 / 流年岁数条 / 小限岁数条):盘面截图在这里一起设;无头快照传 display:false,
+	// 只在同步组装正文的那一刻设、组装完立刻还原 —— 不跨 await(请求等待期间在场的紫微页重画会读到这一次的临时值)
+	const restoreDisplay = (opts && opts.display === false) ? null : applyZiweiDisplayOverride(p);
 	let restored = false;
 	let reasserted = false;
 	// 在途登记:覆盖期间紫微左栏构造(按本机偏好重写单例)后,把本覆盖压回单例,还原值改记为刚同步的偏好
@@ -175,7 +179,28 @@ export function applyZiweiRecordOverride(params){
 			if(ZWEngineOptions[k] === tempEngine[k]){ ZWEngineOptions[k] = prevEngine[k]; }
 		});
 		// 期间有紫微页首次挂载:它第一次排盘可能按覆盖值排了,还原后通知重排一次(单例此刻已是本机偏好)
+		if(restoreDisplay){ restoreDisplay(); }
 		if(reasserted){ notifyZiweiTempOverrideRestored(); }
+	};
+}
+
+// 宫格显示开关(日干四化徽 / 流年岁数条 / 小限岁数条)随盘显式覆盖:临时设、回一个还原函数(只还原仍是自己临时值的项)。
+// 调用方只在同步代码里用(设 → 组装正文 → 还原),中间不 await
+export function applyZiweiDisplayOverride(p){
+	const prevDisplay = {};
+	const tempDisplay = {};
+	ZiWeiHelper.ZW_DISPLAY_OVERRIDE_KEYS.forEach((k)=>{
+		if(!p || p[k] === undefined || p[k] === null || `${p[k]}` === ''){ return; }
+		prevDisplay[k] = Object.prototype.hasOwnProperty.call(ZiWeiHelper.ZW_DISPLAY_OVERRIDE, k) ? { v: ZiWeiHelper.ZW_DISPLAY_OVERRIDE[k] } : null;
+		const v = p[k] === true || p[k] === 1 || p[k] === '1';
+		ZiWeiHelper.ZW_DISPLAY_OVERRIDE[k] = v;
+		tempDisplay[k] = v;
+	});
+	return function restoreDisplay(){
+		Object.keys(tempDisplay).forEach((k)=>{
+			if(ZiWeiHelper.ZW_DISPLAY_OVERRIDE[k] !== tempDisplay[k]){ return; }
+			if(prevDisplay[k]){ ZiWeiHelper.ZW_DISPLAY_OVERRIDE[k] = prevDisplay[k].v; }else{ delete ZiWeiHelper.ZW_DISPLAY_OVERRIDE[k]; }
+		});
 	};
 }
 
@@ -188,7 +213,7 @@ async function buildZiweiSnapshotForParamsSerial(params){
 	if(typeof params.taiSuiRelatives === 'string' && params.taiSuiRelatives.trim()){
 		params = { ...params, taiSuiRelatives: params.taiSuiRelatives.trim().split(/[,，\s]+/).map((x)=>x.trim()).filter(Boolean).map((b)=>({ branch: b })) };
 	}
-	const restoreOverride = applyZiweiRecordOverride(params);
+	const restoreOverride = applyZiweiRecordOverride(params, { display: false });
 	try{
 		const p = { ...params };
 		// 这些键只供前端本地消费,不发后端(后端按白名单忽略,但避免无谓体积/缓存键扰动一并删掉)。
@@ -197,6 +222,9 @@ async function buildZiweiSnapshotForParamsSerial(params){
 		delete p.brightnessCustomTable;
 		delete p.period;
 		ZW_ENGINE_SWITCH_KEYS.forEach((k)=>{ delete p[k]; });
+		ZiWeiHelper.ZW_DISPLAY_OVERRIDE_KEYS.forEach((k)=>{ delete p[k]; });
+		delete p.taijiPalace;
+		delete p.feihuaTable;
 		const school = ZWConst.ZWSchool.school;
 		if(school && school !== 'beipai'){
 			p.sihua = ZWConst.getActiveSiHuaGan();
@@ -214,22 +242,27 @@ async function buildZiweiSnapshotForParamsSerial(params){
 		if(ziweiNeedsLocalEngine()){
 			try{
 				const birth = { date: params.date, time: params.time, zone: params.zone, lon: params.lon, lat: params.lat, gpsLon: params.gpsLon, gpsLat: params.gpsLat, ad: 1, gender: params.gender };
-				const opts = { timeAlg: params.timeAlg, after23NewDay: params.after23NewDay, lateZiHourUseNextDay: params.lateZiHourUseNextDay, lateZi: ZWEngineOptions.lateZi, yearBoundary: ZWEngineOptions.yearBoundary, ...collectEngineOpts(ZWEngineOptions), lifeMasterBy: ZWEngineOptions.lifeMasterBy || 'year_branch' };
-				// ⚠️ lifeMasterBy 显式选项(默认 'year_branch'=Java 同源;fallback 字面量保留防单例缺位)。
+				const opts = { timeAlg: params.timeAlg, after23NewDay: params.after23NewDay, lateZiHourUseNextDay: params.lateZiHourUseNextDay, lateZi: ZWEngineOptions.lateZi, yearBoundary: ZWEngineOptions.yearBoundary, ...collectEngineOpts(ZWEngineOptions), lifeMasterBy: ZWEngineOptions.lifeMasterBy || 'ming_branch' };
+				// ⚠️ lifeMasterBy 显式选项(默认 'ming_branch' 命宫支 = Java 同源;fallback 字面量保留防单例缺位)。
 				//    历史上此处钉死生年支防「翻拨开关误改命主」——现由显式选项+ziweiCalc 哨兵金标接防
-				//    (默认零回归;ming_branch=用户主动选,命主按天盘命宫支且不随观察盘移)。
+				//    (命主按天盘命宫支且不随观察盘移;year_branch = 生年支档)。
 				let localChart = calcZiwei(birth, opts);
 				if(ZWEngineOptions.sanPan && ZWEngineOptions.sanPan !== 'tian'){ localChart = deriveSanPan(localChart, ZWEngineOptions.sanPan); }
 				if(localChart && Array.isArray(localChart.houses) && localChart.houses.length === 12){
-					result.chart = { ...result.chart, ...localChart };
-					if(localChart.yearGan){ result.chart.yearPolar = isYangGan(localChart.yearGan) ? 'Positive' : 'Negative'; }   // 同上
+					result.chart = ZiWeiHelper.ziweiCompleteLocalChart(result.chart, localChart);   // Java 顶层字段 + 本地排盘核心 + 本地四柱(与页面同一合并)
 					try{ const lp = detectPatterns(result.chart); if(Array.isArray(lp)){ result.patterns = lp; } }catch(e3){ /* 保留 Java patterns */ }
 				}
-			}catch(e4){ /* 本地异常 → 保留 Java 盘 */ }
+			}catch(e4){ result.localEngineSkipped = (e4 && e4.message) ? `${e4.message}` : '本地引擎不适用'; }   // 照实写进快照:这些排盘开关本盘未生效
 		}
 		// 命主取法后处理:仅 Java 盘路径(本地引擎盘已按 ctx 算好且防观察盘错基,见函数头注)
-		if(!ziweiNeedsLocalEngine()){ applyLifeMasterOption(result.chart, ZWEngineOptions.lifeMasterBy); }
-		return buildZiWeiSnapshotText(params, result);
+		// Java 盘路径(含本地引擎越界回退到 Java 盘)
+		if(!ziweiNeedsLocalEngine() || result.localEngineSkipped){ applyLifeMasterOption(result.chart, ZWEngineOptions.lifeMasterBy); }
+		const restoreDisplay = applyZiweiDisplayOverride(params);
+		try{
+			return buildZiWeiSnapshotText(params, result);
+		}finally{
+			restoreDisplay();
+		}
 	}finally{
 		restoreOverride();
 	}

@@ -180,11 +180,11 @@ describe('⑤ 离不开逐课输入的起法不保留', ()=>{
 		WUZHAO_PAGE_SETTINGS.save({ mode: 'qian' });
 		expect(WUZHAO_PAGE_SETTINGS.save({ mode: 'zhushu' })).toEqual([]);
 		expect(WUZHAO_PAGE_SETTINGS.load().mode).toBe('qian');
-		// 灵棋不用 definePageSettings,自管落盘:选「手动」不进库(lingqiSeedModePersist.test 逐路径锁)
-		const LingQiMain = require('../../components/lingqi/LingQiMain').default;
-		const { STORE_KEY } = require('../../components/lingqi/LingQiMain');
-		LingQiMain.prototype.persist.call({ state: { seedMode: 'manual', display: 'simp', category: 'general', zhuVisible: {} } }, { seedMode: 'manual' });
-		expect(JSON.parse(window.localStorage.getItem(STORE_KEY)).seedMode).toBe('random');
+		// 灵棋:「手动」种子来源不在候选里(lingqiSeedModePersist.test 逐路径锁)
+		const { LINGQI_PAGE_SETTINGS } = require('../../components/lingqi/LingQiMain');
+		expect(LINGQI_PAGE_SETTINGS.schema.seedMode.oneOf).not.toContain('manual');
+		expect(LINGQI_PAGE_SETTINGS.save({ seedMode: 'manual' })).toEqual([]);
+		expect(LINGQI_PAGE_SETTINGS.load().seedMode).toBe('random');
 	});
 });
 

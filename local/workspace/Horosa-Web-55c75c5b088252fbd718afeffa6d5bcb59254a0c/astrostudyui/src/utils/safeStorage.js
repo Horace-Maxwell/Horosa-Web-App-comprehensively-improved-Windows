@@ -237,12 +237,12 @@ export function archiveCorruptStorageValue(key, raw, opts = {}){
 	}
 }
 
-// 用户数据键期望的值形状(由注册表 restoreMerge.shape 推导:array = 数组;map / fields = 纯对象;没声明 = 不判)
+// 用户数据键期望的值形状(由注册表 restoreMerge.shape 推导:array = 数组;map / fields / max = 纯对象;没声明 = 不判)
 function expectedShapeOf(key){
 	const e = classifyStorageKey(key);
 	const sh = e && e.restoreMerge && e.restoreMerge.shape;
 	if(sh === 'array'){ return 'array'; }
-	if(sh === 'map' || sh === 'fields'){ return 'object'; }
+	if(sh === 'map' || sh === 'fields' || sh === 'max'){ return 'object'; }
 	return '';
 }
 function shapeMatches(shape, v){

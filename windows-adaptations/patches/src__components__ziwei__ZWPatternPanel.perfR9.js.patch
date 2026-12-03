@@ -1,14 +1,14 @@
 diff --git a/astrostudyui/src/components/ziwei/ZWPatternPanel.js b/astrostudyui/src/components/ziwei/ZWPatternPanel.js
-index ad94744e..1084a497 100644
+index 68743826..ca14049e 100644
 --- a/astrostudyui/src/components/ziwei/ZWPatternPanel.js
 +++ b/astrostudyui/src/components/ziwei/ZWPatternPanel.js
 @@ -1,4 +1,5 @@
  import { Component } from 'react';
 +import { chartSCUEnabled } from '../../utils/perfFlags';
  import { pressable } from '../../utils/pressable';
- 
- const CAT_ORDER = ['富贵', '文贵', '武贵', '破格'];
-@@ -80,6 +81,37 @@ class ZWPatternPanel extends Component {
+ import { opToText, usesBright } from './zwPatternText';
+ import { ZWEngineOptions } from './ziweiOptions';
+@@ -20,6 +21,37 @@ class ZWPatternPanel extends Component {
  		this.setState((s) => ({ expanded: { ...s.expanded, [name]: !s.expanded[name] } }));
  	}
  

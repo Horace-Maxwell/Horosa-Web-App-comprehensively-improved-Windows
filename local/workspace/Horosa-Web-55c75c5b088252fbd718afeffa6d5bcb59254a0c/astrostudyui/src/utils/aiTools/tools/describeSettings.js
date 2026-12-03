@@ -1,5 +1,6 @@
 import { describeFacet, SETTING_FACETS, preparePageFacet } from '../settingsFacets';
 import { GUIDE } from './_shared';
+import { indiaObjectOptionCatalog } from '../indiaObjectOptions';
 import { settingFacetTitle } from '../settingNames';   // 动作条摘要写中文面名 / 技法名(与改设置的审批卡同一套)
 
 // 只描述指定的几项(先用 get_settings 看全貌、再对要改的几项取值域,回包小一个量级);不给 = 整面
@@ -38,7 +39,8 @@ export const describeSettingsTool = {
 		// 缺工作区桥的面(无头 / 页面未就绪):整面只读并写明原因(与写入时的拒绝同一判据 facetBridgeBlock)
 		const ro = d.readOnly ? { writable: false, readOnlyReason: d.readOnly.message } : {};
 		const pk = pickSettingItems(d, args.keys);
-		return { ok: true, data: { facet: args.facet, technique: d.technique, ...ro, items: pk.items, ...(Array.isArray(pk.hiddenItems) && pk.hiddenItems.length ? { hiddenItems: pk.hiddenItems } : {}), ...(pk.unknownKeys && pk.unknownKeys.length ? { unknownKeys: pk.unknownKeys } : {}) }, ...(d.readOnly ? { message: `此面现在只读:${d.readOnly.message}` } : {}), summary: `设置面 ${settingFacetTitle(args.facet, d.technique || args.technique)} ${pk.items.length} 项${d.readOnly ? '(只读)' : ''}` };
+		const objOpts = args.facet === 'mount' && (d.technique || args.technique) === 'indiachart' ? { castObjectOptions: indiaObjectOptionCatalog() } : {};
+		return { ok: true, data: { facet: args.facet, technique: d.technique, ...ro, ...objOpts, items: pk.items, ...(Array.isArray(pk.hiddenItems) && pk.hiddenItems.length ? { hiddenItems: pk.hiddenItems } : {}), ...(pk.unknownKeys && pk.unknownKeys.length ? { unknownKeys: pk.unknownKeys } : {}) }, ...(d.readOnly ? { message: `此面现在只读:${d.readOnly.message}` } : {}), summary: `设置面 ${settingFacetTitle(args.facet, d.technique || args.technique)} ${pk.items.length} 项${d.readOnly ? '(只读)' : ''}` };
 	},
 };
 

@@ -367,6 +367,14 @@ describe('全仓文案复核(2026-10-29):词典跨词误配 / 该转没转', () 
 		expect(toHant('以辟咎也')).toBe('以辟咎也');
 		expect(toHant('微黄卷发')).toBe('微黃捲髮');
 	});
+	it('汇:光线汇集(聚集义)作「匯集」;词汇 / 汇编 / 汇总 / 汇率等仍随词典', () => {
+		expect(toHant('光线汇集')).toBe('光線匯集');
+		expect(toHant('完成法命中：光线汇集')).toBe('完成法命中：光線匯集');
+		expect(toHant('汇集于土星')).toBe('匯集於土星');
+		expect(toHant('按汇集较慢腿折算')).toBe('按匯集較慢腿折算');
+		expect(toHant(toHant('光线汇集'))).toBe('光線匯集');   // 幂等
+		expect(toHant('词汇 汇编 汇总 汇率 外汇 汇合')).toBe('詞彙 彙編 彙總 匯率 外匯 匯合');
+	});
 });
 
 describe('核心名词整表', () => {

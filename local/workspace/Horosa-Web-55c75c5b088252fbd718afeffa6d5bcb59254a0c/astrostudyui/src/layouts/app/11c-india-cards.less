@@ -269,7 +269,7 @@
     .horosa-india-vimsopaka-none {
         color: var(--horosa-astro-muted, #8fa0b9);
         font-size: var(--horosa-fs-caption);
-        opacity: 0.7;
+        /* 不叠透明:次要感靠次要色与小字号(叠透明后不到正文 4.5:1) */
     }
 
     .horosa-workspace-shell .horosa-india-flag-badge.is-good {
@@ -492,7 +492,7 @@
     .horosa-workspace-shell .horosa-india-dasha-crumb em {
         font-size: var(--horosa-fs-caption);
         font-style: normal;
-        opacity: 0.7;
+        /* 不叠透明:次要感靠次要色与小字号(叠透明后不到正文 4.5:1) */
     }
     .horosa-workspace-shell .horosa-india-dasha-crumb.is-current {
         background: rgba(231, 189, 117, 0.14);
@@ -554,12 +554,12 @@
     .horosa-workspace-shell .horosa-india-dasha-drill-row.is-current {
         border-color: rgba(231, 189, 117, 0.45);
         background: rgba(231, 189, 117, 0.10);
-        box-shadow: inset 3px 0 0 var(--horosa-astro-gold);
     }
     .horosa-workspace-shell .horosa-india-dasha-drill-lord {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
-        gap: 6px;
+        gap: 0 6px;
         min-width: 0;
     }
     .horosa-workspace-shell .horosa-india-dasha-drill-lord strong {
@@ -571,6 +571,10 @@
         color: var(--horosa-astro-muted);
         font-size: var(--horosa-fs-caption);
         font-style: normal;
+        // 长的小字(英文座名 / 座主)不挤进右侧日期列:放不下就折到下一行(不省略 —— 短名也会被截成半个词);
+        // 用 break-word 不用 anywhere(macOS 12 的 Safari 15 不认 anywhere;这里 min-width: 0,两者效果相同)
+        min-width: 0;
+        overflow-wrap: break-word;
     }
     .horosa-workspace-shell .horosa-india-dasha-cur-badge {
         padding: 0 6px;
@@ -596,7 +600,7 @@
         color: var(--horosa-astro-muted);
         font-size: var(--horosa-fs-micro);
         font-style: normal;
-        opacity: 0.8;
+        /* 不叠透明:次要感靠次要色与小字号(叠透明后不到正文 4.5:1) */
     }
     .horosa-workspace-shell .horosa-india-dasha-drill-chev {
         color: var(--horosa-astro-muted);
@@ -653,7 +657,6 @@
     .horosa-workspace-shell .horosa-india-dasha-item.is-active {
         border-color: rgba(231, 189, 117, 0.45);
         background: rgba(231, 189, 117, 0.10);
-        box-shadow: inset 3px 0 0 var(--horosa-astro-gold);
     }
 
     .horosa-workspace-shell .horosa-india-dasha-item-main {

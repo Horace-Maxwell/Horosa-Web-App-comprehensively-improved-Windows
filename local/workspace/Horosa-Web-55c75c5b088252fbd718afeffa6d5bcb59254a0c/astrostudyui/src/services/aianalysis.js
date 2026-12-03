@@ -246,9 +246,11 @@ export function diagnoseProvider(values){
 	});
 }
 
-export function extractMaterialContent(values){
+// opts.signal(可选):调用方中途取消(读大文件时用户点「取消」)
+export function extractMaterialContent(values, opts){
 	return requestJson(`${ServerRoot}/aianalysis/materials/extract`, values, {
 		timeoutMs: resolveRequestTimeout(values),
+		...(opts && opts.signal ? { signal: opts.signal } : {}),
 	});
 }
 

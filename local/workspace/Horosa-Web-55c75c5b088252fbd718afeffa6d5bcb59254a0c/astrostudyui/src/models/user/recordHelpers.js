@@ -74,7 +74,8 @@ export function* detachCurrentChartIn(cids, { put, select }){
 	const curCid = cur && cur.cid && cur.cid.value !== undefined && cur.cid.value !== null ? `${cur.cid.value}` : null;
 	if(curCid !== null && set.has(curCid)){
 		const next = { ...cur, cid: { ...cur.cid, value: null } };
-		yield put({ type: 'save', payload: { currentChart: next } });
+		// 记下脱开的是哪一张:从回收站恢复这一张时,工作区重新接上它(否则底栏一直说「这张盘还没存」,诱导再存一份重复的)
+		yield put({ type: 'save', payload: { currentChart: next, detachedChartCid: curCid } });
 		yield put({ type: 'astro/save', payload: { currentChart: next } });
 	}
 	const astro = yield select((s)=>s.astro);

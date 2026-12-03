@@ -2,6 +2,7 @@
 // 配色统一走 --horosa-* 暗黑令牌 + 五行(八字)色板,明暗两态均清晰。
 import React from 'react';
 import { XQCurrentMark } from '../xq-icons';
+import { liuyaoStatusTags } from '../gua/liuyaoStatusTags';
 import { CHISHI_JUE, FADONG_JUE, LIUSHEN_FADONG, YAOWEI_XIANG, ZHANLEI_GANGYAO, GU_FU, MINGJIA_TABLE } from '../gua/liuyaoReference';
 import { ZHI_CANGGAN, TIANGAN_HE_HUA, LIUCHONG, LIUHE, SANHE, SANHUI, HAI, PO, DIZHI, TIANGAN, CHANGSHENG_START, CHANGSHENG_START_ALT, LIUSHEN_START, JIANYAO_ROLE, JIANYAO_DONG_NOTE, jianYaoSpanText } from '../gua/LiuYaoConst';
 
@@ -24,7 +25,7 @@ const WX_COLOR = {
 	木: 'var(--horosa-bazi-wood, #66c486)',
 	火: 'var(--horosa-bazi-fire, #ff5f50)',
 	土: 'var(--horosa-bazi-earth, #c08a4c)',
-	金: 'var(--horosa-bazi-metal, #ab5500)',
+	金: 'var(--horosa-bazi-metal, #5e6266)',
 	水: 'var(--horosa-bazi-water, #5f8fff)',
 };
 const WANGSHUAI_COLOR = { 旺: C.jade, 相: C.jade, 休: C.muted, 囚: C.danger, 死: C.danger };
@@ -101,20 +102,8 @@ export function LiuYaoZhuangTable({ analysis, movingSet, title, hideXunKong, sim
 							const fu = (fushenAll && fushenAll[idx]) || y.fushen;
 							const liu = showLiu && liuShen && liuShen[idx] ? liuShen[idx].liushen : '';
 							const shaList = shaPer && shaPer[idx] ? shaPer[idx].shensha : [];
-							const statusTags = [];
-							if(y.yuePo){ statusTags.push({ t: '月破' + (settings && settings.yuepoMode === 'always' ? '·长期' : '·当月'), c: C.danger, title: (y.yuepoDetail && y.yuepoDetail.note) || '' }); }
-							if(y.xunKong){ statusTags.push({ t: y.voidKind || '旬空', c: y.voidKind === '真空' ? C.danger : C.accent, title: y.zhenKongJue || '' }); }
-							if(y.ruMu){ statusTags.push({ t: '入墓', c: C.accent }); }
-							// WP-5:十二长生完整阶段,受 changshengUse 控制(off 不显 / four 只生旺墓绝 / full12 全 12 宫);原硬编只显 3 个已修。
-							const _csUse = (settings && settings.changshengUse) || 'full12';   // fallback 与 DEFAULT 同档(曾 'four' 与默认档不一致)
-							if(_csUse !== 'off' && y.changsheng && (_csUse === 'full12' || ['长生', '帝旺', '墓', '绝'].indexOf(y.changsheng) >= 0)){
-								const _c = (y.changsheng === '长生' || y.changsheng === '帝旺') ? C.jade
-									: (['墓', '绝', '死', '病'].indexOf(y.changsheng) >= 0 ? C.danger : C.muted);
-								statusTags.push({ t: y.changsheng, c: _c });
-							}
-							if(y.anDong === '暗动'){ statusTags.push({ t: '暗动', c: C.jade }); }
-							(y.sanCeng || []).forEach((t)=>{ if(t === '岁破' || t === '日破'){ statusTags.push({ t, c: C.danger }); } });
-							if(y.yuqiStrong){ statusTags.push({ t: '余气强', c: C.jade }); }
+							// 状态格:与 AI 快照同一份判据与次序(liuyaoStatusTags;月破当月 / 长期、旬空 / 真空、入墓、长生用法、暗动、岁破日破、余气强)
+							const statusTags = liuyaoStatusTags(y, settings).map((x)=>({ t: x.t, c: C[x.tone] || C.muted, title: x.title }));
 							const isShen = shenBody && y.zhi === shenBody;
 							return (
 								<tr key={y.pos} style={isMoving ? { background: C.accentSoft } : null}>

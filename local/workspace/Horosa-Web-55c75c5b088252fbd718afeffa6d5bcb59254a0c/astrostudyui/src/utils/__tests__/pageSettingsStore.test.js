@@ -172,3 +172,22 @@ describe('pageSettingsStore', ()=>{
 		spy.mockRestore();
 	});
 });
+
+describe('legacyFlat:页面早年自己写的平铺格式读一次,写回统一格式', ()=>{
+	const { definePageSettings } = require('../pageSettingsStore');
+	beforeEach(()=>window.localStorage.clear());
+	test('平铺旧值逐字段校验读回(非法值 / 未知键丢掉);保存后换成统一格式,旧的合法值保留', ()=>{
+		window.localStorage.setItem('horosa.xiaoliuren.settings.v1', JSON.stringify({ school: 'dao', showOneThree: false, junk: 1, mode: 'nope' }));
+		const st = definePageSettings('horosa.xiaoliuren.settings.v1', { school: { def: 'main', oneOf: ['main', 'dao'] }, showOneThree: { def: true }, mode: { def: 'a', oneOf: ['a', 'b'] } }, { legacyFlat: true });
+		expect(st.load()).toEqual({ school: 'dao', showOneThree: false, mode: 'a' });
+		expect(st.save({ mode: 'b' })).toEqual(['mode']);
+		const raw = JSON.parse(window.localStorage.getItem('horosa.xiaoliuren.settings.v1'));   // 写入闸只放行登记过的键:借真登记键
+		expect(raw).toEqual({ v: 1, values: { school: 'dao', showOneThree: false, mode: 'b' } });
+		expect(st.load()).toEqual({ school: 'dao', showOneThree: false, mode: 'b' });
+	});
+	test('没开 legacyFlat 的页不认平铺格式(老口径不变)', ()=>{
+		window.localStorage.setItem('horosa.feigong.settings.v1', JSON.stringify({ school: 'dao' }));
+		const st = definePageSettings('horosa.feigong.settings.v1', { school: { def: 'main', oneOf: ['main', 'dao'] } });
+		expect(st.load().school).toBe('main');
+	});
+});

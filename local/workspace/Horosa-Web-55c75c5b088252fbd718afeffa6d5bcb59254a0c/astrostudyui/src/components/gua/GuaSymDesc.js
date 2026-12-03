@@ -214,7 +214,7 @@ export default class GuaSymDesc extends Component{
                     <Col span={span} style={colStyle}>
                         <Row gutter={8} style={headStyle}>
                             <Col span={6}>
-                                <GuaChartDiv value={this.state.data} height={30} width={40} />
+                                {this.state.data ? <GuaChartDiv value={this.state.data} height={30} width={40} /> : null}{/* 没选卦时不画空卦图(暗色下是一块空的深色方块) */}
                             </Col>
                             <Col span={18}>{namedom}</Col>
                         </Row>
@@ -225,7 +225,7 @@ export default class GuaSymDesc extends Component{
                             <Col span={span} style={colStyle}>
                                 <Row gutter={8} style={headStyle}>
                                     <Col span={6}>
-                                        <GuaChartDiv value={this.state.dataInverse} height={30} width={40} />
+                                        {this.state.dataInverse ? <GuaChartDiv value={this.state.dataInverse} height={30} width={40} /> : null}{/* 没选卦时不画空卦图(暗色下是一块空的深色方块) */}
                                     </Col>
                                     <Col span={18}>{nameInverseDom}</Col>
                                 </Row>

@@ -16,10 +16,20 @@ import { EGYPT_RECORD_KEYS } from '../../divination/data/egyptianSchools';
 import { normalizeTags } from '../aiAnalysisSources';
 import { normalizePdType, PD_EXTRA_SETTING_KEYS, pdExtraRequestParams } from '../primaryDirectionSync';
 import { saveModuleAISnapshot } from '../moduleAiSnapshot';
+import { readGlobalSetupField } from '../globalSetupStore';
+
 import { GUOLAO_RECORD_FACTORY_DEFAULTS } from '../../components/guolao/GuoLaoChartStyle';   // 覆盖作用域
 import { DEFAULT_PD_ASPECTS } from './catalog';
 import { normalizeTechniqueKey } from './techniqueKey';
 import { buildSourceSignature } from './snapshotMatch';
+
+// 主限法「显示界」:记录 / 挂载显式给了的优先,否则读全局设置现值(与页面 applyPredictiveSetupToFields 同源)
+function pdBoundsOf(record){
+	const own = record ? record.showPdBounds : undefined;
+	if(own !== undefined && own !== null && own !== ''){ return (own === 0 || own === '0' || own === false) ? 0 : 1; }
+	const g = readGlobalSetupField('showPdBounds');
+	return g === 0 || g === '0' || g === false ? 0 : 1;
+}
 
 function parseBirthString(text, zone = '+08:00'){
 	const raw = `${text || ''}`.trim();
@@ -188,7 +198,9 @@ export function buildFieldObject(record){
 		// (newChartSeedRecordMissingValue:旧记录按当时的偏好理解 —— 并入时冻结的旧版偏好,之后不随种子变;schema globalCurrent 同源)
 		houseStartMode: { value: record.houseStartMode !== undefined && record.houseStartMode !== null ? Number(record.houseStartMode) : missing(record, 'houseStartMode', ()=>newChartSeedRecordMissingValue('houseStartMode')) },
 		predictive: { value: 1 },
-		showPdBounds: { value: 1 },
+		// 主限法「显示界」:页面取全局设置(设置 → 主限界;models/app applyPredictiveSetupToFields),记录不存这一项;
+		// 无头同读全局现值(记录 / 挂载显式给了的优先)。此前写死 1 —— 全局关了界的人,AI 读到的主限表照样列界行
+		showPdBounds: { value: pdBoundsOf(record) },
 		pdtype: { value: normalizePdType(record.pdtype === undefined || record.pdtype === null ? missing(record, 'pdtype', 0) : record.pdtype) },
 		// P0 起 record 可能持久化用户实选 (placidus / 其它 timeKey)；优先读 record，
 		// 不存在时回退到默认 Alcabitius+Ptolemy (守 v2.5.3 默认路径字节级一致)。

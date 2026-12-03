@@ -5,8 +5,9 @@ import { Modal } from 'antd';
 import * as Constants from '../../../utils/constants';
 import request from '../../../utils/request';
 import * as LRConst from '../../liureng/LRConst';
+import { resolveZhangShengKey } from '../../liureng/LRZhangSheng';
 import DateTime from '../../comp/DateTime';
-import { fetchJinKouPan } from '../JinKouCalc';
+import { fetchJinKouPan, stampLessonZone } from '../JinKouCalc';
 import { resolveJinKouDiFen, normalizeZiFromText } from '../JinKouState';
 import { clearModuleAISnapshot } from '../../../utils/moduleAiSnapshot';
 import { castSourceKey, castChartFor, castFailureKeeps } from '../../../utils/derivedChartSource';
@@ -197,6 +198,9 @@ export const requestMethods = {
 		if(stale()){
 			return;
 		}
+		// 起课时区记在这一课的农历上(计算服务回的农历不带时区):本地引擎按它生成节气时刻表、与当地钟表比,
+		// 存为事盘时随课存下,AI 重算 / 载回同一口径
+		stampLessonZone(result, params && params.zone);
 		// 这一课的底盘只认与起课同一时刻地点的那张(主盘在途 / 取失败时它是上一刻的)
 		const calcChart = castChartFor(chartObj === undefined || chartObj === null ? this.props.value : chartObj, fields);
 		if(!result || !result.liureng){
@@ -211,7 +215,8 @@ export const requestMethods = {
 
 		const dayGanZi = result.liureng.nongli.dayGanZi;
 		const dayGan = dayGanZi.substr(0, 1);
-		const wx = LRConst.GanZiWuXing[dayGan];
+		// 自动档随日干:wuxingAuto==='gan' 取十干长生(日干本身),其余取日干五行
+		const wx = resolveZhangShengKey(this.state.wuxingAuto === 'gan' ? 'auto_gan' : 'auto', dayGan, LRConst.GanZiWuXing[dayGan]);
 		const timeZi = normalizeZiFromText(result.liureng.nongli.time);
 		const diFen = resolveJinKouDiFen(
 			this.state.diFen,
@@ -229,6 +234,7 @@ export const requestMethods = {
 				yueJiang: this.state.yueJiang,
 				zhanShi: this.state.zhanShi,
 				timeBasis: this.state.timeBasis,
+				schoolYueJiang: this.state.schoolYueJiang,
 			});
 		}catch(e){
 			jinkouError = e && e.message ? e.message : '金口诀本地排盘服务尚未就绪';

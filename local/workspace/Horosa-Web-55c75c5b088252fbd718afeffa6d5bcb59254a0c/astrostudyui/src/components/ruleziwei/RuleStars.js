@@ -75,7 +75,7 @@ class RuleStars extends Component{
 			}else{
 				if(rule instanceof Array){
 					let slis = rule.map((sitem, idx)=>{
-						return (<li>${sitem}</li>)
+						return (<li key={idx}>{sitem}</li>)
 					})
 					li = (
 						<ul style={{marginRight: 10}}>

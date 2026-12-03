@@ -1,11 +1,12 @@
 // 择日各概览浮窗(盘概览 / 奇门速览 / 天星条件预览)共用的外壳:可拖的题头 + 右下角缩放把手 + 关闭钮。
 // 外观只此一处(样式类 horosa-zeri-float*,亮暗两套随主题变量走);各浮窗只管自己的默认尺寸、题头文字与盘面。
 // 原地渲染在工作台弹窗里,不挂到 body:工作台开着切走子页时这棵树会被冻结,挂出去的浮层收不到关闭。
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { clientToFixed } from '../../utils/zoomDomain';
 import { getLayoutViewportWidth, getLayoutViewportHeight } from '../../utils/shellZoom';
 import XQIcon from '../xq-icons';
 import { useEscapeClose } from '../../utils/useEscapeClose';
+import { focusIsLost, focusSoft } from '../../utils/focusReturn';
 
 export function ZeriFloatClose({ onClose }){
 	return (
@@ -31,7 +32,19 @@ export function fitFloatBox(raw, minW, minH, vw, vh){
 }
 
 export default function ZeriFloatPanel({ title, sub, initialBox, minW = 380, minH = 320, onClose, bodyClassName = '', bodyStyle, children }){
-	useEscapeClose(onClose, typeof onClose === 'function');   // Esc 只关这一层浮窗(层栈,不连带关掉外面的工作台)
+	const rootRef = useRef(null);
+	useEscapeClose(onClose, typeof onClose === 'function', rootRef);   // Esc 只关这一层浮窗(层栈,不连带关掉外面的工作台;页签切走、浮窗看不见时不吞别页的 Esc)
+	// 非模态对话框(WAI-ARIA APG 对话框模式):打开时焦点进浮窗(落在关闭钮),关掉后若焦点在浮窗里或丢了,交回打开它的那个控件
+	// (多半是结果行的「盘」钮)。此前不接焦点、Tab 要穿过整张结果表才到浮窗
+	useEffect(()=>{
+		const opener = typeof document !== 'undefined' ? document.activeElement : null;
+		const root = rootRef.current;
+		const close = root && root.querySelector ? root.querySelector('.horosa-zeri-float-close') : null;
+		focusSoft(close || root);
+		return ()=>{
+			if(opener && opener.isConnected && opener !== document.body && (focusIsLost() || (root && root.contains(document.activeElement)))){ focusSoft(opener); }
+		};
+	}, []);   // eslint-disable-line react-hooks/exhaustive-deps
 	const [box, setBox] = useState(()=>{
 		const raw = typeof initialBox === 'function' ? initialBox() : initialBox;
 		const hasWin = typeof window !== 'undefined';
@@ -59,7 +72,8 @@ export default function ZeriFloatPanel({ title, sub, initialBox, minW = 380, min
 		document.addEventListener('mouseup', up);
 	};
 	return (
-		<div className="horosa-zeri-float" style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
+		<div ref={rootRef} className="horosa-zeri-float" role="dialog" aria-label={typeof title === 'string' ? title : '概览'} tabIndex={-1}
+			style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
 			<div className="horosa-zeri-float-head is-draggable" onMouseDown={(e)=>dragFrom(e, 'drag')}>
 				<span className="horosa-zeri-float-title">{title}</span>
 				{sub ? <span className="horosa-zeri-float-sub">{sub}</span> : null}

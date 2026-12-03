@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/astro/AstroZR.js b/astrostudyui/src/components/astro/AstroZR.js
-index 6c5c8925..1d6bb4bf 100644
+index 3745dd02..87f0e1f9 100644
 --- a/astrostudyui/src/components/astro/AstroZR.js
 +++ b/astrostudyui/src/components/astro/AstroZR.js
 @@ -21,6 +21,7 @@ import { natalClassicalParams } from './AstroExtraCommon';
@@ -7,10 +7,10 @@ index 6c5c8925..1d6bb4bf 100644
  import { ownedBoxSizeRef } from '../../utils/boxSizeVars';
  import { natalSourceKey, pickKeyedDerived } from '../../utils/derivedChartSource';
 +import { markPanelReady } from '../../utils/perfMark';
+ import { zrIsLoosingNode } from '../../utils/zodiacalReleasingLb';
  
  const zrBaseNarrowVars = (w)=>({ attrs: { 'data-zr-narrow': w < 160 } });
- 
-@@ -601,7 +602,12 @@ class AstroZR extends Component{
+@@ -591,7 +592,12 @@ class AstroZR extends Component{
  	}
  
  	genNatalParams(chartObj){
@@ -24,7 +24,7 @@ index 6c5c8925..1d6bb4bf 100644
  		if(qryparam.birth){
  			let parts = qryparam.birth.split(' ');
  			qryparam.date = parts[0];
-@@ -654,6 +660,9 @@ class AstroZR extends Component{
+@@ -644,6 +650,9 @@ class AstroZR extends Component{
  			// state.params 恒保 stopLevelIdx=3(全深目标);仅快取那次临时下发 0。保 3 供 AI 快照/再切基点取全深一致。
  			params: { ...params, stopLevelIdx: 3 },
  		}, ()=>{

@@ -2,11 +2,11 @@
 // 从 AIAnalysisMain.js 按职责拆出的 AIAnalysisMain 内层函数 / Hook 回调体 / 渲染树片段:原文原样,用到的局部名字经第一个参数显式传入;
 // 门面原位置换成调用它的包装 / 箭头 / 表达式,调用那一刻取值传入(与闭包读到的是同一份)。读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import React from 'react';
-import { Dropdown, Popconfirm, Space, Table, Tag, Tooltip, Typography, Upload } from 'antd';
+import { Space, Table, Tag, Tooltip, Typography, Upload } from 'antd';
 import styles from '../AIAnalysisMain.less';
 import { normalizeSkillPack } from '../../../utils/aiChat/skills';
 import XQIcon from '../../xq-icons';
-import { XQButton as Button, XQCard as Card, XQInput as Input, XQSelect as Select, XQEmpty } from '../../xq-ui';
+import { XQButton as Button, XQCard as Card, XQInput as Input, XQSelect as Select, XQEmpty, XQPopconfirm, XQDropdown } from '../../xq-ui';
 import AgentAbilityPanel from '../AgentAbilityPanel';
 import AdvancedPane from '../chat/AdvancedPane';
 import { buildTimestampLabel, saveUiPrefs } from '../../../utils/aiAnalysisStore';
@@ -145,9 +145,9 @@ export function renderHistoryPane({
 						<Button onClick={()=>handleArchiveSelected(false)} disabled={!selectedHistoryIds.length}>取消归档</Button>
 						<Button onClick={()=>handleFavoriteSelected(true)} disabled={!selectedHistoryIds.length}>批量收藏</Button>
 						<Button onClick={()=>handleFavoriteSelected(false)} disabled={!selectedHistoryIds.length}>取消收藏</Button>
-						<Popconfirm title="确定删除所选历史吗？" onConfirm={handleBatchDeleteConversations}>
+						<XQPopconfirm title="确定删除所选历史吗？" onConfirm={handleBatchDeleteConversations}>
 							<Button danger icon={<XQIcon name="delete" />} disabled={!selectedHistoryIds.length}>批量删除</Button>
-						</Popconfirm>
+						</XQPopconfirm>
 					</Space>
 				</div>
 			</div>
@@ -214,7 +214,7 @@ export function renderHistoryPane({
 										<Button size="small" onClick={()=>handleDuplicateConversation(record)}>复制</Button>
 										<Tooltip title={record.favorite ? '取消收藏' : '收藏'}><Button size="small" onClick={()=>handleToggleConversationFlag(record, 'favorite')} icon={<XQIcon name="star" />} /></Tooltip>
 										<Button size="small" onClick={()=>handleToggleConversationFlag(record, 'archived')}>{record.archived ? '取消归档' : '归档'}</Button>
-										<Dropdown
+										<XQDropdown
 											trigger={['click']}
 											menu={{
 												items: [
@@ -226,10 +226,10 @@ export function renderHistoryPane({
 											}}
 										>
 											<Button size="small">导出 ▾</Button>
-										</Dropdown>
-										<Popconfirm title="确定删除这段历史吗？" onConfirm={()=>handleDeleteConversation(record.id)}>
+										</XQDropdown>
+										<XQPopconfirm title="确定删除这段历史吗？" onConfirm={()=>handleDeleteConversation(record.id)}>
 											<Button size="small" danger icon={<XQIcon name="delete" />} />
-										</Popconfirm>
+										</XQPopconfirm>
 									</Space>
 								),
 							},
@@ -358,7 +358,7 @@ export function renderMaterialsPane({
 									<Space size={4} wrap>
 										<Button size="small" onClick={()=>openMaterialEditor(it)} icon={<XQIcon name="edit" />} />
 										<Button size="small" onClick={()=>setReferenceIds((prev)=>uniqueTextList(prev.concat(`material:${it.id}`)))}>加参考</Button>
-										<Dropdown trigger={['click']} menu={{
+										<XQDropdown trigger={['click']} menu={{
 											items: [
 												{ key: '', label: '未分类' },
 												...materialFolders.map((f)=>({ key: f.id, label: f.name })),
@@ -366,8 +366,8 @@ export function renderMaterialsPane({
 											onClick: ({ key })=>handleMoveMaterial(it, key),
 										}}>
 											<Button size="small">移动 ▾</Button>
-										</Dropdown>
-										<Dropdown trigger={['click']} menu={{
+										</XQDropdown>
+										<XQDropdown trigger={['click']} menu={{
 											items: [
 												{ key: 'orig', label: '原文件' },
 												{ key: 'text', label: '提取文本' },
@@ -375,13 +375,13 @@ export function renderMaterialsPane({
 											onClick: ({ key })=>{ if(key === 'orig') exportMaterialOriginal(it); else exportMaterialText(it); },
 										}}>
 											<Button size="small">导出 ▾</Button>
-										</Dropdown>
+										</XQDropdown>
 										<Upload showUploadList={false} accept={MATERIAL_ACCEPT_ATTR} beforeUpload={(file)=>handleReplaceMaterial(it, file)}>
 											<Button size="small">替换</Button>
 										</Upload>
-										<Popconfirm title="确定删除这份资料吗？" onConfirm={()=>deleteMaterial(it.id)}>
+										<XQPopconfirm title="确定删除这份资料吗？" onConfirm={()=>deleteMaterial(it.id)}>
 											<Button size="small" danger icon={<XQIcon name="delete" />} />
-										</Popconfirm>
+										</XQPopconfirm>
 									</Space>
 								) },
 							]}
@@ -398,6 +398,8 @@ export function renderMaterialsPane({
 									<div>更新时间：{buildTimestampLabel(item.updatedAt)}</div>
 									{/* 后端抽取的截断(PDF 只抽前 N 页 / 正文按字数封顶)此前只写进 extractMeta,界面零提示 —— 大部头只入库前 500 页而用户不知 */}
 									{describeExtractTruncation(item.extractMeta) ? <div><Tag color="orange">{describeExtractTruncation(item.extractMeta)}</Tag></div> : null}
+									{/* 全量备份时选了「不带正文」恢复来的:只有书目,挂进对话没有正文;在典籍页重新添加同一文件即补回 */}
+									{item.bodyOmitted ? <div><Tag color="orange">正文没随备份:在典籍页重新添加同一文件即补回,补回前挂进对话没有正文</Tag></div> : null}
 								</div>
 								<div className={styles.summaryBlock}>
 									{(item.extractedText || '').slice(0, 300)}
@@ -406,7 +408,7 @@ export function renderMaterialsPane({
 								<div className={styles.cardActions}>
 									<Button size="small" onClick={()=>openMaterialEditor(item)} icon={<XQIcon name="edit" />}>编辑</Button>
 									<Button size="small" onClick={()=>setReferenceIds((prev)=>uniqueTextList(prev.concat(`material:${item.id}`)))}>加入参考</Button>
-									<Dropdown trigger={['click']} menu={{
+									<XQDropdown trigger={['click']} menu={{
 										items: [
 											{ key: '', label: '未分类' },
 											...materialFolders.map((f)=>({ key: f.id, label: f.name })),
@@ -414,15 +416,15 @@ export function renderMaterialsPane({
 										onClick: ({ key })=>handleMoveMaterial(item, key),
 									}}>
 										<Button size="small">移动到 ▾</Button>
-									</Dropdown>
+									</XQDropdown>
 									<Button size="small" icon={<XQIcon name="download" />} onClick={()=>exportMaterialOriginal(item)}>原文件</Button>
 									<Button size="small" onClick={()=>exportMaterialText(item)}>提取文本</Button>
 									<Upload showUploadList={false} accept={MATERIAL_ACCEPT_ATTR} beforeUpload={(file)=>handleReplaceMaterial(item, file)}>
 										<Button size="small">替换文件</Button>
 									</Upload>
-									<Popconfirm title="确定删除这份资料吗？" onConfirm={()=>deleteMaterial(item.id)}>
+									<XQPopconfirm title="确定删除这份资料吗？" onConfirm={()=>deleteMaterial(item.id)}>
 										<Button size="small" danger icon={<XQIcon name="delete" />}>删除</Button>
-									</Popconfirm>
+									</XQPopconfirm>
 								</div>
 							</Card>
 							))}
@@ -500,9 +502,9 @@ export function renderTemplatesPane({
 											setVersionDiffState({ template: item, leftId: vs[1].id, rightId: vs[0].id });
 										}}>版本对比</Button>
 									) : null}
-									<Popconfirm title="确定删除这个模版吗？" onConfirm={()=>deleteTemplate(item.id)}>
+									<XQPopconfirm title="确定删除这个模版吗？" onConfirm={()=>deleteTemplate(item.id)}>
 										<Button size="small" danger icon={<XQIcon name="delete" />}>删除</Button>
-									</Popconfirm>
+									</XQPopconfirm>
 								</div>
 								<div className={styles.versionList}>
 									{/* 标出「当前版」并显示回滚留痕;当前版没有「回滚」按钮(回滚到自己没有意义) */}
@@ -534,9 +536,9 @@ export function renderTemplatesPane({
 									<Button size="small" onClick={()=>applyBundle(item)}>一键应用</Button>
 									<Button size="small" onClick={()=>setBundlePreview(item)}>预览</Button>
 									<Button size="small" onClick={()=>setReferenceIds((prev)=>uniqueTextList(prev.concat(`bundle:${item.id}`)))}>加入参考</Button>
-									<Popconfirm title="确定删除这个组合吗？" onConfirm={()=>deleteBundle(item.id)}>
+									<XQPopconfirm title="确定删除这个组合吗？" onConfirm={()=>deleteBundle(item.id)}>
 										<Button size="small" danger icon={<XQIcon name="delete" />}>删除</Button>
-									</Popconfirm>
+									</XQPopconfirm>
 								</div>
 							</>
 						)}
@@ -629,9 +631,9 @@ export function renderSettingsPane({
 										<Button size="small" type="link" onClick={()=>fetchModelsAndEmbeddings(it)}>拉模型</Button>
 										<Button size="small" type="link" onClick={()=>testProfileChat(it)}>测试</Button>
 										<Button size="small" type="link" onClick={()=>runProviderDiagnostics(it)}>诊断</Button>
-										<Popconfirm title="确定删除这条接口配置吗？" onConfirm={()=>deleteProvider(it.id)}>
+										<XQPopconfirm title="确定删除这条接口配置吗？" onConfirm={()=>deleteProvider(it.id)}>
 											<Button size="small" type="link" danger>删除</Button>
-										</Popconfirm>
+										</XQPopconfirm>
 									</Space>
 								) },
 							]}
@@ -666,9 +668,9 @@ export function renderSettingsPane({
 							<Button size="small" onClick={()=>fetchModelsAndEmbeddings(item)} icon={<XQIcon name="refresh" />}>拉取模型</Button>
 							<Button size="small" onClick={()=>testProfileChat(item)}>测试连接</Button>
 							<Button size="small" onClick={()=>runProviderDiagnostics(item)} icon={<XQIcon name="search" />}>连通性诊断</Button>
-							<Popconfirm title="确定删除这条接口配置吗？" onConfirm={()=>deleteProvider(item.id)}>
+							<XQPopconfirm title="确定删除这条接口配置吗？" onConfirm={()=>deleteProvider(item.id)}>
 								<Button size="small" danger icon={<XQIcon name="delete" />}>删除</Button>
-							</Popconfirm>
+							</XQPopconfirm>
 						</div>
 					</Card>
 						))}

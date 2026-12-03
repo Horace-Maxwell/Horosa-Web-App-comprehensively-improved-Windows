@@ -340,8 +340,9 @@ class Taiyi:
         return yy_dict[kook.get("文")[0]].get(kook.get("數"))
 
     def ty_gong(self, ji_style, taiyi_acumyear):
-        """太乙落宮"""
-        return dict(zip(range(1, 73), config.taiyi_pai)).get(self.kook(ji_style, taiyi_acumyear).get("數"))
+        """太乙落宮:由太乙數派生(與本引擎盤面 num2gong(self.ty(...)) 同一口徑)。
+        舊作查 config.taiyi_pai 一張表、不分陰陽遁:陽遁逐局與太乙數相符,陰遁 72 局全部落錯宮(十二神起宮與各「太乙所主術」連帶錯)。"""
+        return config.num2gong(self.ty(ji_style, taiyi_acumyear))
 
     def twenty_eightstar(self, ji_style, taiyi_acumyear):
         """二十八宿"""

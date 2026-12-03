@@ -245,8 +245,8 @@ export default class ZhufangMain extends Component{
 				page="zhufang"
 				className="horosa-huangji-quick-dock horosa-kinastro-quick-dock"
 				hasResult={!!local}
-				primary={{ key: 'reload', label: '重算', disabled: !this.requestKey() || this.state.loading, onClick: ()=>this.reload() }}
-				dispatch={this.props.dispatch}
+				extras={[{ key: 'reload', label: '重算', icon: 'refresh', needsResult: false, disabled: !this.requestKey() || this.state.loading, onClick: ()=>this.reload() }]}
+				note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch}
 			/>
 		);
 	}

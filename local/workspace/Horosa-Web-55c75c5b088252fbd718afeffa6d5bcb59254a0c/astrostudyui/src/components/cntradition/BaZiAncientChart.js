@@ -89,7 +89,7 @@ class BaZiAncientChart extends Component{
 		return (
 			<div className="horosa-bazi-ancient">
 				{schoolBar}
-				<div className="horosa-bazi-ancient-note">古法（禄命·纳音派）：以年柱为纲，重纳音五行生克 · 纳音长生 · 神煞，胎元列为第五柱，不以日干为我。</div>
+				<div className="horosa-bazi-ancient-note">古法（禄命·纳音派）：以年柱为纲，重纳音五行生克 · 纳音长生 · 神煞，胎元列为第五柱；论断不以日干为我（表中「主星」与藏干十神仍按日干列出，仅供与子平对照）。</div>
 				{/* 柱表栏宽不足设计宽时按设计宽排版再整体等比缩(放得下时逐像素不变):表头与「日元」不再逐字竖排 */}
 				<XQDesignScaleBox designWidth={BAZI_ANCIENT_TABLE_DESIGN_W}>
 				<div className="horosa-bazi-anc-table">

@@ -1,3 +1,4 @@
+import { caseDefaultEvent, isCaseDefaultEvent, isLegacyCaseDefaultEvent } from '../../caseDefaultTitle';
 import { upsertLocalCase, listLocalCases, CASE_TYPE_OPTIONS } from '../../localcases';
 import { recordStorePersisted, STORE_SESSION_ONLY_ASSUMPTION } from '../../recordStoreNotice';
 import { caseFieldSnapshot } from '../../kentangCaseSave';
@@ -19,6 +20,7 @@ import { getTechniqueSettingsSchema, fieldCurrentDefault, resolveEffectiveTechni
 import { normalizeTechniqueKey } from '../../aiAnalysisContext/techniqueKey';
 import { classifyCastOptions } from './castTechnique';
 import { castInputKeysIn, castInputRejectMessage } from '../castInputKeys';
+import { shapeCasePayloadLikePage } from '../casePageShape';
 
 const KENTANG = ['liureng', 'jinkou', 'qimen', 'taiyi', 'sanshiunited'];
 
@@ -31,6 +33,7 @@ function buildPayload(meta){
 
 // 建档即冻结口径(与页面「保存」存下当时设置同义):挂载齿轮每一项取 显式 options > 同类默认 > 本机现值,写进该技法齿轮的落点
 // (optionsPath;顶层或命名空间)。之后用户改全局设置,这条事盘挂载出来的仍是建档时的口径。只对 payload 类齿轮做。
+// 建事盘时随后再经 shapeCasePayloadLikePage 换成技法页存档的形状(齿轮落点与页面存档不同层的技法,见 casePageShape)。
 export function freezeCaseOptions(payload, technique, explicit){
 	const schema = getTechniqueSettingsSchema(technique);
 	if(!schema || schema.kind !== 'payload' || !Array.isArray(schema.fields) || !schema.fields.length){ return payload; }
@@ -79,7 +82,13 @@ export function findDuplicateCase(event, divTime, caseType, opts){
 	const hasInputs = o.inputs !== undefined && o.inputs !== null;
 	const question = `${o.question || ''}`.trim();
 	return listLocalCases({ includeArchived: true }).find((r)=>{
-		if(`${r.event || ''}`.trim() !== `${event || ''}`.trim() || `${r.divTime || ''}`.slice(0, 16) !== key || r.caseType !== caseType){ return false; }
+		if(`${r.divTime || ''}`.slice(0, 16) !== key || r.caseType !== caseType){ return false; }
+		// 同题:标题逐字相同;只有一边是早先 AI 建档的旧缺省标题(只到分)、另一边是这一刻的缺省标题时,才当作「没起标题」的同一条。
+		// 两边都是现行到秒的缺省标题仍要求逐字相同 —— 同一分钟里只差秒 / 地点 / 口径的两次建档不能被当成重复(指纹不含地点与口径)
+		const sameTitle = `${r.event || ''}`.trim() === `${event || ''}`.trim()
+			|| (isCaseDefaultEvent(event, caseType, divTime) && isLegacyCaseDefaultEvent(r.event, caseType, r.divTime))
+			|| (isLegacyCaseDefaultEvent(event, caseType, divTime) && isCaseDefaultEvent(r.event, caseType, r.divTime));
+		if(!sameTitle){ return false; }
 		const recFp = r.aiOrigin && r.aiOrigin.inputFingerprint;
 		if(recFp){ return recFp === fp; }
 		if(hasInputs){ return false; }
@@ -160,7 +169,7 @@ export default {
 		properties: { cid: { type: 'string' }, created: { type: 'boolean' }, duplicate: { type: 'boolean' }, persisted: { type: 'boolean' }, record: { type: 'object' }, selected: { type: 'boolean' }, loaded: { type: 'boolean' } },
 	},
 	undoKind: 'trash-record',
-	description: `新建一条事盘(占卜/择日案例)档案,起课时间缺省=现在。${GUIDE}:仅当用户明确要求起课/建事盘时调用。六壬/金口诀/奇门/太乙/三式合一/卜卦/择日,以及皇极经世/五兆/太玄/荆诀/神易数/皇极轨策/小六壬/小成图/飞宫/世俗盘可凭时间起盘(后十类建档当场起好、结果冻结进事盘);options 给该技法起盘口径(缺的取同类默认与本机现值,一并冻结);其余(六爻时间卦/塔罗/灵棋/报数类等)必须由用户在技法页手动起卦后保存——遇到这些类型直接告诉用户,不要硬建;用户已报出起卦结果的(六爻 / 小六壬 / 灵棋 / 统摄法 / 小成图 / 飞宫)改用 cast_divination_case。`,
+	description: `新建一条事盘(占卜/择日案例)档案,起课时间缺省=现在。${GUIDE}:仅当用户明确要求起课/建事盘时调用。六壬/金口诀/奇门/太乙/三式合一/卜卦/择日,以及皇极经世/五兆/太玄/荆诀/神易数/皇极轨策/小六壬/小成图/飞宫/世俗盘/天文地占(时间起卦:起课时刻精确到分定盘)可凭时间起盘(后十一类建档当场起好、结果冻结进事盘);options 给该技法起盘口径(缺的取同类默认与本机现值,一并冻结);其余(六爻时间卦/塔罗/灵棋/报数类等)必须由用户在技法页手动起卦后保存——遇到这些类型直接告诉用户,不要硬建;用户已报出起卦结果的(六爻 / 小六壬 / 灵棋 / 统摄法 / 小成图 / 飞宫 / 地占报数 / 塔罗牌面等,见 list_divination_casts)改用 cast_divination_case。`,
 	inputSchema: {
 		type: 'object', additionalProperties: false, required: ['caseType'],
 		properties: {
@@ -197,7 +206,9 @@ export default {
 		const tp = await resolveCaseTimePlace(args, assumptions);
 		if(!tp.ok){ return tp.error; }
 		const { divTime, geo, pos, z } = tp;
-		const event = `${args.event || `${ct.meta.label}占断 ${divTime.slice(0, 16)}`}`.trim();
+		// 与该技法页「存为事盘」的缺省标题同式(名称与有没有「占断」随页、起课时间到秒;见 utils/caseDefaultTitle)
+		const defaultEvent = (t)=>caseDefaultEvent(ct.meta.value, t) || `${ct.meta.label}占断 ${t}`;
+		let event = `${args.event || defaultEvent(divTime)}`.trim();
 		const inputFingerprint = caseInputFingerprint({ caseType: ct.meta.value, question: args.question });
 		const dup = args.allowDuplicate ? null : findDuplicateCase(event, divTime, ct.meta.value, { fingerprint: inputFingerprint, question: args.question });
 		if(dup){
@@ -220,6 +231,31 @@ export default {
 			aiOrigin: aiOriginOf(ctx, 'create_case_record', { inputFingerprint }),
 		};
 		if(gender !== undefined){ values.gender = gender; }
+		// 冻结的口径按该技法页「存为事盘」的形状落档(casePageShape):载回技法页与挂载重算读同一份,顶层留给之后的齿轮改动
+		const shaped = await shapeCasePayloadLikePage(technique, values.payload, values);
+		if(!shaped.ok){ return { ok: false, code: shaped.code, message: shaped.message, ...(shaped.retryable ? { retryable: true } : {}) }; }
+		values.payload = shaped.payload;
+		if(shaped.record){
+			Object.assign(values, shaped.record);
+			// 没给标题:缺省标题跟着存下的起课时间(事件时刻)走,与技法页「存为事盘」同式
+			if(!args.event && shaped.record.divTime){ event = defaultEvent(values.divTime).trim(); values.event = event; }
+			// 起课时间换成了事件时刻:同题同事件时刻、所问相同的再建一次照样认出是重复(去重按存下的起课时间比)
+			const dup2 = (args.allowDuplicate || !shaped.record.divTime) ? null : findDuplicateCase(event, values.divTime, ct.meta.value, { fingerprint: inputFingerprint, question: args.question });
+			if(dup2){
+				return { ok: true, data: { cid: dup2.cid, created: false, duplicate: true, persisted: recordStorePersisted('case') }, message: `已存在同题同事件时刻、所问相同的事盘「${dup2.event}」,未重复新建(确要再建一条请带 allowDuplicate)`, summary: `已有事盘 ${dup2.event}`, assumptions };
+			}
+			const ev = shaped.event || {};
+			if(shaped.record.divTime){
+				assumptions.push(`世俗盘按页面「存为事盘」同一取法:起课时间存为「${ev.label || '世俗盘'}」的起盘时刻 ${values.divTime};问事那一刻 ${divTime} 另存在事盘里(之后改盘种时「起课那年 / 起课之前最近一次」仍按它算)`);
+			}
+			if(shaped.record.pos || shaped.record.lat !== undefined){
+				const userGave = !!args.place || (Number.isFinite(Number(args.gpsLat)) && Number.isFinite(Number(args.gpsLon)));
+				const to = shaped.record.pos ? ` ${shaped.record.pos}` : '';
+				assumptions.push(userGave
+					? `地区盘按该地区的建置地起盘:已替换你给的地点${args.place ? `「${args.place}」` : ''},改为建置地${to}`
+					: `地区盘按该地区的建置地起盘:地点取建置地${to}`);
+			}
+		}
 		// 后加的十类:事盘挂载读的是存下的结果(页面保存即存正文),只凭时间的档挂载时不补算 → 建档当场按起课时间起一次,正文冻结进 payload.snapshot
 		if(ct.castAtCreate){
 			let snapshot = '';
@@ -231,6 +267,15 @@ export default {
 					const { buildFieldObject } = await import('../../aiAnalysisContext/recordFields');
 					const gp = gm.guiceTimeCastPayload(deriveLocalNongli(buildFieldObject(values)), values.payload);
 					if(gp){ values.payload = gp; }
+				}
+				// 天文地占:= 地占页「时间起卦」—— 起课时刻(精确到分)定种子(与页面同一 computeTimeSeed),存档与页面存的同形
+				// (seedMode manual + 定下的种子 + 起卦法 time_seed),载回地占页、挂载复算都是这一盘
+				if(technique === 'geomancy'){
+					const { computeTimeSeed } = await import('../../../components/geomancy/main/tables');
+					const { buildFieldObject } = await import('../../aiAnalysisContext/recordFields');
+					const seed = computeTimeSeed(buildFieldObject(values));
+					const o = values.payload.options && typeof values.payload.options === 'object' ? values.payload.options : {};
+					values.payload = { ...values.payload, options: { ...o, question: `${args.question || ''}`, questionType: o.questionType || 'custom', seedMode: 'manual', seed, castMethod: 'time_seed' } };
 				}
 				const { regenerateCaseTechniqueSnapshot } = await import('../../aiAnalysisContext/regenCase');
 				snapshot = `${(await regenerateCaseTechniqueSnapshot(values, technique, values.payload)) || ''}`.trim();

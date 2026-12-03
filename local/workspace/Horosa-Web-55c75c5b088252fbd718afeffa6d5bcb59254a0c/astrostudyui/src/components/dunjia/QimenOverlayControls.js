@@ -81,7 +81,7 @@ export function qimenOverlayCards(pan, kvCard, Note){
 
 // 十二建星卡:日值 = 月建(节气月的月支)起建顺数日支(逢节重复);时值 = 以日支为建顺数时支 —— 与盘面外环、快照同一份(utils/jianChu)
 export function jianChuCard(pan, kvCard, Note){
-	const r = (pan && pan.jianChu) || jianChuOfChart(pan && pan.ganzhi, pan && pan.dateStr);
+	const r = (pan && pan.jianChu) || jianChuOfChart(pan && pan.ganzhi, pan && pan.dateStr, pan && pan.zone);
 	return kvCard('十二建星', [
 		['日值', jianChuText(r.day)],
 		['时值', jianChuText(r.hour)],

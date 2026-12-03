@@ -34,21 +34,26 @@ function usage(){
 		'  selftest                    全链路自测(真工具层、临时数据目录、零窗口;含写入面三入口矩阵与批量验证,约 3 分钟)',
 		'  status                      服务状态(地址 / 版本 / 工具件数)',
 		'  endpoint                    端点文件路径',
-		'  config [键 [值]]            查看 / 修改设置:approval(auto|read-only)· headless-analysis(on|off)· private-read(on|off)· web-fetch(on|off)',
+		'  config [键 [值]]            查看 / 修改设置:approval(auto|read-only)· headless-analysis(on|off)· private-read(on|off)· web-fetch(on|off)· web-search(on|off)',
 	'                              · calls-per-minute(1-600)· writes-per-hour(0-10000):外部客户端限流额度,调高属人工操作',
+	'                              · persona(on|off:个人口径进对话)· memory-inject(on|off:已确认的记忆进对话)',
 	'                              · scheduler(on|off:定时任务)· goal-tasks(on|off:目标任务);两类任务只在常驻服务(start / serve / mcp 会话)里到点 / 开跑',
 		'  ai [status]                 模型接口:当前用哪个、有哪些档案(密钥只报有没有)',
 		'  ai add <接口类型> [--model M[,M2]] [--base-url U] [--name N] [--key-env 变量名 | --key-stdin] [--no-use]',
 		'                              新建接口档案(缺省设为当前;不给密钥来源就隐藏输入;接口类型:openai / anthropic / gemini / deepseek / ollama / custom …)',
 		'  ai key <档案> [--key-env 变量名 | --key-stdin] · ai use <档案> [模型] · ai remove <档案> [--yes] · ai test [档案] [--model M]',
+		'  websearch [status] · websearch set <引擎> [--base-url U] [--key-env 变量名 | --key-stdin] · websearch remove <档案> [--yes]',
+		'                              联网检索的引擎与密钥(tavily / brave / exa / searxng / custom);开关用 config web-search on|off',
 		'  export [文件] [--overwrite]  整库导出(与桌面「全量备份」同一格式,桌面可直接恢复;密钥不随包走)',
 		'  import <文件> [--dry-run] [--yes]   导入桌面或无头的全量备份(先列出将写入什么;导入前整份数据目录自动留快照)',
 		'  proposals [accept|reject|revert <提案id>] [--yes]   AI 提议的档案修改:不带参数 = 列出;采纳等只能由人来做',
+		'  memories [confirm|discard|on|off <记忆id>] [--yes]   AI 提议的记忆:不带参数 = 列出(含待确认的);确认 / 启用只能由人来做',
 		'  (人工子命令——采纳 / 撤销 / 放宽设置 / 删接口档案 / 导入——要用户本人在终端执行;没得到本人确认时退出码 6)',
 		'  undo <动作id> [--yes]       撤销 AI 做过的一条写入(./horosa actions 列出最近的动作与 id)',
 		'  tasks [参数…]               后台任务列表(= call list_tasks)+ 调度状态(常驻服务在不在调度、两个任务开关)',
 		'  tasks resume|start|run <任务id> [--yes]   放行:resume 定时任务继续排期 · start 目标任务开跑(须常驻服务)· run 定时任务立即跑一次(人工子命令)',
 		'  tasks pause|cancel <任务id> 收紧:暂停 / 取消(取消是终态)',
+		'  add-charts <文件> [--dry-run] [--yes]   从 CSV 模板 / QuickChart(.qck)/ AAF(.aaf)批量新增命盘(只新增、同名同生辰跳过;与档案页「从其他软件导入」同一条路)',
 		'  import … [--include-security]   备份里的安全开关(审批档 / 私人内容 / 联网等)缺省每项取本机与备份里较严的一档,要整值一并导入加这个',
 		'',
 		'批量验证:',
@@ -63,7 +68,7 @@ function usage(){
 		'  call <工具> [参数…]         调用任意工具;参数 = JSON 对象 / k=v(字符串)/ k:=JSON / -(从标准输入读 JSON)',
 		'  call … --data              只打结构化数据(structuredContent,单行 JSON;失败照常打错误到标准错误、退出码不变)—— 脚本 / AI 接管输出用这个,比 --json(完整信封、美化)小一半',
 		'  call … --idempotency-key K  写入类:同一个键重试不重复写(同键换参数被拒;键随动作账本落盘保留 30 分钟,换进程 / 服务重启后照样认;也可写 --idempotency-key=K)',
-		'  resources [--cursor C] · templates · read <资源地址> · prompts [--cursor C] · prompt <名称> [k=v…]',
+		'  resources [--cursor C] · templates(资源地址的模版,不是 AI 输出模版)· read <资源地址>[?offset=N 分段读长资源] · prompts [--cursor C] · prompt <名称> [k=v…]',
 		'',
 		'简写(= call 对应工具):',
 	];
@@ -964,7 +969,7 @@ function humanCommandLine(){
 }
 // 放宽外部访问的设置(写入全自动 / 私人内容 / 网页抓取 / 无头分析出口)同样是人工操作;收紧(只读 / 关)不拦
 const RATE_LIMIT_KEYS = ['calls-per-minute', 'writes-per-hour'];
-const LOOSEN_KEYS = ['headless-analysis', 'private-read', 'web-fetch', 'scheduler', 'goal-tasks'];
+const LOOSEN_KEYS = ['headless-analysis', 'private-read', 'web-fetch', 'web-search', 'scheduler', 'goal-tasks'];
 function loosensPolicy(key, value){
 	const v = `${value}`.trim().toLowerCase();
 	if(key === 'approval'){ return v === 'auto'; }
@@ -982,14 +987,18 @@ async function confirmTty(question){
 
 // 人工审阅前把提案内容打到终端(标准错误;--json 的标准输出不受影响):要写入的全文、逐字段的旧 → 新。
 // 内容出自外部 AI:控制字符(含终端转义序列)一律换成「?」再打。
-const PROPOSAL_VERBS = { 'record-edit': '修改档案', 'record-archive': '归档 / 取消归档', 'record-unlink': '解除关联', 'record-restore': '从回收站恢复', 'template-new': '新建模版', 'skill-new': '新建技能包', 'persona-text': '改个人口径' };
+const PROPOSAL_VERBS = { 'record-edit': '修改档案', 'record-archive': '归档 / 取消归档', 'record-unlink': '解除关联', 'record-restore': '从回收站恢复', 'template-new': '新建模版', 'template-edit': '修改模版', 'skill-new': '新建技能包', 'persona-text': '改个人口径' };
 function proposalReviewText(p){
 	const safe = (v)=>`${v === undefined || v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : v)}`.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '?');
 	const len = (s)=>Array.from(`${s || ''}`).length;
 	const ch = p.changes || {}; const be = p.before || {};
 	const L = [`提案 ${safe(p.id)} · ${PROPOSAL_VERBS[p.kind] || safe(p.kind)}「${safe(p.title)}」· 来自 ${p.client ? `外部客户端 ${safe(p.client)}` : 'AI'} · 状态 ${safe(p.status)}`];
 	if(p.reason){ L.push(`理由:${safe(p.reason)}`); }
-	if(p.kind === 'template-new'){ L.push(`模版正文(${len(ch.instructionText)} 字):`, safe(ch.instructionText)); }
+	if(p.kind === 'template-new' || p.kind === 'template-edit'){
+		L.push(`模版正文(${len(ch.instructionText)} 字${p.kind === 'template-edit' ? `;采纳后替换现有的 ${len(be.instructionText)} 字,并留一个新版本` : ''}):`, safe(ch.instructionText));
+		if(ch.jsonSchema){ L.push('—— 输出结构(JSON Schema)——', safe(ch.jsonSchema)); }
+		if(p.kind === 'template-edit' && len(be.instructionText)){ L.push('—— 现有的模版正文 ——', safe(be.instructionText)); }
+	}
 	else if(p.kind === 'skill-new'){
 		const sk = ch.skill || {};
 		L.push(`触发词:${(sk.triggers || []).map((x)=>`/${safe(x)}`).join(' ') || '(无)'}`, `提示词(${len(sk.promptTemplate)} 字):`, safe(sk.promptTemplate));
@@ -1000,6 +1009,39 @@ function proposalReviewText(p){
 		Object.keys(ch).forEach((k)=>L.push(`${safe(k)}:${safe(be[k]) || '(空)'} → ${safe(ch[k]) || '(空)'}`));
 	}
 	return `${L.join('\n')}\n`;
+}
+
+// 记忆(人工子命令):列出全部(含待确认的候选);确认 / 丢弃候选、启用 / 停用已确认的。记忆会进之后的对话,只能由人来定。
+async function cmdMemories(opts, rest){
+	const op = rest[0];
+	const safe = (v)=>`${v === undefined || v === null ? '' : v}`.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '?');
+	if(!op || op === 'list'){
+		return adminCall(opts, async (c)=>{
+			const r = await c.get('/admin/memories');
+			if(!r.ok){ err(`horosa: ${r.error && r.error.message}\n`); return EXIT.FAILED; }
+			const list = r.memories || [];
+			if(opts.json){ out(`${JSON.stringify(list, null, 2)}\n`); return EXIT.OK; }
+			if(!list.length){ out('还没有记忆(AI 用 propose_memory 提议后出现在这里)\n'); return EXIT.OK; }
+			list.forEach((m)=>out(`${m.status === 'candidate' ? '[待确认]' : (m.enabled ? '[在用]  ' : '[已停用]')} ${safe(m.id)}  ${safe(m.text)}${m.subject && m.subject.cid ? `  (档案 ${safe(m.subject.cid)})` : ''}\n`));
+			out('确认候选:./horosa memories confirm <id> · 丢弃:discard <id> · 停用 / 启用:off | on <id> · 带进对话:./horosa config memory-inject on\n');
+			return EXIT.OK;
+		});
+	}
+	if(['confirm', 'discard', 'on', 'off'].indexOf(op) < 0){ throw new CliError(EXIT.USAGE, 'memories 只认 list / confirm / discard / on / off'); }
+	const id = rest[1];
+	if(!id){ throw new CliError(EXIT.USAGE, `memories ${op} 要给记忆 id(./horosa memories 列出)`); }
+	return adminCall(opts, async (c)=>{
+		// 确认 / 启用 = 让这条进之后的对话:先把内容打出来再问(内容可能出自外部 AI)
+		if(op === 'confirm' || op === 'on'){
+			try{ const l = await c.get('/admin/memories'); const m = l && l.ok ? (l.memories || []).find((x)=>x && x.id === id) : null; if(m){ err(`记忆 ${safe(m.id)}:${safe(m.text)}\n`); } }catch(e){ /* 读不到不拦,服务端自会回「没有这条」 */ }
+			if(!(await humanConfirm(opts, `确认${op === 'confirm' ? '采用' : '启用'}这条记忆 ${id}?`))){ return EXIT.NEEDS_HUMAN; }
+		}
+		const r = await c.post(`/admin/memories/${encodeURIComponent(id)}/${op}`, {});
+		if(!r.ok){ err(`horosa: ${r.error && r.error.message}\n`); return EXIT.FAILED; }
+		const res = r.result || {};
+		if(opts.json){ out(`${JSON.stringify(res, null, 2)}\n`); }else{ out(res.ok ? `已处理:${id}(${op})\n` : `没做成:${res.message || res.code}\n`); }
+		return res.ok ? EXIT.OK : EXIT.TOOL_ERROR;
+	});
 }
 
 async function cmdProposals(opts, rest){
@@ -1151,6 +1193,44 @@ function fmtAiStatus(ai){
 	}
 	return `${lines.join('\n')}\n`;
 }
+// 联网检索(web_search 工具)的引擎与密钥:与桌面进阶页「联网检索」同一份档案。开关另用 ./horosa config web-search on(放宽类,要本人确认)。
+async function cmdWebSearch(opts, rest){
+	const sub = rest[0] || 'status';
+	const fail = (r)=>{ err(`horosa: ${r && r.error ? r.error.message : '没做成'}\n`); return EXIT.FAILED; };
+	if(sub === 'status' || sub === 'list'){
+		return adminCall(opts, async (c)=>{
+			const r = await c.get('/admin/websearch'); if(!r.ok){ return fail(r); }
+			const w = r.websearch || {};
+			if(opts.json){ out(`${JSON.stringify(w, null, 2)}\n`); return EXIT.OK; }
+			out(`联网检索开关:${w.enabled}(./horosa config web-search on|off)\n`);
+			if(!(w.profiles || []).length){ out(`还没配检索引擎。可用:${(w.engines || []).map((e)=>`${e.engine}${e.needsKey ? '(要密钥)' : ''}${e.needsBaseUrl ? '(要地址)' : ''}`).join(' · ')}\n配一个:./horosa websearch set <引擎> [--base-url U] [--key-env 变量名 | --key-stdin]\n`); return EXIT.OK; }
+			(w.profiles || []).forEach((p)=>out(`${p.active ? '[在用]' : '[停用]'} ${p.id}  ${p.engine}${p.baseUrl ? `  ${p.baseUrl}` : ''}  密钥${p.key === 'set' ? '已存' : '无'}\n`));
+			return EXIT.OK;
+		});
+	}
+	if(sub === 'set'){
+		const engine = `${rest[1] || ''}`.trim().toLowerCase();
+		if(!engine){ throw new CliError(EXIT.USAGE, 'websearch set 要给引擎(tavily / brave / exa / searxng / custom)'); }
+		// 要不要密钥由引擎定:自建的 searxng 不要;custom 可有可无(没给来源就不带)
+		const keyless = engine === 'searxng' || (engine === 'custom' && !opts.keyEnv && !opts.keyStdin);
+		const apiKey = keyless ? '' : await readKey(opts, engine);
+		return adminCall(opts, async (c)=>{
+			const r = await c.post('/admin/websearch', { engine, baseUrl: opts.baseUrl || '', apiKey });
+			if(!r.ok){ return fail(r); }
+			if(opts.json){ out(`${JSON.stringify(r.result, null, 2)}\n`); return EXIT.OK; }
+			out(`已设检索引擎 ${engine}(密钥${r.result.key === 'set' ? '已存' : '无'})。${r.result.switch === 'on' ? '' : '开关还关着:./horosa config web-search on'}\n`);
+			return EXIT.OK;
+		});
+	}
+	if(sub === 'remove'){
+		const id = rest[1];
+		if(!id){ throw new CliError(EXIT.USAGE, 'websearch remove 要给档案 id(./horosa websearch 列出)'); }
+		if(!(await humanConfirm(opts, `确认删除检索档案 ${id}(连同存着的密钥)?`))){ return EXIT.NEEDS_HUMAN; }
+		return adminCall(opts, async (c)=>{ const r = await c.post(`/admin/websearch/${encodeURIComponent(id)}/remove`, {}); if(!r.ok){ return fail(r); } out(opts.json ? `${JSON.stringify(r.result, null, 2)}\n` : `已删除检索档案 ${id}\n`); return EXIT.OK; });
+	}
+	throw new CliError(EXIT.USAGE, 'websearch 只认 status / set / remove');
+}
+
 async function cmdAi(opts, rest){
 	const sub = rest[0] || 'status';
 	const need = (v, what)=>{ if(!v){ throw new CliError(EXIT.USAGE, `ai ${sub} 要给${what}(./horosa ai 列出档案)`); } return v; };
@@ -1240,6 +1320,32 @@ async function cmdImport(opts, rest){
 	});
 }
 
+// 外部格式批量建命盘(人工子命令):先预演(解析出几条、哪些行认不出、会新增几条),确认后入库;导入前整份数据目录留快照
+async function cmdAddCharts(opts, rest){
+	if(!rest[0]){ throw new CliError(EXIT.USAGE, 'add-charts 要给文件(.csv 模板 / .qck / .aaf)'); }
+	const file = path.resolve(rest[0]);
+	return adminCall(opts, async (c)=>{
+		const pre = await c.post('/admin/add-charts', { path: file, dryRun: true });
+		if(!pre.ok){ err(`horosa: ${pre.error && pre.error.message}\n`); return EXIT.FAILED; }
+		const pv = pre.added;
+		if(!opts.json || opts.dryRun){
+			const p = pv.preview || {};
+			const lines = [`解析出 ${p.parsed} 条(${p.format})${p.badLines ? `,另有 ${p.badLines} 行认不出、已跳过` : ''};将新增 ${p.adds} 条${p.skipped ? `,同名同生辰已有的跳过 ${p.skipped} 条` : ''}。`]
+				.concat((p.sample || []).map((x)=>`  ${x}`)).concat((pv.errors || []).slice(0, 8).map((x)=>`  认不出:${x}`));
+			(opts.json ? err : out)(`${lines.join('\n')}\n`);
+		}
+		if(opts.dryRun){ if(opts.json){ out(`${JSON.stringify(pv, null, 2)}\n`); } return EXIT.OK; }
+		if(!(await humanConfirm(opts, '确认新增这些命盘?(只新增,不改已有档案;导入前整份数据目录会自动留快照)', ';或先 --dry-run 看看'))){ return EXIT.NEEDS_HUMAN; }
+		const r = await c.post('/admin/add-charts', { path: file, dryRun: false, expectSha256: pv.sha256 });
+		if(!r.ok){ err(`horosa: ${r.error && r.error.message}\n`); return EXIT.FAILED; }
+		const a = r.added;
+		if(opts.json){ out(`${JSON.stringify(a, null, 2)}\n`); }else{
+			out(`已新增 ${a.result.imported} 条命盘${a.result.skipped ? `,跳过 ${a.result.skipped} 条` : ''}。\n导入前的数据快照:${a.snapshot}(要撤销:./horosa stop 后把它拷回数据目录 data/)\n`);
+		}
+		return EXIT.OK;
+	});
+}
+
 // 自测:合同(node --test,假运行时)+ 真栈(真工具层、临时数据目录、零窗口)
 function cmdSelftest(opts){
 	const a = spawnSync(process.execPath, ['--test', path.join(__dirname, 'test', 'server.test.js'), path.join(__dirname, 'test', 'runtime.test.js'), path.join(__dirname, 'test', 'version.test.js'), path.join(__dirname, 'test', 'writeMatrix.test.js'), path.join(__dirname, 'test', 'batch.test.js')], { stdio: 'inherit' });
@@ -1284,7 +1390,9 @@ async function main(argv){
 		case 'config': return await cmdConfig(opts, rest);
 		case 'tasks': return await cmdTasks(opts, rest);
 		case 'ai': return await cmdAi(opts, rest);
+		case 'websearch': return await cmdWebSearch(opts, rest);
 		case 'export': return await cmdExport(opts, rest);
+		case 'add-charts': return await cmdAddCharts(opts, rest);
 		case 'import': return await cmdImport(opts, rest);
 		case 'tools': return await cmdTool(opts, 'tools/list', {}, (r)=>{ out(opts.json ? `${JSON.stringify(r.tools, null, 2)}\n` : fmtTools(r.tools)); return EXIT.OK; });
 		case 'describe': {
@@ -1305,7 +1413,7 @@ async function main(argv){
 				return EXIT.OK;
 			});
 		}
-		case 'templates': return await cmdTool(opts, 'resources/templates/list', {}, (r)=>{ out(opts.json ? `${JSON.stringify(r, null, 2)}\n` : fmtList(r.resourceTemplates, 'uriTemplate', '资源模版')); return EXIT.OK; });
+		case 'templates': return await cmdTool(opts, 'resources/templates/list', {}, (r)=>{ out(opts.json ? `${JSON.stringify(r, null, 2)}\n` : fmtList(r.resourceTemplates, 'uriTemplate', '资源地址模版')); return EXIT.OK; });
 		case 'read': if(!rest[0]){ throw new CliError(EXIT.USAGE, 'read 要给资源地址'); } return await cmdTool(opts, 'resources/read', { uri: rest[0] }, (r)=>{ out(opts.json ? `${JSON.stringify(r, null, 2)}\n` : fmtContents(r)); return EXIT.OK; });
 		case 'prompt': {
 			if(!rest[0]){ throw new CliError(EXIT.USAGE, 'prompt 要给提示名称'); }
@@ -1314,6 +1422,7 @@ async function main(argv){
 		}
 		default: {
 			if(cmd === 'proposals'){ return await cmdProposals(opts, rest); }
+			if(cmd === 'memories'){ return await cmdMemories(opts, rest); }
 			if(cmd === 'undo'){ return await cmdUndo(opts, rest); }
 			if(cmd === 'actions' && rest[0] === 'undo'){ return await cmdUndo(opts, rest.slice(1)); }
 			const hit = SHORTCUTS.find(([c])=>c === cmd);

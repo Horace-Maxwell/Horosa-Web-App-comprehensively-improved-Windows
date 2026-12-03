@@ -44,6 +44,29 @@ describe('H9① 快照八 gap 段', () => {
 	});
 });
 
+describe('恒星会合段:没有行就不出段头', () => {
+	beforeEach(() => { __resetHoraryMemoForTest(); });
+	it('后端全表有命中、但都不是征象星,精选表也空 → 不出空的 [恒星会合]', () => {
+		const r = freshReal();
+		const j = runHorary(r, 'general', {});
+		j.fixedStars = [];
+		j.backendStars = { __NOT_A_SIGNIFICATOR__: [{ star: 'Regulus', cn: '轩辕十四', orb: 0.4 }] };
+		const snap = buildHorarySnapshot(j, r);
+		expect(snap).not.toContain('[恒星会合]');
+	});
+	it('精选表空、后端命中征象星 → 段头 + 后端实测行都在', () => {
+		const r = freshReal();
+		const j = runHorary(r, 'general', {});
+		const sig = j.significators;
+		const p = j.facts.planets[sig.querentKey];
+		j.fixedStars = [];
+		j.backendStars = { [p.chartId]: [{ star: 'Regulus', cn: '轩辕十四', orb: 0.4 }] };
+		const snap = buildHorarySnapshot(j, r);
+		expect(snap).toContain('[恒星会合]');
+		expect(snap).toMatch(/后端实测（星历全表口径）：.*轩辕十四（差0\.4°\)/);
+	});
+});
+
 describe('H9② 段账=preset 登记一致', () => {
 	it('AI_EXPORT_PRESET_SECTIONS.horary=28 段且含 H9 七新段', () => {
 		const { AI_EXPORT_PRESET_SECTIONS } = require('../../../utils/aiExport');

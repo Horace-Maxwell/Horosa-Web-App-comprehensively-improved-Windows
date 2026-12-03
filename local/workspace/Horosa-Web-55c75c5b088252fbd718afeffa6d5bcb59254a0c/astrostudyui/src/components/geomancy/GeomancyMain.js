@@ -118,7 +118,9 @@ class GeomancyMain extends Component{
 	// 子技法面板常驻挂载(Tabs 无 destroyInactiveTabPane),用户若已停在地占页再从事盘列表
 	// 载一条地占档,组件不重挂 → mount 不响 → 载档静默不生效。补上 fields 变化即还原
 	// (照 lingqi:90 / guice:94 同款范式;restore 内部自带去重守卫,不会反复覆盖用户现场)。
-	componentDidUpdate(prev){
+	componentDidUpdate(prev, prevState){
+		// 起出新盘 / 换了盘:告诉「其他」容器重读底栏(存为事盘等按「有没有盘」启停;容器只在这一声时重画底栏)
+		if(prevState && prevState.result !== this.state.result && typeof this.props.onResultChange === 'function'){ this.props.onResultChange(); }
 		let restored = false;
 		if(prev.fields !== this.props.fields && this.props.fields){ restored = this.restoreFromCurrentCase(); }
 		// 🔴 [实时重算] 时地一改即按新时地重排判读,不必再点一次「起盘」(原先改了地点毫无反应,

@@ -100,10 +100,10 @@ describe('④ 显示条件与页面同判据', ()=>{
 		expect(isMountFieldVisible(f, { paiPanType: 0, qijuMethod: 'zhirun' }, ss)).toBe(false);
 		expect(isMountFieldVisible(f, { paiPanType: 3, qijuMethod: 'zhirun' }, ss)).toBe(true);
 	});
-	test('空亡计三王星:1647 与四座豁免档都不显示;六壬昼夜阳阴只在六壬法贵人', ()=>{
+	test('空亡计三王星:六种口径都显示(同一目标星集);六壬昼夜阳阴只在六壬法贵人', ()=>{
 		const as = getTechniqueSettingsSchema('astrochart');
 		const voc = as.fields.find((x)=>x.name === 'vocIncludeOuter');
-		expect(['classic', 'exempt4', 'by_orb'].map((m)=>isMountFieldVisible(voc, { vocMode: m }, as))).toEqual([false, false, true]);
+		expect(['classic', 'exempt4', 'by_orb', 'kenodromia'].map((m)=>isMountFieldVisible(voc, { vocMode: m }, as))).toEqual([true, true, true, true]);
 		const lr = getTechniqueSettingsSchema('liureng');
 		const yy = lr.fields.find((x)=>x.name === 'yinyangSystem');
 		expect([isMountFieldVisible(yy, { guireng: 2 }, lr), isMountFieldVisible(yy, { guireng: 0 }, lr)]).toEqual([false, true]);

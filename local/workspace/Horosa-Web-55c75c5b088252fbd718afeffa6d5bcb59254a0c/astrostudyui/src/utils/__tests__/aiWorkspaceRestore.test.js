@@ -62,7 +62,7 @@ test('🔴 执行:单店包只替换该店,其余店逐条不变;句柄落 ok', 
 	const before = snap(deps.db);
 	const plan = planWorkspaceRestore({ stores: { messages: [{ id: 'new1' }, { id: 'new2' }] } }, KEYS);
 	const out = await restoreWorkspaceStores(plan, deps);
-	expect(out).toEqual({ present: ['messages'], absent: expect.any(Array), total: 2 });
+	expect(out).toEqual({ present: ['messages'], absent: expect.any(Array), total: 2, bookBodiesKept: 0, bookBodiesMissing: 0 });
 	expect(deps.db.messages.map((r)=>r.id)).toEqual(['new1', 'new2']);
 	expect(deps.db.conversations).toEqual([{ id: 'c1' }]);
 	expect(deps.db.templates).toEqual([{ id: 't1' }, { id: 't2' }]);
@@ -108,4 +108,47 @@ test('🔴 单独恢复 AI 工作区:紫微自定义表的本机镜像保本机(
 	expect(byId.ziwei_custom_sihua_table.json).toBe('{"new":1}');
 	expect(byId.ziwei_custom_brightness_table).toBeUndefined();   // 本机没有镜像:不凭空带进旧表
 	expect(byId.other_meta.v).toBe('backup');
+});
+
+describe('单独恢复 AI 工作区 · 不带正文的全量备份', ()=>{
+	const BODY = { extractedText: '欲识三元万法宗', originBlob: 'QUJD', searchText: '滴天髓 欲识三元万法宗' };
+	const local = [
+		{ id: 'material_a', name: '滴天髓', tags: ['藏书'], fileHash: 'fh-a', textHash: 'th-a', ...BODY },
+		{ id: 'material_b', name: '另一个 id 的同一个文件', tags: ['资料'], fileHash: 'fh-b', textHash: 'th-b', extractedText: '乙本正文', originBlob: 'WFla' },
+	];
+	const pkg = [
+		{ id: 'material_a', name: '滴天髓(包里改过的名)', tags: ['藏书', '子平'], fileHash: 'fh-a', textHash: 'th-a', bodyOmitted: true },
+		{ id: 'material_x', name: '乙本', tags: ['藏书'], fileHash: 'fh-b', textHash: 'th-b', bodyOmitted: true },
+		{ id: 'material_c', name: '本机没有的书', tags: ['藏书'], fileHash: 'fh-c', bodyOmitted: true },
+		{ id: 'material_d', name: '同 id 却是另一个文件', tags: ['藏书'], fileHash: 'fh-other', bodyOmitted: true },
+	];
+	const withD = local.concat([{ id: 'material_d', name: 'd', tags: ['藏书'], fileHash: 'fh-d', extractedText: '丁本' }]);
+
+	test('🔴 本机已有正文的同一本(同 id 或同指纹)照留正文、去掉「正文没随备份」;本机没有的照包里恢复、仍标没带正文', async ()=>{
+		const plan = planWorkspaceRestore({ stores: { materials: pkg } }, ['materials']);
+		expect(plan.bookBodiesOmitted).toBe(4);
+		const deps = memDeps({ materials: withD });
+		const r = await restoreWorkspaceStores(plan, deps);
+		expect([r.bookBodiesKept, r.bookBodiesMissing]).toEqual([2, 2]);
+		const by = (id)=>deps.db.materials.find((x)=>x.id === id);
+		expect(by('material_a')).toMatchObject({ name: '滴天髓(包里改过的名)', tags: ['藏书', '子平'], extractedText: BODY.extractedText, originBlob: BODY.originBlob });
+		expect(by('material_a')).not.toHaveProperty('bodyOmitted');
+		// 同一个文件(指纹相同)换了 id 的:正文跟着指纹走
+		expect(by('material_x')).toMatchObject({ extractedText: '乙本正文', originBlob: 'WFla' });
+		expect(by('material_x')).not.toHaveProperty('bodyOmitted');
+		// 本机没有 / 同 id 但文件不同:不拿别的文件的正文冒充
+		expect(by('material_c').bodyOmitted).toBe(true);
+		expect(by('material_c').extractedText).toBeUndefined();
+		expect(by('material_d').bodyOmitted).toBe(true);
+		expect(by('material_d').extractedText).toBeUndefined();
+	});
+
+	test('包里的书带着正文:原样恢复,不计数', async ()=>{
+		const plan = planWorkspaceRestore({ stores: { materials: [{ id: 'material_a', name: '新', fileHash: 'fh-a', extractedText: '包里的正文' }] } }, ['materials']);
+		expect(plan.bookBodiesOmitted).toBe(0);
+		const deps = memDeps({ materials: local });
+		const r = await restoreWorkspaceStores(plan, deps);
+		expect([r.bookBodiesKept, r.bookBodiesMissing]).toEqual([0, 0]);
+		expect(deps.db.materials.find((x)=>x.id === 'material_a').extractedText).toBe('包里的正文');
+	});
 });

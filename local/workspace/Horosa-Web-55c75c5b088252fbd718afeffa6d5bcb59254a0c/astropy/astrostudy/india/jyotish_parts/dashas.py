@@ -86,6 +86,7 @@ class DashasMixin:
             }
             inputs['year_length_days'] = self.dasha_year_days
             inputs['dashaVariants'] = self.dasha_variants
+            inputs['karakaScheme'] = self.karaka_scheme   # Chara 双主取强的「AK 优先」要知道卡拉卡方案(与座运同口径)
             return build_extended_dashas(inputs)
         except Exception:
             return {'available': False}

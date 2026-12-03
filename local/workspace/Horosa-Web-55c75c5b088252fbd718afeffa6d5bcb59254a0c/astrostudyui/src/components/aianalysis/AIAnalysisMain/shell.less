@@ -339,15 +339,16 @@
 	flex: 1;
 	min-height: 0;
 	display: flex;
-	align-items: center;
-	justify-content: center;
 	padding: 24px 16px;
 	overflow: auto;
 }
 
+/* 居中用 margin:auto 而不是父层 align-items / justify-content: center —— 后者在内容比容器高时把上半截推到
+   滚动起点之外,矮窗(缩放 1.8)下问候标题被切掉一截、滚不回去;auto 外边距放不下时归零,从顶上起排 */
 .chatLandingInner {
 	width: 100%;
 	max-width: 720px;
+	margin: auto;
 	text-align: center;
 }
 
@@ -417,7 +418,7 @@
 	border: 1px solid var(--horosa-border-strong, var(--horosa-accent));
 	border-radius: 8px;
 	background: var(--horosa-accent-soft);
-	color: var(--horosa-accent);
+	color: var(--horosa-accent-strong);   /* 字放在浅金底上用深一档的金(亮色下 accent 只有 3.96:1) */
 	font-size: var(--horosa-fs-body);
 	cursor: pointer;
 	transition: background 0.15s, color 0.15s;
@@ -537,12 +538,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-.composerPickUnset {
-	border-color: var(--horosa-border-strong, var(--horosa-accent));
-}
-.composerPickUnset .composerPickValue {
-	color: var(--horosa-accent);
 }
 .composerStatusToggle {
 	appearance: none;

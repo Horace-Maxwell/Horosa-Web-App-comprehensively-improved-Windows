@@ -5,7 +5,7 @@ import { XQCheckItem, XQSegmented, XQSelect, XQButton, XQSwitch, XQSettingGroup,
 import TermsEditor from './TermsEditor';
 import CustomAyanamsaManager from './CustomAyanamsaManager';
 import { setClassicalChartGlobal, classicalGlobalValue } from '../../utils/classicalChartGlobals';
-import { CLASSICAL_PARAM_SPEC } from '../../utils/classicalParamSpec';
+import { CLASSICAL_PARAM_SPEC, VOC_MODE_DESC } from '../../utils/classicalParamSpec';
 // 日出 / 日没口径两档(档位单源 = 规格表)
 const SUNRISE_MODE_OPTIONS = ((CLASSICAL_PARAM_SPEC.find((s)=>s.key === 'sunriseMode') || {}).options || []).map((o)=>({ value: o.value, label: o.label }));
 import { scheduleOptionDispatch } from '../../utils/optionDispatchScheduler';
@@ -160,7 +160,7 @@ const VOC_MODE_OPTIONS = [
 	{ value: 'classic', label: '无入相即空（1647 · 现行）' },
 	{ value: 'by_orb', label: '容许度 12°30′' },
 	{ value: 'by_sign_perfect', label: '本座内须完成（现代）' },
-	{ value: 'by_sign_orb', label: '本座内入容许度（16c）' },
+	{ value: 'by_sign_orb', label: '出座前逼近容许度（16c）' },
 	{ value: 'kenodromia', label: '30° 法（希腊化）' },
 	{ value: 'exempt4', label: '无入相＋四座豁免（中世纪）' },
 ];
@@ -173,7 +173,7 @@ const HOUSE_CUSP_ADVANCE_OPTIONS = [
 	{ value: 0, label: '0°（纯宫界）' },
 ];
 
-// 映点接触容许度(后端 chart.antiscias 同座 signlon 差)。
+// 映点接触容许度(后端 chart.antiscias:映点与某星 / 四轴的黄经角距,跨座界照算)。
 const ANTISCIA_ORB_OPTIONS = [0.5, 1, 1.5, 2, 3].map((v) => ({ value: v, label: `${v}°` }));
 
 // 燃烧之路边界(后端 isViaCombust 全站显示随动;2026-07 由旧窄口径 208–217 归正为传统 195–225 默认)。
@@ -582,12 +582,13 @@ class ChartDisplaySelector extends Component{
 			);
 		};
 		// 设置行：标签左 · 控件右。宽抽屉里分段钮按内容宽右靠；窄浮层里分段钮另起一行铺满（标签在上）。
-		const cell = (label, control)=>{
+		// key 用固定键或标签主名(不含随档位变化的说明):说明随所选档位换字时不重挂整行,键盘焦点留在控件上
+		const cell = (label, control, key)=>{
 			const parts = splitSettingLabel(label);
 			const isSeg = !!(control && control.type === XQSegmented);
 			return (
 				<XQSettingRow
-					key={label}
+					key={key || parts.label}
 					label={parts.label}
 					hint={parts.hint}
 					stacked={isSeg && !wide}
@@ -667,7 +668,7 @@ class ChartDisplaySelector extends Component{
 				</XQSettingGroup>
 
 				{/* ③ 古典计算（全盘生效 · /chart 级）：写全局仓+主盘 fields,辅盘/合盘/分至盘同步透传。
-				    平铺改 8 子组(spec group 同名;照①「盘面显示」subtitle 先例)——对标战役
+				    平铺改 8 子组(spec group 同名;照①「盘面显示」subtitle 先例)
 				    新键按组归位,后续包只在对应组内追加 cell/boolItem。 */}
 				<div className="horosa-setting-part">古典计算 · 全盘生效</div>
 				<div className="horosa-setting-scope">下列口径随排盘全局生效：主盘、星运推运、辅盘（卜卦 / 择日 / 分盘）、合盘、分至盘同步透传；卜卦盘内由流派预设绑定的键以流派为准。</div>
@@ -729,11 +730,12 @@ class ChartDisplaySelector extends Component{
 					{boolItem('ownchariot', '界内三分内免燃烧（own chariot · Porphyry）', ownChariotOn, (on)=>this.applyClassicalField('combustOwnChariotExempt', on ? 1 : 0))}
 				</XQSettingGroup>
 				<XQSettingGroup title="月亮与空亡" data-setting-anchor="moon">
-					{cell('空亡口径（全盘月亮空亡判定随之改）',
+					{/* 说明随所选档位给一句释义,并写明作用范围:卜卦七派与择日四派各自绑了口径,全局这一项管盘面月亮状态(与择日「现代主流」派) */}
+					{cell(`空亡口径（${VOC_MODE_DESC[vocMode] || VOC_MODE_DESC.classic}。管盘面月亮状态；卜卦 / 择日判读按所选流派）`,
 						<XQSelect size="small" style={{ width: 232 }} value={vocMode} dropdownMatchSelectWidth={false}
 							onChange={(val)=>this.applyClassicalField('vocMode', val)}>
 							{VOC_MODE_OPTIONS.map((o)=>(<Option key={o.value} value={o.value}>{o.label}</Option>))}
-						</XQSelect>)}
+						</XQSelect>, 'vocMode')}
 					{cell('燃烧之路边界（月亮凶区 · 全站随动）',
 						<XQSelect size="small" style={{ width: 232 }} value={viaCombustaVariant} dropdownMatchSelectWidth={false}
 							onChange={(val)=>this.applyClassicalField('viaCombustaVariant', val)}>
@@ -742,14 +744,14 @@ class ChartDisplaySelector extends Component{
 					{cell('黑月莉莉丝（真 / 平远地点）',
 						<XQSegmented value={westLilithType} options={WEST_LILITH_OPTIONS} onChange={(e)=>this.applyClassicalField('westLilithType', e && e.target ? e.target.value : e)} />)}
 					{boolItem('topomoon', '月亮站心视差修正（福点随动）', topoMoonOn, (on)=>this.applyClassicalField('topocentricMoon', on ? 1 : 0))}
-					{boolItem('voidcl', '空亡古典义（30°内，关则按本座义）', voidClassicalOn, this.changeVoidClassical)}
+					{boolItem('voidcl', '相位动态空亡窗口（开 = 固定 30°，关 = 按本座余度；只作用于格局页「相位动态」，与上方空亡口径无关）', voidClassicalOn, this.changeVoidClassical)}
 					{boolItem(
 						'vocouter',
-						'空亡计三王星',
+						'空亡计三王星（开 = 天王 / 海王 / 冥王也算解空者，六种口径都适用）',
 						vocIncludeOuterOn,
 						(on)=>this.applyClassicalField('vocIncludeOuter', on ? 1 : 0),
-						// 「四座豁免」档走 1647 基判,三王星开关同样无效 → 一并置灰(并不下发)。
-						(vocMode === 'classic' || vocMode === 'exempt4') ? { disabled: true, hint: vocMode === 'exempt4' ? '四座豁免档按 1647 基判,不计三王星' : '仅非 1647 口径生效' } : null
+						// 六种空亡口径同一目标星集,三王星开关每档都起作用(不再置灰)
+						null
 					)}
 				</XQSettingGroup>
 				<XQSettingGroup title="希腊点" data-setting-anchor="lots">

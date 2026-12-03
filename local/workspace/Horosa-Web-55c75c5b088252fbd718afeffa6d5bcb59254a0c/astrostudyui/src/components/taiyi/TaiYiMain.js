@@ -843,6 +843,8 @@ class TaiYiMain extends Component {
 			module: scope,
 			label: scope === 'taiyizeri' ? '太乙择日' : '太乙',
 			payload: {
+				// 宿主附加负载(择日宿主的工作台态 zeri)先铺底,本页的键恒后置覆盖(与奇门同律,外部键顶不掉本体)
+				...(typeof this.props.casePayloadExtra === 'function' ? (this.props.casePayloadExtra() || {}) : {}),
 				options: this.state.options,
 				nongli: this.castNongliFor(this.props.fields),
 				pan: this.state.pan,

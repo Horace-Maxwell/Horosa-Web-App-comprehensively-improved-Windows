@@ -107,7 +107,7 @@ def _mean_speed_table():
 
 def _eval_light_dynamics(params, ctx, domain):
     """光线连接八学说(item 制)。口径=astroextra.compute_aspect_dynamics(相位·格局页签),
-    orb=props 表双向取大;bending 交点随 ctx.node_swe(mean/true)。"""
+    成相判据 = cores._chart_in_orb(随容许度判据体系,与页签同一套);bending 交点随 ctx.node_swe(mean/true)。"""
     item = params.get('item')
     if item not in _LD_ITEMS:
         raise ValueError('light_dynamics.item 需为 {0}'.format('/'.join(_LD_ITEMS)))
@@ -862,8 +862,10 @@ def _accidental_score_at(m, ctx, pid):
     if pid == 'Moon':
         me = (lon - sun_lon) % 360.0
         score += 2 if 0 < me < 180 else -2
+    # 会吉凶星:与页签 compute_accidental_dignity 同一套成相判据(随容许度判据体系;整星座档按座序,恒星制已减岁差)
+    signs = _seven_snapshot(m, ctx)['bodies']
     for bid, w in (('Jupiter', 5), ('Venus', 4), ('Saturn', -5), ('Mars', -4)):
-        if bid != pid and abs(cores._wrap180(lon - m.lon(bid))) <= cores._chart_orb(pid, bid):
+        if bid != pid and cores._chart_in_orb(pid, bid, 0, abs(cores._wrap180(lon - m.lon(bid))), signs[pid]['sign_idx'], signs[bid]['sign_idx']):
             score += w
     if m.whole_sign_house(pid) == _JOY_HOUSE.get(pid):
         score += 5

@@ -12,7 +12,7 @@ import { markPanelReady, markInteractionStart } from '../../utils/perfMark';
 import { FreezeSubTab } from '../comp/FreezeInactive';
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 import { Row, Col, message } from 'antd';
-import { XQButton as Button, XQModal as Modal, XQTabs as Tabs } from '../xq-ui';
+import { XQButton as Button, XQModal as Modal, XQTabs as Tabs, XQSegmented as Segmented, XQSpin as Spin } from '../xq-ui';
 import * as Constants from '../../utils/constants';
 import request from '../../utils/request';
 import { createSignatureMemo } from '../../utils/memoBySignature';
@@ -32,8 +32,6 @@ import { ziweirulesCached } from '../../services/rules';
 import { calcZiwei, deriveSanPan, applyLifeMasterOption } from './ZiweiCalc';
 import { detectPatterns } from './ziweiPatterns';
 import { ZWEngineOptions, ziweiNeedsLocalEngine, collectEngineOpts } from './ziweiOptions';
-import { isYangGan } from './ziweiCore';
-import { parseYearFromDateStr } from '../../utils/dateStrSafe';
 
 import { getLayoutViewportWidth } from '../../utils/shellZoom';   // 版面尺寸一律读布局域(壳缩放下 documentElement.client* 恒为物理域)
 import { periodFromLuckSel, ziweiSnapshotMeta, buildZiWeiSnapshotText, buildZiWeiInfoData } from './main/snapshot';
@@ -76,6 +74,8 @@ function ziweiStateAffectsRender(prev, next){
 	}
 	return false;
 }
+
+
 
 class ZiWeiMain extends Component{
 	constructor(props) {
@@ -340,10 +340,10 @@ class ZiWeiMain extends Component{
 		if(result && result.chart && ziweiNeedsLocalEngine()){
 			try {
 				const birth = { date: params.date, time: params.time, zone: params.zone, lon: params.lon, lat: params.lat, gpsLon: params.gpsLon, gpsLat: params.gpsLat, ad: 1, gender: params.gender };
-				const opts = { timeAlg: params.timeAlg, after23NewDay: params.after23NewDay, lateZiHourUseNextDay: params.lateZiHourUseNextDay, lateZi: ZWEngineOptions.lateZi, yearBoundary: ZWEngineOptions.yearBoundary, ...collectEngineOpts(ZWEngineOptions), lifeMasterBy: ZWEngineOptions.lifeMasterBy || 'year_branch' };
-				// ⚠️ lifeMasterBy 显式选项(默认 'year_branch'=Java 同源;fallback 字面量保留防单例缺位)。
+				const opts = { timeAlg: params.timeAlg, after23NewDay: params.after23NewDay, lateZiHourUseNextDay: params.lateZiHourUseNextDay, lateZi: ZWEngineOptions.lateZi, yearBoundary: ZWEngineOptions.yearBoundary, ...collectEngineOpts(ZWEngineOptions), lifeMasterBy: ZWEngineOptions.lifeMasterBy || 'ming_branch' };
+				// ⚠️ lifeMasterBy 显式选项(默认 'ming_branch' 命宫支 = Java 同源;fallback 字面量保留防单例缺位)。
 				//    历史上此处钉死生年支防「翻拨开关误改命主」——现由显式选项+ziweiCalc 哨兵金标接防
-				//    (默认零回归;ming_branch=用户主动选,命主按天盘命宫支且不随观察盘移)。
+				//    (命主按天盘命宫支且不随观察盘移;year_branch = 生年支档)。
 				// 签名记忆:同 生辰+引擎开关+三盘 往返切换(A→B→A)免重算本地引擎全套
 				// (calcZiwei+deriveSanPan+detectPatterns ≈50-200ms)。缓存值冻结存放,
 				// 使用时浅拷贝再 spread 进 result.chart,防调用侧改写污染缓存。
@@ -353,24 +353,39 @@ class ZiWeiMain extends Component{
 				let memoVal = this._localEngineMemo.get(memoKey);
 				if(!memoVal){
 					let localChart = calcZiwei(birth, opts);
-					if(ZWEngineOptions.sanPan && ZWEngineOptions.sanPan !== 'tian'){ localChart = deriveSanPan(localChart, ZWEngineOptions.sanPan); }
+					if(ZWEngineOptions.sanPan && ZWEngineOptions.sanPan !== 'tian'){
+						const alt = localChart.dualAlt;
+						localChart = deriveSanPan(localChart, ZWEngineOptions.sanPan);
+						// 晚子时双盘:次日盘同样按所选三盘观察(此前地盘 / 人盘只作用于当日盘)
+						if(alt){ localChart = { ...localChart, dualAlt: deriveSanPan(alt, ZWEngineOptions.sanPan) }; }
+					}
 					let localPatterns = null;
+					let dualPatterns = null;
 					if(localChart && Array.isArray(localChart.houses) && localChart.houses.length === 12){
 						// WP-G:格局随本地盘重算(切开关后主星可移位/四化变,Java 默认盘 patterns 会失配)。失败回退 Java。
 						try{ const lp = detectPatterns({ ...result.chart, ...localChart }); if(Array.isArray(lp)){ localPatterns = lp; } }catch(e2){ /* 保留 Java patterns */ }
+						// 次日盘的格局按次日盘自己判(切到次日盘时格局页与快照用它)
+						if(localChart.dualAlt){ try{ const dp = detectPatterns({ ...result.chart, ...localChart.dualAlt }); if(Array.isArray(dp)){ dualPatterns = dp; } }catch(e3){ dualPatterns = null; } }
 					}
-					memoVal = this._localEngineMemo.set(memoKey, { localChart, localPatterns });
+					memoVal = this._localEngineMemo.set(memoKey, { localChart, localPatterns, dualPatterns });
 				}
 				if(memoVal.localChart && Array.isArray(memoVal.localChart.houses) && memoVal.localChart.houses.length === 12){
-					result.chart = { ...result.chart, ...memoVal.localChart };   // 保留 Java 顶层兼容字段、仅换排盘核心
-					// 年干阴阳随本地盘年干同步(Java 顶层 yearPolar 残留会致命局「阴男」而大限按阳男顺排、isDirCloseWise 错向)。
-					if(memoVal.localChart.yearGan){ result.chart.yearPolar = isYangGan(memoVal.localChart.yearGan) ? 'Positive' : 'Negative'; }
+					// 保留 Java 顶层兼容字段(生辰 / 性别 / 时区 / 农历文本 …)、仅换排盘核心;次日盘同样补齐(此前是裸本地盘:
+					// 流年按 2000 年起算、大限顺逆恒判逆、中宫局名 undefined、宫内流年 NaN)
+					const javaTop = result.chart;
+					result.chart = ZiWeiHelper.ziweiCompleteLocalChart(javaTop, memoVal.localChart);
+					if(memoVal.localChart.dualAlt){ result.chart.dualAlt = ZiWeiHelper.ziweiCompleteLocalChart(javaTop, memoVal.localChart.dualAlt); }
 					if(Array.isArray(memoVal.localPatterns)){ result.patterns = memoVal.localPatterns; }
+					if(Array.isArray(memoVal.dualPatterns)){ result.dualPatterns = memoVal.dualPatterns; }
 				}
-			} catch(e){ /* 本地异常 → 保留 Java 盘(零回归兜底) */ }
+			} catch(e){
+				// 本地异常(多为公元 1~9999 年之外,本地速算不适用)→ 保留缺省盘;记下来,盘面与快照照实说这些排盘开关本盘未生效
+				result.localEngineSkipped = (e && e.message) ? `${e.message}` : '本地引擎不适用';
+			}
 		}
 		// 命主取法后处理:仅 Java 盘路径(本地盘已按 ctx.lifeMasterBy 以天盘命宫算好)
-		if(result && result.chart && !ziweiNeedsLocalEngine()){ applyLifeMasterOption(result.chart, ZWEngineOptions.lifeMasterBy); }
+		// Java 盘路径(含本地引擎越界回退到 Java 盘:那时命主取法照样要生效,与说明书 / 快照一致)
+		if(result && result.chart && (!ziweiNeedsLocalEngine() || result.localEngineSkipped)){ applyLifeMasterOption(result.chart, ZWEngineOptions.lifeMasterBy); }
 
 		// 运限选择：仅当盘「身份」(生辰+性别+生年干+命宫)变 → 重置(新盘=本命四化+自化的经典盘)；
 		// 盘式(三合/四化)、流派等纯视图重排(同盘) → 保留 luckSel(其 mingIndex/gan 仍对当前盘有效)，避免误清用户所选运限。
@@ -391,7 +406,8 @@ class ZiWeiMain extends Component{
 		const st = {
 			result: nextResult,
 			rules: rules[Constants.ResultKey],
-			luckSel: sameChart ? (this.state.luckSel || emptyLuckSel()) : emptyLuckSel(),
+			// 同一张盘也按新盘重派生(改大限跨度后同一宫的起止岁数变了,不重派生右栏流年仍是旧区间)
+			luckSel: sameChart ? this.rederiveFor(nextResult, this.state.luckSel) : emptyLuckSel(),
 			updating: false,
 		};
 
@@ -408,7 +424,7 @@ class ZiWeiMain extends Component{
 			try{ armStepPrefetch('local-settle', { fieldsOverride: fields, skipChart: true }); }catch(e){ /* 武装失败静默 */ }
 		});
 		// 带上盘面此刻所选运限(与刷新应答同口径:此前惰性存的一份缺 [运限] 段,只有导出带)。
-		this.saveZiweiSnapshot(params, result, st.luckSel);
+		this.saveZiweiSnapshot(params, nextResult, st.luckSel);
 	}
 
 	composeSnapshotText(base){
@@ -422,11 +438,38 @@ class ZiWeiMain extends Component{
 	// 惰性构建:12 宫×星曜×四化遍历挪出排盘关键路径(params/result 在登记时刻取定,闭包安全;
 	// builder 读的全局流派 ZWConst.ZWSchool 若在 idle 前被切换,切换路径必经 requestZiWei
 	// 重排 → 新 save 覆盖本 pending,latest-wins 兜底)。取数完成、显示口径改档、运限点选三处同此一份。
-	saveZiweiSnapshot(params, result, luckSel){
+	// 当前显示的那张盘:晚子时双盘选了「次日盘」时是次日盘(连同它自己的格局),否则是主盘
+	displayedResult(result){
+		const r = result || this.state.result;
+		if(!r || !r.chart || !r.chart.dualAlt || this.state.dualView !== 'next'){ return r; }
+		return { ...r, chart: r.chart.dualAlt, patterns: Array.isArray(r.dualPatterns) ? r.dualPatterns : [], dualView: 'next' };
+	}
+
+	rederiveFor(result, luckSel){
+		const sel = luckSel || emptyLuckSel();
+		try{
+			const d = this.displayedResult(result);
+			return d && d.chart ? rederiveLuckSel(d.chart, sel) : sel;
+		}catch(e){ return sel; }
+	}
+
+	saveZiweiSnapshot(params, resultIn, luckSel){
+		const shown = this.displayedResult(resultIn);
+		const result = shown ? { ...shown, onPage: true } : shown;   // 页面存的快照:有盘面可切当日 / 次日盘(无头快照没有)
 		const period = periodFromLuckSel(luckSel);
-		const snapshotParams = period ? { ...params, period } : params;
+		// 活盘太极点:盘上点宫立极后随存进快照参数(开活盘时快照 [流派叠层] 写出重排后的宫名;复位 = 不写)
+		const taiji = this.taijiPalace ? { taijiPalace: this.taijiPalace } : null;
+		const snapshotParams = (period || taiji) ? { ...params, ...(period ? { period } : {}), ...(taiji || {}) } : params;
 		saveModuleAISnapshotLazy(this.props.techniqueScope || 'ziwei', ()=>this.composeSnapshotText(buildZiWeiSnapshotText(snapshotParams, result) || ''), ziweiSnapshotMeta(params));
 	}
+
+	// 活盘太极点改了(盘上点宫立极 / 再点复位):记下并按当前盘重存快照;换了一张盘时由排盘路径清掉(见 requestZiWei)
+	onTaijiChange = (name)=>{
+		this.taijiPalace = name || '';
+		if(this.state.result && this.state.result.chart && this.props.fields){
+			this.saveZiweiSnapshot(this.genParams(this.props.fields), this.state.result, this.state.luckSel);
+		}
+	};
 
 	componentDidUpdate(prevProps, prevState){
 		// 只重绘、不重排的口径改档(小限顺逆 / 流年四化取干 / 流月起法 …,经 zwDisplayRev)与运限点选 → 按当前盘重存快照:
@@ -439,15 +482,19 @@ class ZiWeiMain extends Component{
 		}
 	}
 
+	// 今天所在的流年与虚岁:按本盘的定年界线(正月初一 / 立春)取流年,虚岁按干支年相减(单源 ZiWeiHelper)。
+	// 此前按公历年:元旦到春节之间选到下一年,春节前出生者虚岁少算一岁。
+	todayFlow(chartobj){
+		const now = DateTime.wallClockForChart ? DateTime.wallClockForChart(chartobj && chartobj.zone) : new Date();
+		const year = ZiWeiHelper.ziweiFlowYearOfDate(now, ZWEngineOptions.yearBoundary);
+		return { year, age: ZiWeiHelper.ziweiNominalAgeAt(chartobj, year) };
+	}
+
 	getNowDirectionIdx(chartobj){
 		if(chartobj.birth === undefined || chartobj.birth === null){
 			return null;
 		}
-		let now = new DateTime();
-		let y = now.format('YYYY');
-		let year = parseInt(y);
-		let birth = parseYearFromDateStr(chartobj.birth);
-		let age = year - birth + 1;
+		const { age } = this.todayFlow(chartobj);
 		for(let i = 0; i<12; i++){
 			let house = chartobj.houses[i];
 			if(house.direction[0]<= age && age<=house.direction[1]){
@@ -584,13 +631,21 @@ class ZiWeiMain extends Component{
 	// 快捷栏契约:「运限对齐今天」:一键选中今天所在大限+今年流年(小限随流年自动合并),
 	// 免去九宫格逐层点找;与九宫格/运限 tab 同走 luckSel 单一真值源,幂等无副作用。
 	alignLuckToToday(){
-		const chart = this.state.result ? this.state.result.chart : null;
+		const shown = this.displayedResult();
+		const chart = shown ? shown.chart : null;
 		if(!chart || !chart.houses){
 			return;
 		}
 		const idx = this.getNowDirectionIdx(chart);
 		if(idx === null){
-			message.info('今天不在任何大限范围内');
+			// 局数年跨度下十二宫大限排完即止(之后怎么排没有出处):说清排到几岁,不只说「不在范围内」
+			const last = buildDaxianItems(chart).reduce((m, d)=>Math.max(m, d.end), 0);
+			const { age } = this.todayFlow(chart);
+			const beyond = Number.isFinite(age) && last && age > last;
+			message.info(!beyond ? '今天不在任何大限范围内'
+				: (ZWEngineOptions.daxianSpan === 'ju'
+					? `今天虚岁 ${age},本盘十二宫大限只排到 ${last} 岁(局数年跨度,之后怎么排没有出处)`
+					: `今天虚岁 ${age},超出本盘十二宫大限范围(排到 ${last} 岁)`));
 			return;
 		}
 		const dx = buildDaxianItems(chart).find((d)=>d.mingIndex === idx) || null;
@@ -598,7 +653,7 @@ class ZiWeiMain extends Component{
 			return;
 		}
 		let sel = luckSelectDaxian(chart, dx, this.state.luckSel);
-		const year = parseInt(new DateTime().format('YYYY'), 10);
+		const { year } = this.todayFlow(chart);
 		const ln = buildLiunianItems(chart, dx).find((l)=>l.year === year) || null;
 		if(ln){
 			sel = luckSelectLiunian(chart, ln, sel);
@@ -624,8 +679,8 @@ class ZiWeiMain extends Component{
 				extras={[
 					{ key: 'luckToday', label: '运限对齐今天', icon: 'quickTransit', onClick: ()=>this.alignLuckToToday() },
 					{ key: 'luckClear', label: '清除运限', icon: 'quickReturn', disabled: !hasChart || !hasLuck, onClick: ()=>{ markInteractionStart('ziwei'); this.setState({ luckSel: emptyLuckSel() }, ()=>{ markPanelReady('ziwei'); }); } },
-					{ key: 'memo', label: '笔记', icon: 'quickNote', needsResult: false, onClick: ()=>this.openDrawer('memo') },
 				]}
+				note={()=>this.openDrawer('memo')}
 				dispatch={this.props.dispatch}
 			/>
 		);
@@ -633,7 +688,7 @@ class ZiWeiMain extends Component{
 
 	renderZiWeiInfoPanel(infoData, directionDoms, tipheight){
 		if(!infoData || infoData.rows.length === 0){
-			return <div className="horosa-empty-hint">起盘后显示命盘信息</div>;
+			return <div className="horosa-empty-hint">{this.state.updating ? '正在排盘…' : '起盘后显示命盘信息'}</div>;
 		}
 		return (
 			<div className="horosa-ziwei-meta-scroll horosa-astro-content-scroll">
@@ -722,14 +777,8 @@ class ZiWeiMain extends Component{
 				// (观察盘 lifeHouseIndex 是移过的,就地重算会错基)。
 				try{
 					const d = ev && ev.detail;
-					if(d && d.key === 'lifeMasterBy' && this.state.result && this.state.result.chart && !ziweiNeedsLocalEngine()){
-						const c = this.state.result.chart;
-						if(d.value === 'ming_branch'){ applyLifeMasterOption(c, 'ming_branch'); }
-						else if(c.yearZi){
-							// 切回生年支:交互路径显式恢复(applyLifeMasterOption 默认恒 no-op 保基线)
-							const { LIFE_MASTER } = require('./data/ziweiTables');
-							if(LIFE_MASTER[c.yearZi]){ c.lifeMaster = LIFE_MASTER[c.yearZi]; }
-						}
+					if(d && d.key === 'lifeMasterBy' && this.state.result && this.state.result.chart && (!ziweiNeedsLocalEngine() || this.state.result.localEngineSkipped)){
+						applyLifeMasterOption(this.state.result.chart, d.value);   // 两档都就地取值(命宫支 / 生年支)
 					}
 				}catch(e){ /* 派生失败不阻断重绘 */ }
 				this.setState((s) => {
@@ -835,6 +884,7 @@ class ZiWeiMain extends Component{
 			// 流年层四化干消费期现算:盘面星徽与面板/快照三处恒同源(切档即追新)
 			sihuaGan: ZiWeiHelper.effLayerSihuaGan(chart, l),
 			periodColor: isHuaColored(l.key) ? null : ZWConst.ZWPeriodColor[l.key],
+			periodBadge: isHuaColored(l.key) ? null : (ZWConst.ZWPeriodBadgeColor[l.key] || null),   // 徽标底(白字)单独一套压深的色
 		}));
 		// 小限叠宫层:开关开才插「限」标签层(默认关=零回归;快照/挂载链不经此,恒不含)。
 		const labelLayers = ZiWeiHelper.luckLabelLayers(sel, ZiWeiHelper.zwShowXiaoxianLayer()).map((l)=>({
@@ -911,22 +961,23 @@ class ZiWeiMain extends Component{
 						</div>
 						<div className="horosa-chart-stage horosa-chart-stage-redesign horosa-ziwei-chart-panel xq-chart-renderer xq-chart-renderer-ziwei" style={{ position: 'relative' }}>
 							{this.state.updating && this.state.result ? <UpdatingBadge /> : null}
+							{this.state.updating && !this.state.result ? (
+								<div className="horosa-ziwei-first-load" role="status" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}><Spin tip="正在排盘…" /></div>
+							) : null}{/* 首次排盘:还没有旧盘可留,中栏给转圈(全局静默转圈开着时此前中栏一片空白) */}
 							{dualAlt ? (
 								<div className="horosa-ziwei-dual-toggle" style={{ display: 'flex', gap: 6, justifyContent: 'center', padding: '4px 0' }}>
-									{[['day', '当日盘'], ['next', '次日盘']].map(([k, lab])=>(
-										<button key={k} type="button"
-											onClick={()=>this.setState({ dualView: k, luckSel: emptyLuckSel(), tonglianHi: null })} /* 双盘宫位必错位(differ 判据),旧 luckSel 的 mingIndex 会把运限金框/运X/AI period 标到错宫 */
-											style={{ padding: '3px 12px', borderRadius: 6, fontSize: 12, cursor: 'pointer',
-												border: '1px solid var(--horosa-gold, #dab16f)',
-												background: this.state.dualView === k ? 'var(--horosa-gold, #dab16f)' : 'transparent',
-												color: this.state.dualView === k ? '#1a1a1a' : 'var(--horosa-gold, #dab16f)' }}>
-											{lab}
-										</button>
-									))}
+									{/* 全站统一的分段选择(单选组:一个 Tab 停顿、方向键换项、读屏念组名与选中项;亮暗两套主题配色走组件) */}
+									<Segmented size="small" name="ziwei-dual-view" aria-label="晚子时双盘" value={this.state.dualView}
+										onChange={(e)=>{ const k = e && e.target ? e.target.value : e; this.setState({ dualView: k, luckSel: emptyLuckSel(), tonglianHi: null }); }} /* 双盘宫位必错位(differ 判据),旧 luckSel 的 mingIndex 会把运限金框/运X/AI period 标到错宫 */
+										options={[{ label: '当日盘', value: 'day' }, { label: '次日盘', value: 'next' }]} />
 								</div>
+							) : null}
+							{this.state.result && this.state.result.localEngineSkipped ? (
+								<div className="horosa-ziwei-engine-note" role="status">本盘年份超出本地排盘范围(公元 1~9999 年):左栏的排盘设置(大限跨度、天马、闰月、晚子时等)本盘未生效,按缺省口径排。</div>
 							) : null}
 							<div className="horosa-ziwei-chart-viewport" data-capture-chart-only>
 								<ZiWeiChart
+									onTaijiChange={this.onTaijiChange}
 									value={chart}
 									height="100%"
 									zwDisplayRev={this.state.zwDisplayRev || 0}
@@ -973,7 +1024,7 @@ class ZiWeiMain extends Component{
 								<TabPane tab="格局" key="patterns">
 									<FreezeSubTab active={this.state.rightTab === 'patterns'}>
 										{()=>(
-											<ZWPatternPanel patterns={this.state.result ? this.state.result.patterns : ZW_EMPTY_PATTERNS} />
+											<ZWPatternPanel patterns={(()=>{ const d = this.displayedResult(); return d && d.patterns ? d.patterns : ZW_EMPTY_PATTERNS; })()} />
 										)}
 									</FreezeSubTab>
 								</TabPane>

@@ -7,8 +7,9 @@ import { normalizeTags } from '../../aiAnalysisSources';
 import { addCandidates, listMemories, MEMORY_TEXT_MAX, MEMORY_SUBJECT_TYPES } from '../../aiChat/memory';
 import { isPrivateReadEnabled } from '../../aiAgent/prefs';
 import { registerUndoHandler } from '../ledger';
-import { aiOriginOf, GUIDE, RECORD_ID_PATTERN } from './_shared';
-import { switchHintText } from '../switchHints';
+import { aiOriginOf, GUIDE, RECORD_ID_PATTERN, pageOf, OFFSET_PROP } from './_shared';
+import { switchHintText, isHeadlessRuntime } from '../switchHints';
+import { ensureNeutralMatcher, containsNeutral } from '../../scriptNeutralMatch';
 
 export const MATERIAL_NOTE_TEXT_MAX = 100000;
 export const MATERIAL_NOTE_UNDO_KIND = 'discard-material-note';
@@ -89,7 +90,7 @@ export const proposeMemoryTool = {
 		if((type === 'chart' || type === 'case') && !args.subjectRecordId){ return { ok: false, code: 'E_ARGS_INVALID', message: '主体是命盘 / 事盘时要给 subjectRecordId' }; }
 		const out = await addCandidates([{ text: args.text, subject: { type, cid: args.subjectRecordId || '' } }], `ai-tool:${(ctx && ctx.origin) || 'in-app'}`);
 		if(!out.length){ return memoryUnchanged(); }
-		return { ok: true, data: { status: 'candidate', id: out[0].id }, summary: '记忆候选 +1', message: '已投入记忆候选,等用户在进阶页「记忆」里确认' };
+		return { ok: true, data: { status: 'candidate', id: out[0].id }, summary: '记忆候选 +1', message: isHeadlessRuntime() ? `已投入记忆候选,等用户本人在终端确认(./horosa memories confirm ${out[0].id})` : '已投入记忆候选,等用户在进阶页「记忆」里确认' };
 	},
 };
 
@@ -101,16 +102,28 @@ export const listMemoriesTool = {
 	origins: ['mcp'],
 	enabled: ()=>isPrivateReadEnabled(),
 	disabledHint: ()=>switchHintText('privateRead'),
-	outputSchema: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object' } }, confirmed: { type: 'integer' }, candidates: { type: 'integer' } } },
-	description: `读星阙的记忆(已确认的与待确认的候选;私人内容,只在用户开了「私人内容可读」时可用)。${GUIDE}:要知道用户让星阙记住了什么时调用。`,
+	outputSchema: { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object' } }, confirmed: { type: 'integer' }, candidates: { type: 'integer' }, total: { type: 'integer' }, nextOffset: { type: ['integer', 'null'] } } },
+	description: `读星阙的记忆(已确认的与待确认的候选;私人内容,只在用户开了「私人内容可读」时可用);可按状态、主体(用户本人 / 某张档案 / 通用)、关键词筛,只看在用的,limit / offset 翻页。${GUIDE}:要知道用户让星阙记住了什么时调用。`,
 	inputSchema: { type: 'object', additionalProperties: false, properties: {
 		status: { type: 'string', enum: ['confirmed', 'candidate'] },
+		subjectType: { type: 'string', enum: MEMORY_SUBJECT_TYPES, description: 'user 用户本人 / chart 某张命盘 / case 某张事盘 / global 通用' },
+		subjectRecordId: { type: 'string', pattern: RECORD_ID_PATTERN, maxLength: 80, description: '只列挂在这张档案上的记忆' },
+		query: { type: 'string', maxLength: 60, description: '记忆正文里含这串' },
+		enabledOnly: { type: 'boolean', default: false, description: '只列在用的(已确认且没被停用)' },
 		limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+		offset: OFFSET_PROP,
 	} },
 	async run(args){
 		const all = await listMemories();
-		const rows = all.filter((m)=>!args.status || m.status === args.status).slice(0, args.limit || 50)
-			.map((m)=>({ id: m.id, text: m.text, status: m.status, enabled: m.enabled, subject: m.subject, source: m.source, updatedAt: m.updatedAt }));
-		return { ok: true, data: { items: rows, confirmed: all.filter((m)=>m.status === 'confirmed').length, candidates: all.filter((m)=>m.status === 'candidate').length }, summary: `记忆 ${rows.length} 条` };
+		const q = `${args.query || ''}`.trim();
+		await ensureNeutralMatcher();
+		const hit = all.filter((m)=>!args.status || m.status === args.status)
+			.filter((m)=>!args.subjectType || (m.subject && m.subject.type === args.subjectType))
+			.filter((m)=>!args.subjectRecordId || (m.subject && m.subject.cid === args.subjectRecordId))
+			.filter((m)=>!args.enabledOnly || (m.status === 'confirmed' && m.enabled !== false))
+			.filter((m)=>!q || containsNeutral(`${m.text || ''}`, q));
+		const pg = pageOf(hit, args.limit || 50, args.offset);
+		const rows = pg.rows.map((m)=>({ id: m.id, text: m.text, status: m.status, enabled: m.enabled, subject: m.subject, source: m.source, updatedAt: m.updatedAt }));
+		return { ok: true, data: { items: rows, total: pg.total, offset: pg.offset, nextOffset: pg.nextOffset, confirmed: all.filter((m)=>m.status === 'confirmed').length, candidates: all.filter((m)=>m.status === 'candidate').length }, summary: `记忆 ${rows.length}/共 ${pg.total} 条` };
 	},
 };

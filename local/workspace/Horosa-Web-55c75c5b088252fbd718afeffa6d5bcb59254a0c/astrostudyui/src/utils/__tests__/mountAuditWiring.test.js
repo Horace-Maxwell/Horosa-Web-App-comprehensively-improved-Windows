@@ -29,10 +29,11 @@ it('正传心易性别按记录归一(0/1/女/Female 皆认)', ()=>{
 it('七政无头先换位再出快照;宿度制缺席回退全局', ()=>{
 	const gl = read('components/guolao/GuoLaoChartMain.js');
 	const i = gl.indexOf('const display = applyGuolaoNodeMode(result, fields) || result;');
-	// 快照正文在覆盖作用域的同步段内出(AI 挂载覆盖重算时 await 之后重入作用域)
-	const j = gl.indexOf('return runInGuolaoStoredOverrides(ovScope, ()=>buildGuolaoSnapshotTextV2(params, display, null, fields, rules));');
+	// 快照正文在覆盖作用域的同步段内出(AI 挂载覆盖重算时 await 之后重入作用域);天星择日双轮段接在正文之后(它只读作用域内已算好的 rules)
+	const j = gl.indexOf('const base = runInGuolaoStoredOverrides(ovScope, ()=>buildGuolaoSnapshotTextV2(params, display, null, fields, rules));');
 	expect(i).toBeGreaterThan(0);
 	expect(j).toBeGreaterThan(i);
+	expect(gl.indexOf('return ele ? `${base}${base ? \'\\n\\n\' : \'\'}${ele}` : base;')).toBeGreaterThan(j);
 	const ctx = read('utils/aiAnalysisContext.js');
 	expect(ctx).toContain("return await buildGuolaoSnapshotForFields(resolveGuolaoFields(record));");
 });

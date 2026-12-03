@@ -66,9 +66,11 @@ describe('zeriHostUtils', ()=>{
 		const dt = mkDT('2026-03-04 05:06:07');
 		expect(dt.format('YYYY-MM-DD HH:mm:ss')).toBe('2026-03-04 05:06:07');
 	});
-	test('今日日期串', ()=>{
-		const d = new Date();
-		expect(todayStr()).toBe(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`);
+	test('今日日期串:按宿主地点的时区(缺省北京 +08:00),不按本机钟面', ()=>{
+		const bj = new Date(Date.now() + 8 * 3600 * 1000);
+		expect(todayStr()).toBe(`${bj.getUTCFullYear()}-${pad2(bj.getUTCMonth() + 1)}-${pad2(bj.getUTCDate())}`);
+		const ny = new Date(Date.now() - 5 * 3600 * 1000);
+		expect(todayStr('-05:00')).toBe(`${ny.getUTCFullYear()}-${pad2(ny.getUTCMonth() + 1)}-${pad2(ny.getUTCDate())}`);
 	});
 });
 
@@ -76,7 +78,8 @@ describe('源码:工作台 / 宿主改从单一来源取', ()=>{
 	test('九个工作台 + 天星条件构建框不再各自定义树工具', ()=>{
 		[...WORKBENCHES, 'ConditionBuilderModal.js'].forEach((f)=>{
 			const src = read(f);
-			expect(src).toMatch(/^import \{ downloadJson, JOINER_OPTIONS, getAt, mapAt, removeAt, collectUiLeaves, GATE_CN2(, dateStrOf)? \} from '\.\/zeriTreeOps';$/m);
+			// 树工具从单一来源取(方案导出存文件已收进方案管理统一件 ZeriSchemeKit,同样从 zeriTreeOps 取)
+			expect(src).toMatch(/^import \{ JOINER_OPTIONS, getAt, mapAt, removeAt, collectUiLeaves, GATE_CN2[^}]*\} from '\.\/zeriTreeOps';$/m);
 			['downloadJson', 'getAt', 'mapAt', 'removeAt', 'collectUiLeaves', 'pad2', 'dateStrOf'].forEach((n)=>{
 				expect(src).not.toContain(`function ${n}(`);
 			});

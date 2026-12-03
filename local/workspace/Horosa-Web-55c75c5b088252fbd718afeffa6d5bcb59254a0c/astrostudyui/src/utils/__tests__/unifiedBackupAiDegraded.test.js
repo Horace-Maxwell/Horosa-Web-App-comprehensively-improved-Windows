@@ -48,6 +48,8 @@ const PKG_WITH_AI = (ub)=>({ format: ub.UNIFIED_BACKUP_FORMAT, version: 2, raw: 
 
 beforeEach(()=>{
 	window.localStorage.clear();
+	// 自动备份按需 import() 全量备份模块:那次载入落在 isolateModules 之外的全局注册表,上一条用例的 AI 库状态会带到下一条 —— 每条用例前清空
+	jest.resetModules();
 });
 
 describe('AI 工作区读不开', ()=>{

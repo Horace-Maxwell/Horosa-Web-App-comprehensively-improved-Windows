@@ -8,7 +8,8 @@ import * as AstroText from '../../constants/AstroText';
 import { APPEARANCE_MODES, normalizeAppearanceMode, currentLightFlavor, applyLightFlavorToDocument, LIGHT_FLAVOR_PAPER, LIGHT_FLAVOR_CLASSIC } from '../appearance';
 import { SUPPORTED_PD_METHODS, SUPPORTED_PD_TIME_KEYS } from '../primaryDirectionSync';
 import { TRIPLICITY_SYSTEMS } from '../triplicityRulers';
-import { SCHOOL_PRESET_OPTIONS } from '../../components/astro/schoolPresets';
+import { SCHOOL_PRESET_OPTIONS, SCHOOL_PRESETS, aspectModelOrbs } from '../../components/astro/schoolPresets';
+import { moietyOrbOverrides } from '../../components/astro/AstroOrbSetting';
 import { schoolPresetFromFields } from '../../components/astro/schoolPresetFromFields';
 import { CLASSICAL_PARAM_SPEC, CLASSICAL_SPEC_KEYS, specByKey } from '../classicalParamSpec';
 import { getClassicalChartGlobals, setClassicalChartGlobal } from '../classicalChartGlobals';
@@ -54,6 +55,10 @@ export const PAGE_FACET_LOADERS = {
 	wuzhao: ()=>import('../../components/wuzhao/WuZhaoMain'),
 	geomancy: ()=>import('../../components/geomancy/GeomancyMain'),
 	tarot: ()=>import('../../components/tarot/TarotMain'),
+	lingqi: ()=>import('../../components/lingqi/LingQiMain'),
+	xiaoliuren: ()=>import('../../components/xiaoliuren/XiaoLiuRenMain'),
+	xiaochengtu: ()=>import('../../components/xiaochengtu/XiaoChengTuMain'),
+	feigong: ()=>import('../../components/feigong/FeiGongMain'),
 	kinastro: ()=>import('../../components/kinastro/KinAstroMain'),
 	horary: ()=>import('../../components/horary/HoraryMain'),
 	mundane: ()=>import('../../components/mundane/MundaneMain'),
@@ -70,7 +75,7 @@ export const PAGE_FACET_LOADERS = {
 };
 // 页面面的中文页名(审批卡标题 / 执行后的动作条摘要 / 账本同一套;合同看守:与载入表逐页对齐)
 export const PAGE_FACET_TITLES = {
-	liureng: '六壬', dunjia: '遁甲', taiyi: '太乙', sanshiunited: '三式', jinkou: '金口诀', wuzhao: '五兆', geomancy: '地占', tarot: '塔罗',
+	liureng: '六壬', dunjia: '遁甲', taiyi: '太乙', sanshiunited: '三式', jinkou: '金口诀', wuzhao: '五兆', geomancy: '地占', tarot: '塔罗', lingqi: '灵棋经', xiaoliuren: '小六壬', xiaochengtu: '小成图', feigong: '飞宫',
 	kinastro: '数算 / 其他命术(策天 · 演禽 · 一掌经等)', horary: '辅盘·卜卦盘', mundane: '辅盘·世俗盘', election: '辅盘·择日盘', tianxingzeri: '天星择日',
 	astrodetails: '占星·盘面细节', india: '印占·显示口径', mundanecycles: '辅盘·世俗周期表', transformchart: '辅盘·变换盘', zodiacsystems: '辅盘·黄道制', dongya: '其他·东亚诸术', zhufang: '其他·诸方杂术', direction: '星运', guazhan: '六爻', acg: '辅盘·占星地图', babylon: '辅盘·巴比伦', draconic: '辅盘·龙盘', fengshui: '风水', suzhan: '宿占', guolao: '七政',
 };
@@ -198,7 +203,7 @@ export const APP_PREF_EXEMPT_KEYS = ['chartDisplayDefaultsVersion', 'planetDispl
 const APP_PREF_DERIVED = {
 	schoolPreset: {
 		label: '占星流派预设(按当前盘口径反查,只读)', group: '当前盘口径', type: 'select', options: SCHOOL_PRESET_OPTIONS,
-		hint: '整组切换请用户在星盘页左栏「流派预设」里选;助手可用 facet=chart 逐项改黄道 / 宫制 / 界 / 三分等',
+		hint: '整组切换当前盘:set_settings facet=chart values { schoolPreset: "ptolemy" }(八维一次写、一次撤销);也可 facet=chart 逐项改黄道 / 宫制 / 界 / 三分等',
 		read: (st)=>{
 			const fields = st && st.astro && st.astro.fields;
 			if(!fields || typeof fields !== 'object' || !Object.keys(fields).length){ return undefined; }
@@ -250,7 +255,7 @@ export function appPrefSpec(){
 		{ key: 'showPlanetHouseInfo', label: '显示星体宫位信息', type: 'switch', options: SWITCH_OPTIONS },
 		{ key: 'showAstroMeaning', label: '显示占星释义', type: 'switch', options: SWITCH_OPTIONS },
 		{ key: 'showOnlyRulExaltReception', label: '仅显示庙旺互容', type: 'switch', options: SWITCH_OPTIONS },
-		{ key: 'voidClassical', label: '空亡古典义(30° 内)', type: 'switch', options: SWITCH_OPTIONS },
+		{ key: 'voidClassical', label: '相位动态空亡窗口(开 = 固定 30° / 关 = 按本座余度;只作用于格局页相位动态)', type: 'switch', options: SWITCH_OPTIONS },
 		{ key: 'tripSystem', label: '三分主星体系', type: 'select', options: Object.keys(TRIPLICITY_SYSTEMS).map((k)=>({ value: k, label: TRIPLICITY_SYSTEMS[k] })) },
 		{ key: 'dayBoundary', label: '日界点', type: 'select', options: [{ value: DAY_BOUNDARY_AFTER23, label: '23 点换日' }, { value: DAY_BOUNDARY_AFTER24, label: '24 点换日' }], normalize: (v)=>normalizeDayBoundary(v) },
 		{ key: 'lateZiHourMode', label: '晚子时时柱', type: 'select', options: [{ value: LATE_ZI_HOUR_NEXT_DAY, label: '次日日干起子时' }, { value: LATE_ZI_HOUR_TODAY, label: '今日日干起子时' }], normalize: (v)=>normalizeLateZiHourMode(v) },
@@ -266,6 +271,29 @@ export function appPrefSpec(){
 // ── chart 面(当前盘口径,走 changeCond 正门):键与值域
 export const CHART_FACET_KEYS = ['hsys', 'zodiacal', 'siderealAyanamsa', 'termsVariant', 'triplicity', 'lotReversal', 'sectBuffer', 'lotsDocReverse', 'southchart'];
 export const CHART_FACET_PLACE_KEYS = ['place', 'gpsLat', 'gpsLon'];
+// 只由「流派预设整组切换」带出的盘面键:相位容许度表(度数相位档 = 古典 moiety 覆盖,整座相位档 = 清空)。
+// 不单独开放写(逐星容许度另有挂载 / 起盘入口);撤销时与其余七维一起回到写前。
+export const CHART_FACET_PRESET_ONLY_KEYS = ['orbs'];
+export const CHART_SCHOOL_PRESET_KEY = 'schoolPreset';
+const PRESET_DIMENSION_KEYS = ['zodiacal', 'siderealAyanamsa', 'hsys', 'termsVariant', 'triplicity', 'lotReversal', 'sectBuffer', 'lotsDocReverse'];
+// 流派预设 → 当前盘八维的值(与星盘页左栏「流派预设」下拉同一张表、同一种展开;见 AstroChartMain.applySchoolPreset)。
+// 给的值可以是档键(ptolemy)或档名(Ptolemy,不分大小写);「自定」不是一档,不收。
+// 回 { ok, values }:values 去掉 schoolPreset、换成八维 + orbs;与八维之一同时给 → 拒(先整组再单改请分两次)。
+export function expandSchoolPresetValues(values){
+	if(!values || typeof values !== 'object' || !hasOwn(values, CHART_SCHOOL_PRESET_KEY)){ return { ok: true, values }; }
+	const raw = `${values[CHART_SCHOOL_PRESET_KEY] === null || values[CHART_SCHOOL_PRESET_KEY] === undefined ? '' : values[CHART_SCHOOL_PRESET_KEY]}`.trim();
+	const key = Object.keys(SCHOOL_PRESETS).find((k)=>k === raw || `${SCHOOL_PRESETS[k].label}`.toLowerCase() === raw.toLowerCase());
+	if(!key){ return { ok: false, code: 'E_SETTING_VALUE_INVALID', badKey: CHART_SCHOOL_PRESET_KEY, message: `没有「${raw}」这个流派预设(可选:${Object.keys(SCHOOL_PRESETS).map((k)=>`${k}(${SCHOOL_PRESETS[k].label})`).join('、')})` }; }
+	const clash = PRESET_DIMENSION_KEYS.concat(CHART_FACET_PRESET_ONLY_KEYS).filter((k)=>hasOwn(values, k));
+	if(clash.length){ return { ok: false, code: 'E_SETTING_VALUE_INVALID', badKey: clash[0], message: `schoolPreset 会整组写 ${PRESET_DIMENSION_KEYS.join(' / ')},不能与其中的 ${clash.join('、')} 同一次给;先整组切换,再单改这几项` }; }
+	const p = SCHOOL_PRESETS[key];
+	const z = AstroConst.parseZodiacSelectValue(p.zodiac);
+	const out = { ...values };
+	delete out[CHART_SCHOOL_PRESET_KEY];
+	Object.assign(out, { zodiacal: z.zodiacal, siderealAyanamsa: z.siderealAyanamsa, hsys: p.hsys, termsVariant: p.termsVariant, triplicity: p.tripSystem,
+		lotReversal: p.lotReversal, sectBuffer: p.sectBuffer, lotsDocReverse: Number(p.lotsDocReverse || 0) });
+	return { ok: true, values: out, preset: key, orbs: aspectModelOrbs(key, moietyOrbOverrides()) || null };
+}
 function chartFacetSpec(){
 	const fromSpec = (k)=>{ const s = specByKey(k); return s ? { key: k, label: s.label, type: s.type, options: s.options || SWITCH_OPTIONS, valueType: s.valueType } : null; };
 	return [
@@ -420,7 +448,8 @@ export function facetBridgeBlock(facet){
 // 没有界面时(无头 / 页面未就绪)app 面里仍可直写的键:起盘 / 快照会读的那几项,经全局设置单源(globalSetupStore)落盘,
 //   与界面里改同一份存储、同一份内存镜像(日界 / 晚子时 / 释义开关 / 空亡古典义 / 择日快照行数);纯界面显示项(盘面风格 / 美术 / 外观 / 简繁 …)
 //   没有界面就没有意义,照旧如实只读。
-export const APP_DIRECT_KEYS = ['dayBoundary', 'lateZiHourMode', 'showAstroMeaning', 'showOnlyRulExaltReception', 'voidClassical', 'zeriSnapshotMaxRows', 'zeriSnapshotExplainRows'];
+// 主限界(showPdBounds)同属此类:无头主限法表按它出不出界行(recordFields.pdBoundsOf 读全局现值)。三分体系镜像 / 显示星体 / 希腊点只管页面显示,无头输出不读,照旧只读
+export const APP_DIRECT_KEYS = ['dayBoundary', 'lateZiHourMode', 'showAstroMeaning', 'showOnlyRulExaltReception', 'voidClassical', 'zeriSnapshotMaxRows', 'zeriSnapshotExplainRows', 'showPdBounds'];
 function appDirectMode(){ return !!facetBridgeBlock('app'); }
 function appDirectWrite(values){
 	const patch = pickGlobalSetupPatch(values || {});
@@ -790,6 +819,8 @@ function chartEffectiveValue(store, k){
 	let v = fieldValue(fields, k);
 	// 时区:盘面没有单独的时区字段时取盘上日期自带的时区(与 planChartZoneForGeo 的「改前」同一读法)
 	if(v === undefined && k === 'zone'){ const dt = chartDateTimeOf(fields); if(dt && dt.zone !== undefined){ v = dt.zone; } }
+	// 容许度表:没有 = 空(null,撤销时按「清空」回去;不落到全局 / 缺省)
+	if(k === 'orbs'){ return v && typeof v === 'object' && Object.keys(v).length ? v : null; }
 	if(v === undefined && app[k] !== undefined){ v = app[k]; }
 	if(v === undefined){ const sp = specByKey(k); if(sp && sp.default !== undefined){ v = sp.default; } }
 	return v;
@@ -857,7 +888,7 @@ export function snapshotFacet(facet, technique, keys){
 		// 可回灌字段全集(changeCond 认得的口径键 + 经纬四键 + pos);本次只取改到的那几个
 		const want = chartWantedKeys(keys);
 		const stored = [];
-		['hsys', 'zodiacal', 'siderealAyanamsa', 'termsVariant', 'triplicity', 'lotReversal', 'sectBuffer', 'lotsDocReverse', 'southchart', 'lat', 'lon', 'gpsLat', 'gpsLon', 'pos', 'zone'].forEach((k)=>{
+		['hsys', 'zodiacal', 'siderealAyanamsa', 'termsVariant', 'triplicity', 'lotReversal', 'sectBuffer', 'lotsDocReverse', 'southchart', 'lat', 'lon', 'gpsLat', 'gpsLon', 'pos', 'zone', 'orbs'].forEach((k)=>{
 			if(!want || want.indexOf(k) >= 0){ stored.push(k); }
 		});
 		const snapshot = readFacetValues('chart', technique, stored);
@@ -911,7 +942,7 @@ function chartWritePlan(values, placeResult){
 	const patch = {};
 	let zonePlan = null;
 	let zoneTm = null;
-	Object.keys(values).forEach((k)=>{ if(CHART_FACET_KEYS.indexOf(k) >= 0){ patch[k] = values[k]; } });
+	Object.keys(values).forEach((k)=>{ if(CHART_FACET_KEYS.indexOf(k) >= 0 || CHART_FACET_PRESET_ONLY_KEYS.indexOf(k) >= 0){ patch[k] = values[k]; } });
 	if(values.place !== undefined || values.gpsLat !== undefined){
 		let geo = null;
 		let pos;

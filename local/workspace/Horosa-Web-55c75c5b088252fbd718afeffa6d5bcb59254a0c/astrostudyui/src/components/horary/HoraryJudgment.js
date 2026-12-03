@@ -2,17 +2,19 @@ import { Component } from 'react';
 import { XQPolarityMark } from '../xq-icons';
 import { XQTabs, XQSelect } from '../xq-ui';
 import { runHorary, ASPECT_CN } from '../../divination/horary/horaryEngine';
+import { THIRDS_SHARED_NOTE } from '../../divination/engine/perfection';
+import { groundingVerdict, CONSIDERATIONS_MODE_CN, CONSIDERATIONS_MODE_DESC } from '../../divination/engine/radicality';
 import { horaryJudgeOpts, schoolOf } from '../../divination/horary/horarySchools';
 import { DIVINATION_JUDGE_EVENT } from '../../utils/divinationJudgeGlobals';
 import { CLASSICAL_GLOBALS_EVENT } from '../../utils/classicalChartGlobals';
 import { judgeLayerOverrides } from '../../utils/judgeLayerOverrides';
-import { buildHorarySnapshot } from '../../divination/horary/horarySnapshot';
+import { buildHorarySnapshot, moonStoryNoApplyingLines } from '../../divination/horary/horarySnapshot';
 import { saveModuleAISnapshot } from '../../utils/moduleAiSnapshot';
 import { PLANETS } from '../../divination/data/planets';
 import { SIGNS } from '../../divination/data/signs';
 import { NATURAL_SIGNIFICATORS } from '../../divination/data/naturalSignificators';
 import { PLANETARY_HOURS } from '../../divination/data/planetaryHours';
-import { turnedHouseOf } from '../../divination/horary/significators';
+import { turnedHouseOf, significatorPointRows, querentAssignment, significatorRoles } from '../../divination/horary/significators';
 import * as AstroText from '../../constants/AstroText';
 import * as AstroConst from '../../constants/AstroConst';
 import { getQuestionGuide } from '../../divination/horary/questionGuide';
@@ -90,33 +92,21 @@ class HoraryJudgment extends Component{
 	}
 	componentDidUpdate(){ this.saveSnap(); }
 
-	// 定盘 Tab：正面确认层 + 19 条三态 + 总判(总判档随 considerationsMode 三档变化)。
+	// 定盘 Tab：正面确认层 + 19 条四态 + 总判(总判档随 considerationsMode 四档变化)。
 	renderGrounding(j, opts){
 		opts = opts || {};
 		const rad = j.radicality || {};
 		const ha = rad.hourAgreement;
 		const cons = (rad.considerations && rad.considerations.items) || [];
-		const hitsUnmitigated = cons.filter((c) => c.hit && !c.mitigated && c.severity === 'warn');
-		// 考量硬度三档真差异:宽松=命中一律降注记(总判恒可判);警示=现行阶梯;严格=零容忍
-		// (任一未救济命中即「慎判」,≥2 即建议另择)。
-		const mode = opts.considerationsMode || 'warn';
-		let overall;
-		if(mode === 'lenient'){
-			overall = hitsUnmitigated.length === 0
-				? { cls: 'is-pos', icon: '✓', word: '可判', sub: '未见未救济的判前考量命中,盘面可径行判读。' }
-				: { cls: 'is-pos', icon: '✓', word: '可判（宽松档）', sub: `宽松档:${hitsUnmitigated.length} 条考量命中一律降为注记,不阻断判读——下断语自行斟酌。` };
-		}else if(mode === 'strict'){
-			overall = hitsUnmitigated.length === 0 ? { cls: 'is-pos', icon: '✓', word: '可判', sub: '未见未救济的判前考量命中,盘面可径行判读。' }
-				: (hitsUnmitigated.length === 1 ? { cls: '', icon: '◑', word: '慎判（严格档）', sub: '严格档零容忍:已有考量命中且未救济——断语须显著收敛。' }
-					: { cls: 'is-neg', icon: '⚠', word: '建议改述问题或另择时', sub: '严格档:两条以上考量命中——此盘不宜径判,宜改述问题或改日再问。' });
-		}else{
-			overall = hitsUnmitigated.length === 0 ? { cls: 'is-pos', icon: '✓', word: '可判', sub: '未见未救济的判前考量命中,盘面可径行判读。' }
-				: (hitsUnmitigated.length <= 2 ? { cls: '', icon: '◑', word: '慎判', sub: '有少量考量命中且未救济——可判,但下断语须收敛、注明保留。' }
-					: { cls: 'is-neg', icon: '⚠', word: '建议改述问题或另择时', sub: '多条考量命中——按传统此盘根基不稳,宜重新表述问题或改日再问。' });
-		}
+		const consMode = (rad.considerations && rad.considerations.mode) || 'warn';
+		// 考量硬度四档的总判阶梯与快照同一份(radicality.groundingVerdict;几乎弃用档不数命度早晚)
+		const v = groundingVerdict(cons, opts.considerationsMode || 'warn');
+		const overall = { cls: v.tone === 'pos' ? 'is-pos' : (v.tone === 'neg' ? 'is-neg' : ''), icon: v.icon, word: v.word, sub: v.sub };
+		// 「不计入」两种(本档不计 / 数据不可用):行用次要字色,原因做成不换行的小标签(现成胶囊样式),不混进正文括号里
 		const stateOf = (c) => {
-			if(c.severity === 'unavailable') return { icon: '·', cls: '', note: '（数据不可用,不计入）' };
-			if(c.severity === 'info' && !c.hit) return { icon: '·', cls: '', note: '' };
+			if(c.severity === 'unavailable') return { icon: '·', cls: '', note: '', tag: '数据不可用', dim: true };
+			if(c.notCounted) return { icon: '·', cls: '', note: '', tag: c.hit ? '命中 · 本档不计' : '本档不计', dim: true };
+			if(c.severity === 'info' && !c.hit) return { icon: '·', cls: '', note: '', tag: '仅作参考', dim: true };
 			if(c.hit && c.mitigated) return { icon: '◐', cls: '', note: '（已救济）' };
 			if(c.hit) return { icon: '⚠', cls: 'is-neg', note: '' };
 			return { icon: '✓', cls: 'is-pos', note: '' };
@@ -146,16 +136,17 @@ class HoraryJudgment extends Component{
 					{ha && ha.available ? <div className="horosa-divi-muted">口径：{({ either: '两口径任一（行星统辖版 / 落座元素版）', lilly: '行星统辖版', bonatti: '落座元素版' })[ha.variant] || ha.variant}</div> : null}
 				</div>
 				<div className="horosa-divi-card">
-					<div className="horosa-divi-card-head">判前考量 19 条（三态：⚠命中 / ◐已救济 / ✓未命中）</div>
-					<div className="horosa-divi-legend">硬度档：<b>{({ warn: '警示', strict: '严格', lenient: '宽松', ignore: '几乎弃用' })[(rad.considerations || {}).mode] || '警示'}</b>——考量是「判前停下想想」,除极端情形外不禁判。救济条件在左栏自评开关与盘面条件中。</div>
+					{/* 卡头只放题目(窄栏里长卡头会折成三行);四态图例挪进卡内说明 */}
+					<div className="horosa-divi-card-head">判前考量 19 条</div>
+					<div className="horosa-divi-legend">四态：⚠命中 / ◐已救济 / ✓未命中 / ·不计入（本档不计、数据不可用或仅作参考）。硬度档：<b>{CONSIDERATIONS_MODE_CN[consMode] || CONSIDERATIONS_MODE_CN.warn}</b>——{CONSIDERATIONS_MODE_DESC[consMode] || CONSIDERATIONS_MODE_DESC.warn}救济条件在左栏自评开关与盘面条件中。</div>
 					{/* 不再给 300px 的内层滚动盒:所在页签本身可滚,内层再套一层 = 19 条挤在 300px 里滚、盒下方却空着一截(双层滚动 + 留白)。按内容自然流,交给页签滚。 */}
 					<div>
 						{cons.map((c) => {
 							const st = stateOf(c);
 							return (
-								<div key={c.key} className={'horosa-divi-testi ' + st.cls}>
+								<div key={c.key} className={'horosa-divi-testi ' + st.cls} style={st.dim ? { color: 'var(--horosa-text-secondary)' } : undefined}>
 									<span className="dot">{st.icon}</span>
-									<span>{c.idx}. {c.text_zh}{st.note}
+									<span>{c.idx}. {c.text_zh}{st.note}{st.tag ? <span className="xq-setting-row-badge">{st.tag}</span> : null}
 										{c.hit && c.mitigable && !c.mitigated && c.mitigatedBy && c.mitigatedBy.length ? (
 											<span style={{ opacity: 0.7 }}>（可救济：{c.mitigatedBy.join('；')}）</span>
 										) : null}
@@ -289,7 +280,12 @@ class HoraryJudgment extends Component{
 						</div>
 						<div className="horosa-divi-card">
 							<div className="horosa-divi-card-head">谁代表谁（征象星指派）</div>
-							<div className="horosa-divi-kv">问卜者本人 ＝ 命宫主星 <span className="tag">{cn(sig.querentKey)}</span> ＋ 月亮</div>
+							{(()=>{
+								const qa = querentAssignment(sig);
+								if(qa.viaMoonD){ return <div className="horosa-divi-kv">问卜者本人 ＝ <span className="tag">月亮</span>（同主一星法 D：命宫主星 {cn(qa.gave)} 让给所问之事）</div>; }
+								if(qa.lordIsMoon){ return <div className="horosa-divi-kv">问卜者本人 ＝ 命宫主星 <span className="tag">月亮</span>（兼共同征象）</div>; }
+								return <div className="horosa-divi-kv">问卜者本人 ＝ 命宫主星 <span className="tag">{cn(sig.querentKey)}</span> ＋ 月亮</div>;
+							})()}
 							<div className="horosa-divi-kv">{sig.quesitedLabel || '所问之事'} ＝ {sig.quesitedHouse ? sig.quesitedHouse + '宫主 ' : ''}<span className="tag">{cn(sig.quesitedKey)}</span></div>
 							{sig.turned ? (
 							<div className="horosa-divi-testi is-pos"><span className="dot">⟳</span><span>转宫：第 {sig.turned.personHouse} 宫人的第 {sig.turned.radicalHouse} 宫事 → 本盘第 <b>{sig.turned.turnedHouse}</b> 宫（引擎已自动转宫，下方速查器供手动核对）。</span></div>
@@ -309,12 +305,15 @@ class HoraryJudgment extends Component{
 							{j.moonPromotion && j.moonPromotion.promote ? (
 								<div className="horosa-divi-testi"><span className="dot">☽</span><span>月亮升格条件命中：{j.moonPromotion.reasons.join('、')} → 判读时月亮可升为主象征。</span></div>
 							) : null}
+							{j.moonPromotion && j.moonPromotion.skipped ? (
+								<div className="horosa-divi-line">月亮已按同主一星法 D 代表问者，不再另判月亮升格。</div>
+							) : null}
 						</div>
 						{sig.sharedRuler ? (
 							<div className="horosa-divi-card">
 								<div className="horosa-divi-card-head">同主一星</div>
 								<div className="horosa-divi-kv">命主与事项主同为 <span className="tag">{cn(sig.sharedRuler.planet)}</span>。</div>
-								<div className="horosa-divi-line">{sig.sharedRuler.note || '二者紧密相连,事多半成;质量看该星尊贵（法A 通说;高级面板可切 B/C/D/E 裁决法）。'}</div>
+								<div className="horosa-divi-line">{sig.sharedRuler.note || '未选裁决法：一颗星身兼两职，完成法不以两星成相论；可在左栏「判读参数（卜卦专属）」的「同主一星裁决」里选法 A–E。'}</div>
 							</div>
 						) : null}
 						{sig.natural && NATURAL_SIGNIFICATORS[sig.natural] ? (
@@ -354,7 +353,8 @@ class HoraryJudgment extends Component{
 									// 后端实测恒星附加行:仅征象星三键(全表 31 行太长);与上方前端精选表两口径对照。
 									const bs = j.backendStars || {};
 									const rows = [];
-									[[sig.querentKey, '命主'], [sig.quesitedKey, '事项'], ['moon', '月亮']].forEach(([k, label]) => {
+									// 同一颗星身兼两职只出一行(与上方精选表同一份点位)
+									significatorPointRows(sig.querentKey, sig.quesitedKey).forEach(({ key: k, label }) => {
 										const p = k && facts.planets[k];
 										const hit = p && bs[p.chartId];
 										if(hit && hit.length){ rows.push(`${label}·${cn(k)}：${hit.map((s) => `${s.cn || s.star}（差${s.orb.toFixed(1)}°)`).join('、')}`); }
@@ -384,7 +384,8 @@ class HoraryJudgment extends Component{
 						<div className="horosa-divi-legend">各征象星力量：入庙旺=有力；落陷/游走/燃烧/逆行=无力或受损；角宫快而有力，果宫弱而拖延。</div>
 						{Object.keys(j.conditions).map((k) => {
 							const c = j.conditions[k];
-							const role = k === sig.querentKey ? '（问卜者）' : (k === sig.quesitedKey ? '（' + (sig.quesitedLabel || '事项') + '）' : (k === 'moon' ? '（共同征象）' : ''));
+							const roles = significatorRoles(sig, k);   // 同一颗星身兼两职并写(与恒星点名「命主/事项·X」同一口径)
+							const role = roles.length ? `（${roles.join(' / ')}）` : '';
 							return (
 								<div key={k} className="horosa-divi-card">
 									<div className="horosa-divi-card-head">{cn(k)}<span style={{ fontWeight: 400, opacity: 0.7 }}>{role}</span> <span className="horosa-divi-sev" style={{ background: c.score > 0 ? 'var(--horosa-jx-ji)' : (c.score < 0 ? 'var(--horosa-jx-xiong)' : 'var(--horosa-sev-low)'), minWidth: 52 }}>力量 {c.score > 0 ? '+' : ''}{c.score}</span></div>
@@ -407,7 +408,7 @@ class HoraryJudgment extends Component{
 							<div className="horosa-divi-card-head">月亮的故事（过去 → 未来）</div>
 							<div className="horosa-divi-legend">月亮刚离开的星＝事情来由/已过；接下来要会的星＝事情走向/将发生（卜卦最重要的线索之一）。</div>
 							{moonStory.separating.slice(0, 2).map((a, i) => <div key={'sep' + i} className="horosa-divi-testi"><span className="dot">↤</span><span>月 刚离开 {cn(a.other)}（{ASPECT_CN[a.angle]}，已过 {a.orb.toFixed(1)}°）</span></div>)}
-							{moonStory.applying.length ? moonStory.applying.slice(0, 3).map((a, i) => <div key={'app' + i} className={'horosa-divi-testi ' + (a.nature === 'positive' ? 'is-pos' : (a.nature === 'negative' ? 'is-neg' : ''))}><span className="dot">↦</span><span>月 接下来会 {cn(a.other)}（{ASPECT_CN[a.angle]}，还差 {a.orb.toFixed(1)}°）</span></div>) : <div className="horosa-divi-line">月亮接下来无主相位（空亡）。</div>}
+							{moonStory.applying.length ? moonStory.applying.slice(0, 3).map((a, i) => <div key={'app' + i} className={'horosa-divi-testi ' + (a.nature === 'positive' ? 'is-pos' : (a.nature === 'negative' ? 'is-neg' : ''))}><span className="dot">↦</span><span>月 接下来会 {cn(a.other)}（{ASPECT_CN[a.angle]}，还差 {a.orb.toFixed(1)}°）</span></div>) : moonStoryNoApplyingLines(j).map((t, i) => <div key={'noapp' + i} className="horosa-divi-line">{t}</div>)}
 							{(moonStory.immediate && moonStory.immediate.length) ? (
 								<div className="horosa-divi-kv" style={{ opacity: 0.8, marginTop: 6 }}>后端实测（按紧密度序·权威）：{moonStory.immediate.slice(0, 4).map((a) => `${cn(a.other)} ${ASPECT_CN[a.angle]} 差${a.orb.toFixed(1)}°`).join('；')}</div>
 							) : null}
@@ -427,8 +428,9 @@ class HoraryJudgment extends Component{
 						</div>
 						<div className="horosa-divi-card">
 							<div className="horosa-divi-card-head">完成度（三分法则）</div>
-							<div className="horosa-divi-legend">把命主、月亮、事项星三颗当「三大征象」，数有几颗「安全」（不逆行 / 不燃烧 / 不落陷）。安全越多，越能办成。</div>
-							<div className="horosa-divi-kv">安全 <b>{j.thirds.count}/{j.thirds.total}</b> → {({ all: '三颗全安全 → 大致可圆满达成', '2/3': '两颗安全 → 约完成三分之二', '1/3': '一颗安全 → 约完成三分之一', none: '皆不安全 → 难成 / 易败坏' })[j.thirds.fraction] || j.thirds.fraction}</div>
+							<div className="horosa-divi-legend">把命主、月亮、事项星当「三大征象」，各占一份，数有几份「安全」（不逆行 / 不燃烧 / 不落陷）。安全越多，越能办成。</div>
+							<div className="horosa-divi-kv">安全 <b>{j.thirds.count}/{j.thirds.total}</b> → {({ all: '三征象皆安全 → 大致可圆满达成', '2/3': '两征象安全 → 约完成三分之二', '1/3': '一征象安全 → 约完成三分之一', none: '皆不安全 → 难成 / 易败坏' })[j.thirds.fraction] || j.thirds.fraction}</div>
+							{j.thirds.sharedStar ? <div className="horosa-divi-line">{THIRDS_SHARED_NOTE}</div> : null}
 						</div>
 						{opts.antiscia !== false ? (
 							<div className="horosa-divi-card">
@@ -452,7 +454,7 @@ class HoraryJudgment extends Component{
 								</div>
 							</div>
 						) : null}
-						<div className="horosa-divi-muted">抢先/截断时序判据：{opts.interferenceTiming === 'speed' ? '按速度折算到达时间' : '按度差近似（古典通行）'}{opts.orbMode === 'sequence' ? ' · 序列模式（无-orb,看最终精确）' : ''} · 严格度：{opts.perfectionStrict === 'lenient' ? '宽松（不作机械截断）' : (opts.perfectionStrict === 'strict' ? '严格（硬相位接纳仅减损不免破）' : '标准')} · 考量硬度：{opts.considerationsMode === 'lenient' ? '宽松' : (opts.considerationsMode === 'strict' ? '严格' : '警示')}。</div>
+						<div className="horosa-divi-muted">抢先/截断时序判据：{opts.interferenceTiming === 'speed' ? '按速度折算到达时间' : '按度差近似（古典通行）'}{opts.orbMode === 'sequence' ? ' · 序列模式（无-orb,看最终精确）' : ''} · 严格度：{opts.perfectionStrict === 'lenient' ? '宽松（不作机械截断）' : (opts.perfectionStrict === 'strict' ? '严格（硬相位接纳仅减损不免破）' : '标准')} · 考量硬度：{CONSIDERATIONS_MODE_CN[opts.considerationsMode] || CONSIDERATIONS_MODE_CN.warn}。</div>
 					</div>
 				</TabPane>
 

@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/utils/__tests__/aiChatComposer.test.js b/astrostudyui/src/utils/__tests__/aiChatComposer.test.js
-index 1e7ccd08..6a374ada 100644
+index cb9831ee..c2990887 100644
 --- a/astrostudyui/src/utils/__tests__/aiChatComposer.test.js
 +++ b/astrostudyui/src/utils/__tests__/aiChatComposer.test.js
 @@ -16,7 +16,11 @@ const { createGoalTask } = require('../aiAgent/goalRunner');
@@ -12,6 +12,6 @@ index 1e7ccd08..6a374ada 100644
 +// runCommand 先让切源 / 对方落地),合计 ≈31ms > 15ms ⇒ 全量并跑时「恰调用一次」类断言偶发看到 0 次(v3.13.1 全量实撞,单跑 3/3 绿)。
 +// 保留原 15ms 墙钟再追加 3 拍宏任务(每拍至少放行产品侧一拍 setTimeout(0)):macOS 上只多等约 3ms,断言一字不改,判据零放宽。
 +const flush = async ()=>{ await new Promise((r)=>setTimeout(r, 15)); for(let i = 0; i < 3; i++){ await new Promise((r)=>setTimeout(r, 0)); } };
+ // 等到条件成立(满载并行时 /合盘 的档案解析要好几拍,只等一拍会在全量里偶发「还没发出去」);2 秒仍不成立照常往下断言、照常红
+ const waitFor = async (cond, ms = 2000)=>{ const t0 = Date.now(); while(!cond() && Date.now() - t0 < ms){ await flush(); } };
  let host;
- beforeEach(()=>{ window.localStorage.clear(); host = document.createElement('div'); document.body.appendChild(host); });
- afterEach(()=>{ act(()=>{ ReactDOM.unmountComponentAtNode(host); }); host.remove(); });

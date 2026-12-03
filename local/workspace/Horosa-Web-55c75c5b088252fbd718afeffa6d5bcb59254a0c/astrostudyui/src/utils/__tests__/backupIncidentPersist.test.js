@@ -10,6 +10,7 @@ jest.mock('../ziweiCustomTablesPersist', ()=>({
 }));
 import fs from 'fs';
 import path from 'path';
+const { readSource } = require('./helpers/sourceSet');   // 拆成子模块的大文件按「门面 + 子模块」全集读,其余文件原样读
 import { readBackupIncident, recordBackupIncident, clearBackupIncident, settleBackupIncidentAfterRestore, observeBackupHealth, incidentNeedsAcknowledge, __setIncidentRunIdForTests, BACKUP_INCIDENT_KEY } from '../backupIncident';
 import { retainBackupSet, backupFileName, pruneBackups, pickAutoBackupCandidate, PREFER_HEALTHY_WINDOW_MS } from '../autoBackup';
 import { invokeDesktopCommand } from '../aiAnalysisDesktop';
@@ -175,7 +176,7 @@ describe('清掉的时机', ()=>{
 });
 
 describe('源码合同 / 提示', ()=>{
-	const read = (rel)=>fs.readFileSync(path.join(SRC, rel), 'utf8');
+	const read = (rel)=>readSource(path.join(SRC, rel));
 	it('🔴 「从最近的自动备份恢复」每个调用点都带 preferHealthy', ()=>{
 		const s = read('components/common/LocalStoreHealthBanner.js');
 		const calls = s.split('\n').filter((l)=>/restoreFromLatestAutoBackup\(/.test(l) && !/export async function restoreFromLatestAutoBackup/.test(l));

@@ -378,7 +378,7 @@ def _compute_four_pillars(
     # 且給定時刻早於精確交節時刻 → 仍屬前一節，沿用前一日月柱（立春兼校年柱）。
     if cdate.hasJieQi() and cdate.getJieQi() in MONTH_JIE_INDICES:
         _t = JD2DD(cdate.getJieQiJD())
-        _crossing = datetime(_t.Y, _t.M, _t.D, int(_t.h), round(_t.m))
+        _crossing = datetime(_t.Y, _t.M, _t.D, int(_t.h), round(_t.m), int(_t.s))
         if datetime(calc_year, calc_month, calc_day, calc_hour, minute) < _crossing:
             _prev = cdate.before(1)
             _mgz = _prev.getMonthGZ()

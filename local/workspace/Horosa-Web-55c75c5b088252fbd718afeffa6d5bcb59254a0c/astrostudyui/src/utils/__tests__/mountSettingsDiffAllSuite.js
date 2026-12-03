@@ -197,7 +197,6 @@ const CONTEXT = {
 	'decennials.aiL1Idx': { aiMode: 'l2_in_l1' }, 'decennials.aiL2Idx': { aiMode: 'l3_in_l2' }, 'decennials.aiL3Idx': { aiMode: 'l4_in_l3' },
 	// 晚子时·时柱进次日 只在「日界=24 点换日」下才有独立语义(23 点换日时次日干=当日干,两档同果)
 	'*.lateZiHourUseNextDay': ()=>({ after23NewDay: 0 }),
-	'germany.showEastPoint': { showHouseFrames: 0 },
 	// 图形星历起止要成对给才出段:各自带上另一端(相隔 ≤366 天)
 	'germany.ephemStart': { ephemEnd: '2032-06-30' }, 'germany.ephemEnd': { ephemStart: '2031-07-01' },
 	'indiachart.indiaVarshaLat': { indiaVarshaLon: '0w07', indiaTajakaYear: 2026 }, 'indiachart.indiaVarshaLon': { indiaVarshaLat: '51n30', indiaTajakaYear: 2026 },
@@ -215,6 +214,13 @@ const CONTEXT = {
 	// KP 问数段只在给了问时数时出(缺省问时数被 prune 剪掉即整段缺席),宫始法 / 主事宫落在该段 → 两键上下文带问时数
 	'indiachart.indiaPrashnaSchools': { indiaPrashnaTime: '2026/05/15 10:12:00' }, 'indiachart.indiaPrashnaCuspMode': { indiaPrashnaTime: '2026/05/15 10:12:00', indiaPrashnaNumber: 108 }, 'indiachart.indiaPrashnaPrimaryHouse': { indiaPrashnaTime: '2026/05/15 10:12:00', indiaPrashnaNumber: 108 },
 	'tarot.edVersion': { dignities: 1 },
+	// 铁板四柱:只在「手动覆写」下读;演禽拆字笔顺:只在给了报数时出拆字段
+	'tieban.yearGz': { pillarOverride: 1 }, 'tieban.monthGz': { pillarOverride: 1 }, 'tieban.dayGz': { pillarOverride: 1 }, 'tieban.hourGz': { pillarOverride: 1 },
+	'xianqin.yanqinChaiziStrokes': { yanqinChaiziNum: 8 },
+	// 七政天星择日双轮各项:双轮段出了才看得见(缺省跟七政页盘式,仪器里不是双轮盘式)
+	'guolao.guolaoEleDynMode': { guolaoElectionWheel: 1 }, 'guolao.guolaoEleZiZheng': { guolaoElectionWheel: 1 }, 'guolao.guolaoElePlate': { guolaoElectionWheel: 1 }, 'guolao.guolaoEleLifeMode': { guolaoElectionWheel: 1 }, 'guolao.guolaoEleZuoShan': { guolaoElectionWheel: 1 },
+	// 量化盘聚焦因子筛公式命中与 [行星图](后者要仪器盘上恰有含该因子的图):带一个公式最稳看得见
+	'germany.focusFactor': { formula: '日+月−火' },
 	'guice.jiGongMode': { qiguaShu: 'houtian' },
 	'zhengchuan.zcXqZhi': { zcSchool: 'xinyi', zcXqYushu: 3 }, 'zhengchuan.zcXqYushu': { zcSchool: 'xinyi' },
 	'wuzhao.mode': { manual: 1, manualSplits: '17,9,4,3,2,1' },
@@ -233,10 +239,17 @@ const DEAD_EXEMPT = {
 	'sanshiunited.relatedRecordIds': '同奇门(三式合一的奇门子组复用同一重算 computeQimenPanForCase);取值是命盘档案 id,仪器无可引用档案',
 	// 敦煌校录揲筮口径只对 mode=dunhuang 生效,而随机揲筮兆无头不复现(WuZhaoMain MOUNT_DETERMINISTIC_MODES 强制回落干支起例):
 	// 在挂载链上该档位到不了引擎是设计取舍,不是接线断。
+	// 「自动换算」只对存档里本就带了手动四柱的命盘有别(压掉存档的覆写,回到按出生时间换算);仪器的种子命盘不带覆写,与「随盘」同果。
+	// 消费由 shusuanMountOptionContract「铁板四柱覆写」用例覆盖(pillarOverride=0 时请求体不带四柱)。
+	'tieban.pillarOverride': '「自动换算」只压掉存档里的手动四柱,种子命盘不带覆写时与「随盘」同果;消费由 shusuanMountOptionContract 专测覆盖',
+	// 叠盘对象取值是命盘档案 id(同 election.natalRecordId):仪器无可引用档案;两环要叠盘对象才有东西可画
+	'germany.synastryPartnerId': '取值是命盘档案 id,差分仪器无可引用档案;消费由 uranianGearMore 专测(叠盘接触段)覆盖',
+	'germany.showComposite': '组合盘要先有叠盘对象(命盘档案 id),仪器无可引用档案',
+	'germany.showDavison': '戴维森盘要先有叠盘对象(命盘档案 id),仪器无可引用档案',
 	'wuzhao.shifaVariant': '敦煌校录筮法口径只作用于「策数→五行」的现场揲筮;无头对存档按六位兆数直输复现(兆数已固化)、无存档兆数时回落干支起例,两路都不再揲策,筮法口径无处生效',
 };
 // 自由文本字段的有意义替代值(垃圾值被 builder 忽略=假死)
-const TEXT_ALT = { qianThrows: '1,2,3,3,3,4', zhaoNums: '1,2,3,4,5,1', yanShuNum: '37', indiaVargaSet: '1,9', indiaVarshaLat: '51n30', indiaVarshaLon: '0w07',
+const TEXT_ALT = { formula: '日+月−火', rectifyEvents: '结婚@2015-06-01@婚姻;迁居@2019-09-01@迁居', yearGz: '甲子', monthGz: '丙寅', dayGz: '戊辰', hourGz: '庚申', yanqinChaiziStrokes: '横,竖', qianThrows: '1,2,3,3,3,4', zhaoNums: '1,2,3,4,5,1', yanShuNum: '37', indiaVargaSet: '1,9', indiaVarshaLat: '51n30', indiaVarshaLon: '0w07',
 	marketPreset: 'sse', dirLat: '51n30', dirLon: '0w07', dirZone: '+00:00', ke: '初刻', beijiKe: '1', beijiLookupCode: '1101', beijiKeyword: '财', nanjiSection: '子部', nanjiXiu: '張', nanjiPasswordCode: '天地玄黄',
 	chunziKe: '3', chunziMansion: '室', chunziLookupCode: '1', chunziKeyword: '财', chunziTags: '财,官', liunianSel: '2024', zcDadingYear: 2020, indiaTajakaYear: 2026, zcSound: '月', zcXqYushu: 3, manualSplits: '17,9,4,3,2,1',
 	sihuaCustomTable: JSON.stringify({ 甲: ['太阳', '武曲', '天机', '廉贞'] }), brightnessCustomTable: JSON.stringify({ 紫微: Object.fromEntries('子丑寅卯辰巳午未申酉戌亥'.split('').map((z)=>[z, '陷'])), 天机: Object.fromEntries('子丑寅卯辰巳午未申酉戌亥'.split('').map((z)=>[z, '陷'])) }), taiSuiRelatives: '午:母:female',

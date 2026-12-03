@@ -740,17 +740,16 @@ class AstroDecennials extends Component{
 				<Col span={12} style={{ marginBottom: 8 }}>
 					<div className="horosa-balbillus-label">分配次序</div>
 					<Select value={this.state.settings.orderType} style={{ width: '100%' }} onChange={this.changeOrderType}>
-						<Option value={DECENNIAL_ORDER_ZODIACAL}>实际黄道次序</Option>
-						<Option value={DECENNIAL_ORDER_CHALDEAN}>迦勒底星序</Option>
+						{DECENNIALS_ORDER_TYPES.map((o)=>(<Option key={o.value} value={o.value}>{o.label}</Option>))}
 					</Select>
 				</Col>
 
 				<Col span={24} style={{ marginBottom: 8 }}>
 					<div className="horosa-balbillus-label">日限体系</div>
-					<Select value={this.state.settings.dayMethod} style={{ width: '100%' }} onChange={this.changeDayMethod}>
-						<Option value={DECENNIAL_DAY_METHOD_VALENS}>Valens（精确）</Option>
-						<Option value={DECENNIAL_DAY_METHOD_HEPHAISTIO}>Hephaistio（原表日数）</Option>
+					<Select value={this.state.settings.dayMethod} style={{ width: '100%' }} onChange={this.changeDayMethod} aria-describedby="horosa-decennials-daymethod-hint">
+						{DECENNIALS_DAY_METHODS.map((o)=>(<Option key={o.value} value={o.value}>{o.label}</Option>))}
 					</Select>
+					<div className="horosa-balbillus-hint" id="horosa-decennials-daymethod-hint">只改第 3 层（日限）怎么切。下方大运树点开第 2 层前的箭头、展开到第 3 层，才看得到差别。</div>
 				</Col>
 
 				<Col span={24} style={{ marginBottom: 8 }}>

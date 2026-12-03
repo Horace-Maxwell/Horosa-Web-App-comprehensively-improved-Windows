@@ -92,10 +92,10 @@ class BaZiInfoStaticSections extends Component{
 			<section className="horosa-bazi-info-card horosa-bazi-info-card-hero">
 				<div className="horosa-bazi-info-name">{name || '无名氏'}{gender ? `（${gender}）` : ''}</div>
 				<div className="horosa-bazi-info-grid">
-					{infoPair('阳历', fields && fields.date && fields.time ? `${fields.date.value.format('YYYY-MM-DD')} ${fields.time.value.format('HH:mm')}` : '')}
+					{/* 阳历 = 所填钟表时刻(此前另有一行「直接时间」与之同值,且与时间算法里的「直接时间」一档同名,易混) */}
+					{infoPair('阳历', clockTime)}
 					{infoPair('阴历', lunarText)}
 					{infoPair('生肖', shengXiao)}
-					{infoPair('直接时间', clockTime)}
 					{infoPair('真太阳时', solarTime)}
 					{infoPair('计算基准', timeAlgNames[timeAlgVal] || '真太阳时')}
 					{infoPair('节气', nongli.jiedelta)}

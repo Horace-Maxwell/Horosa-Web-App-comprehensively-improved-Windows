@@ -27,13 +27,15 @@ export const CAST_INPUT_KEYS = Object.freeze({
 	jinkou: Object.freeze(['diFen']),
 	// 印占问事:问数是用户报数(照拒);问事时刻由时间确定、可复算,与卜卦盘同类放行
 	indiachart: Object.freeze(['indiaPrashnaNumber']),
+	// 演禽拆字:报数与笔顺是求测者报出的(定拆字盘本身);宿曜本命宿是人的属性、不在此列
+	xianqin: Object.freeze(['yanqinChaiziNum', 'yanqinChaiziStrokes']),
 	sanshiunited: Object.freeze(SANSHI_CAST_KEYS.slice()),
-	tarot: Object.freeze(['seed', 'seedMode', 'deckId', 'spreadType', 'question']),
+	tarot: Object.freeze(['seed', 'seedMode', 'deckId', 'spreadType', 'question', 'drawn']),
 	geomancy: Object.freeze(['seed', 'seedMode', 'question', 'castNumbers']),
-	lingqi: Object.freeze(['counts']),
+	lingqi: Object.freeze(['counts', 'seedMode']),
 	sixyao: Object.freeze(['gua']),
 	xiaoliuren: Object.freeze(['nums']),
-	xiaochengtu: Object.freeze(['qi', 'qiSource']),
+	xiaochengtu: Object.freeze(['qi', 'qiSource', 'qiguaFa']),
 	feigong: Object.freeze(['qiZhi', 'dayGan', 'dayZhi']),
 	guice: Object.freeze(['gua']),
 	tongshefa: Object.freeze(['selection']),
@@ -53,6 +55,7 @@ export const CAST_INPUT_NEUTRAL = Object.freeze({
 	qimen: Object.freeze({ shuziReportNumber: '' }),
 	sanshiunited: Object.freeze({ shuziReportNumber: '' }),
 	jinkou: Object.freeze({ diFen: 'auto' }),
+	xianqin: Object.freeze({ yanqinChaiziNum: '', yanqinChaiziStrokes: '' }),
 });
 
 // 技法页保存的设置(facet=page)按哪一个技法的起卦输入表判:页键与技法键不同名的在这里对上
@@ -63,7 +66,7 @@ export function pageCastTechnique(page){
 }
 
 // 只能挂命盘、没有事盘的技法:起卦输入只来自用户在挂载卡 / 技法页亲手填的(没有「已存事盘」一说)
-export const CAST_INPUT_CHART_TECHNIQUES = Object.freeze(['indiachart']);
+export const CAST_INPUT_CHART_TECHNIQUES = Object.freeze(['indiachart', 'xianqin']);
 // 能按用户报出的结果建事盘(cast_divination_case)的技法:起卦格式表的六爻键是 liuyao,技法键是 sixyao
 function castableByInput(technique){
 	const t = `${technique || ''}`;

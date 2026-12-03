@@ -155,3 +155,18 @@ describe('塔罗渲染冒烟 · 详情面板与设置项', () => {
 		expect(inst.state.meaningSystem).toBe('degrees');
 	});
 });
+
+describe('塔罗渲染冒烟 · 实体牌录入', () => {
+	test('选「实体牌」出按位录入格(三张阵三格、可勾逆位);单张逆位占卜有「再翻一张」;开钥给说明不给录入格', () => {
+		mount();
+		set({ deckId: 'rws', spreadType: 'three', useReversals: true, seedMode: 'physical' });
+		expect(container.querySelectorAll('.horosa-tarot-physical-row').length).toBe(3);
+		expect(text()).toContain('用你自己的牌洗切');
+		expect(container.querySelectorAll('.horosa-tarot-physical-row .ant-checkbox').length).toBe(3);
+		set({ spreadType: 'first_reversal' });
+		expect(text()).toContain('再翻一张');
+		set({ deckId: 'golden_dawn', spreadType: 'opening_of_key' });
+		expect(container.querySelectorAll('.horosa-tarot-physical-row').length).toBe(0);
+		expect(text()).toContain('实体牌局报不全');
+	});
+});

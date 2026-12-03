@@ -63,13 +63,16 @@ describe('A2 事件风暴', ()=>{
 		await saveRule({ id: 'r1', name: '设为当前源', event: 'record.saved', enabled: true, actions: [{ type: 'select-source' }], cooldownMs: 0 });
 		const ran = [];
 		bindAutomationEngine({ selectSource: async (cid)=>{ ran.push(cid); } });
-		let maxSyncMs = 0;
+		// 每条同步耗时取第 99 百分位(500 条里第 5 慢的那条)比 5ms:全量并行时一次 GC / 抢核停顿就能让单条最大值过 5ms(独占跑稳在 0–1ms),
+		// 那是负载噪声;真退化(每条都同步做 listRules / IDB 之类的重活)会让几乎每条都慢,第 99 百分位照样红。阈值不动
+		const syncMs = [];
 		for(let i = 0; i < 500; i++){
 			const t0 = Date.now();
 			emitAutomationEvent('record.saved', { cid: `local-${i}` });
-			maxSyncMs = Math.max(maxSyncMs, Date.now() - t0);
+			syncMs.push(Date.now() - t0);
 		}
-		expect(maxSyncMs).toBeLessThan(5);
+		const p99 = syncMs.slice().sort((a, b)=>b - a)[4];
+		expect(p99).toBeLessThan(5);
 		await settle(300, ()=>ran.length > 20);
 		expect(ran.length).toBeGreaterThan(0);   // 判别力:确实在处理
 		expect(ran.length).toBeLessThanOrEqual(20);

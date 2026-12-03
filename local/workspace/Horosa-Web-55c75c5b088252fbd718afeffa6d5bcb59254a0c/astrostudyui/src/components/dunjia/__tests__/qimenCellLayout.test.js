@@ -5,7 +5,7 @@
 //   ⑤ 位置固定:暗干在门正上方、推演在门正下方、天寄在天盘干正上方、地寄在地盘干正下方、天禽在九星正下方(奇门页);
 //      三式盘寄干紧跟所寄的干、天禽在九星上方,暗干与推演在格旁空格。
 import {
-	layoutQimenCell, qimenCellSlots, fitTokens, sanshiCellGeometry, sanshiSideGeometry, dunjiaCellGeometry, dunjiaCenterGeometry,
+	layoutQimenCell, qimenCellSlots, fitTokens, sanshiCellGeometry, sanshiSideGeometry, sanshiCenterGeometry, sanshiCenterMetrics, dunjiaCellGeometry, dunjiaCenterGeometry,
 	dunjiaJianChuRingSlots, dunjiaRingFit, dunjiaCellInsets, qimenCellHasOverlay, SANSHI_SIDE_UNITS, DUNJIA_CELL, DUNJIA_RING,
 	MIN_VISUAL_PX, HARD_MIN_VISUAL_PX, LINE_HEIGHT,
 } from '../qimenCellLayout';
@@ -358,3 +358,85 @@ describe('奇门页转盘中宫:暗干挂在两行大字下方', ()=>{
 	});
 });
 
+describe('三式盘盘心:奇门中五宫的暗干与推演标记放在四课三传让出的两块空处', ()=>{
+	const CENTER = { palaceNum: 5, palaceName: '中', tianGan: '辛', isCenter: true, anGan: '癸', anZhi: '酉' };
+	const SIZES = [360, 425, 480, 560, 640, 720, 900];
+	const fixedOf = (g)=>[g.ke, g.chuan];
+	it('盘心排字尺寸单源:与盘上此前的推导逐值相同(盘边 300–1100 逐像素)', ()=>{
+		const old = (boardSize)=>{
+			const centerPx = Math.max(140, Math.round((boardSize || 500) * 0.334));
+			const availableH = Math.max(90, centerPx - 4);
+			const centerScale = clamp((boardSize || 600) / 600, 0.62, 1.35);
+			const targetTextH = Math.max(72, Math.round(availableH * 0.85));
+			const linePx = clamp(Math.round(targetTextH / 6), 12, 52);
+			return { centerPx, linePx, sectionH: linePx * 3, txtSize: clamp(Math.min(Math.round(linePx * 0.95), Math.round(30 * centerScale)), 11, 46), edgePad: 2 };
+		};
+		for(let b = 300; b <= 1100; b++){ expect([b, sanshiCenterMetrics(b)]).toEqual([b, old(b)]); }
+	});
+	it('常规尺寸(盘边 560):暗干带前缀「暗」落在右上那块 —— 四课右侧、三传上方,离两者都隔着安全距离、不出盘心', ()=>{
+		const g = sanshiCenterGeometry({ boardSize: 560, scale: 1 });
+		const r = layoutQimenCell(CENTER, g);
+		expect(r.hidden).toEqual([]);
+		expect(r.items.map((it)=>it.key)).toEqual(['anGan']);
+		const an = r.items[0];
+		expect(an.lines.flat().map((t)=>`${t.pre ? '^' : ''}${t.text}`).join('')).toBe('^暗癸酉');
+		expect(an.title).toBe('奇门中五宫 暗干 癸 · 暗支 酉');
+		expect(an.box.x).toBeGreaterThanOrEqual(g.ke.x + g.ke.w + g.safe - EPS);
+		expect(an.box.y + an.box.h).toBeLessThanOrEqual(g.chuan.y - g.safe + EPS);
+		expect(inside(an.box, { x: 0, y: 0, w: g.w, h: g.h })).toBe(true);
+		fixedOf(g).forEach((f)=>expect(hit(grow(an.box, g.safe - EPS * 2), f)).toBe(false));
+		expect(an.font).toBe(sideGeom(560, 1, CENTER).minorFont);   // 与格旁空格里其余八宫的暗干同一首选字号
+	});
+	it('暗干与推演标记都有:暗干在右上、推演在左下,各在自己那块里,互不相碰;四课与三传的字位一个不压', ()=>{
+		const g = sanshiCenterGeometry({ boardSize: 560, scale: 1 });
+		const r = layoutQimenCell({ ...CENTER, tuiYanTags: ['用', '上1'] }, g);
+		expect(r.hidden).toEqual([]);
+		const an = r.items.find((it)=>it.key === 'anGan'); const ty = r.items.find((it)=>it.key === 'tuiYan');
+		expect(cx(an.box)).toBeGreaterThan(g.w / 2); expect(an.box.y + an.box.h / 2).toBeLessThan(g.h / 2);
+		expect(cx(ty.box)).toBeLessThan(g.w / 2); expect(ty.box.y + ty.box.h / 2).toBeGreaterThan(g.h / 2);
+		[an, ty].forEach((it)=>fixedOf(g).forEach((f)=>expect(hit(grow(it.box, g.safe - EPS * 2), f)).toBe(false)));
+		expect(ty.title).toBe('奇门中五宫 推演用神宫；上翻第 1 步（往过去）');
+	});
+	it('🔴 该出的必须出:盘边 360–900 × 壳缩放 0.70–1.80 逐百分之一扫,暗干(连暗支)一项不收起、不低于 8px、不压四课三传、不出盘心', ()=>{
+		const bad = [];
+		SIZES.forEach((size)=>{
+			for(let i = 70; i <= 180; i++){
+				const z = i / 100;
+				const g = sanshiCenterGeometry({ boardSize: size, scale: z });
+				const r = layoutQimenCell(CENTER, g);
+				const an = r.items.find((it)=>it.key === 'anGan');
+				const ok = an && !an.short && an.font * z >= HARD_MIN_VISUAL_PX - 1e-6 && inside(an.box, { x: 0, y: 0, w: g.w, h: g.h })
+					&& fixedOf(g).every((f)=>!hit(grow(an.box, g.safe - EPS * 2), f));
+				if(!ok){ bad.push([size, z, an ? `${an.font}${an.short ? ' 简写' : ''}` : 'hidden']); }
+			}
+		});
+		expect(bad).toEqual([]);
+	});
+	it('暗干与两枚推演标记同在:盘边 425–900 × 壳缩放 1 / 1.25 / 1.4 / 1.8 两项都出、互不相碰', ()=>{
+		const bad = [];
+		SIZES.filter((x)=>x >= 425).forEach((size)=>[1, 1.25, 1.4, 1.8].forEach((z)=>{
+			const g = sanshiCenterGeometry({ boardSize: size, scale: z });
+			const r = layoutQimenCell({ ...CENTER, tuiYanTags: ['用', '上1'] }, g);
+			const an = r.items.find((it)=>it.key === 'anGan'); const ty = r.items.find((it)=>it.key === 'tuiYan');
+			if(!an || !ty || hit(grow(an.box, g.safe - EPS * 2), ty.box) || ![an, ty].every((it)=>inside(it.box, { x: 0, y: 0, w: g.w, h: g.h }) && fixedOf(g).every((f)=>!hit(grow(it.box, g.safe - EPS * 2), f)))){ bad.push([size, z, !!an, !!ty]); }
+		}));
+		expect(bad).toEqual([]);
+	});
+	it('这块几何只管暗干与推演标记;中五宫没有暗干也没有推演标记时什么都不画', ()=>{
+		const g = sanshiCenterGeometry({ boardSize: 560, scale: 1 });
+		expect(Object.keys(g.plan).sort()).toEqual(['anGan', 'tuiYan']);
+		expect(layoutQimenCell({ palaceNum: 5, tianGan: '辛', isCenter: true, jiTianGan: '丙', tianQin: true }, g).items).toEqual([]);
+	});
+	it('接线:盘心块把中五宫那一格交给同一个展示件;盘心排字尺寸取自单源', ()=>{
+		const file = require('path').resolve(__dirname, '../../sanshi/SanshiUnitedBoard.js');
+		const src = require('fs').readFileSync(file, 'utf8');
+		expect(src).toMatch(/renderCenterBlock\(midFont, boardSize, qimenMap\[5\], shrink\)/);
+		expect(src).toMatch(/const \{ linePx, sectionH, txtSize, edgePad \} = sanshiCenterMetrics\(boardSize\);/);
+		// 按语法树认:盘心块函数里有一个展示件,格 = 中五宫那一格,几何 = 盘心几何(带盘边与缩放)
+		const { jsxNodes } = require('../../../utils/__tests__/helpers/jsxProps');
+		const inCenter = jsxNodes(src, 'QimenCellOverlay').filter((n)=>n.fns.indexOf('renderCenterBlock') >= 0);
+		expect(inCenter.length).toBe(1);
+		expect(inCenter[0].attrs.cell).toBe('qimenCenterCell');
+		expect(inCenter[0].attrs.geometry.replace(/\s+/g, '')).toBe('sanshiCenterGeometry({boardSize,scale:getDeclaredZoom()*shrink})');
+	});
+});

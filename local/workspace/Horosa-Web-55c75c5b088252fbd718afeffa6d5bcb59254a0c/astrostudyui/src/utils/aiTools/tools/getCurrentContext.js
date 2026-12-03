@@ -12,7 +12,7 @@ export default {
 	level: 'read',
 	category: 'workspace',
 	undoKind: 'none',
-	description: `读取当前工作区状态(当前技法页与可导航的技法页表 routes、当前盘的时间/地点/口径、当前事盘、AI 分析页选中的源、存储健康、最近助手动作)。回答「现在这张盘…」类问题前先调用。${GUIDE}。`,
+	description: `读取当前工作区状态(当前技法页与可导航的技法页表 routes、当前盘的时间/地点/口径、当前事盘、AI 分析页选中的源与当前对话的挂载 chatMount(本人 / 合盘对方 / 技法)、存储健康、最近助手动作)。回答「现在这张盘…」类问题前先调用。${GUIDE}。`,
 	inputSchema: { type: 'object', additionalProperties: false, properties: {} },
 	async run(args, ctx){
 		const store = ctxStore(ctx);
@@ -26,6 +26,12 @@ export default {
 		const ui = ctxUi(ctx);
 		let analysisSource = null;
 		try{ analysisSource = typeof ui.getSelectedSource === 'function' ? ui.getSelectedSource() : null; }catch(e){ analysisSource = null; }
+		// AI 分析页当前对话的挂载(本人 / 合盘对方 / 技法;与 set_chat_mount 读写的是同一份)。页面没登记桥时为 null
+		let chatMount = null;
+		try{
+			const m = typeof ui.getChatMount === 'function' ? ui.getChatMount() : null;
+			if(m){ chatMount = { recordId: m.sourceId || null, partnerRecordId: m.partnerId || null, techniques: Array.isArray(m.techniques) ? m.techniques.slice(0, 12) : [] }; }
+		}catch(e){ chatMount = null; }
 		// 当前路由与可导航的技法页表(navigate_to_technique 的键值域;页面未登记桥时为 null / [])
 		let route = null; let routes = [];
 		try{ route = typeof ui.currentRoute === 'function' ? (ui.currentRoute() || null) : null; }catch(e){ route = null; }
@@ -34,7 +40,7 @@ export default {
 			ok: true,
 			data: {
 				currentTab: astro.currentTab, currentSubTab: astro.currentSubTab,
-				workspaceChart, currentCase, analysisSource, route, routes,
+				workspaceChart, currentCase, analysisSource, chatMount, route, routes,
 				storeHealth: { charts: getLocalChartsStoreHealth(), cases: getLocalCasesStoreHealth() },
 				counts: { charts: listLocalCharts({}).length, cases: listLocalCases({}).length },
 				recentActions: listActions(5).map((a)=>({ actionId: a.id, tool: a.tool, summary: a.summary, undone: !!a.undone, at: a.at })),

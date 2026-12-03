@@ -31,6 +31,8 @@
 //     每把键都有「同一身份再写一次 → 恢复合并后不重复」的行为合同(restoreMergeIdentityBehavior.test)
 //     { shape: 'fields', fields: { 子字段: { 同上 array 规格 } } }(对象里的几个列表各自并集,其余字段保本机)
 //     { shape: 'map' }(按键并集,同键保本机)
+//     数组形状另可写 combine: '名字'(同一条时本机那条与备份那条按登记的合并函数并起来,unifiedBackup.RESTORE_COMBINERS)
+//     与 accept: '名字'(备份里本机没有的条目先按登记的判法过一遍,不收的跳过,unifiedBackup.RESTORE_ACCEPTS)
 // restoreReplace: '理由' —— 明确整值替换的用户资产(单张表 / 单份文档)。user-data 且随备份走的键二者必居其一(合同测试锁)。
 // 特殊 backup 值:
 //   'dedicated'    不走 raw 整值直通,由全量备份专段处理(两库信封/回收站并集/AI-IDB 工作区)
@@ -63,6 +65,17 @@ export const STORAGE_KEY_REGISTRY = [
 	{ key: 'horosa.tarot.personalMeanings', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'map' }, label: '塔罗个人牌义(用户亲写)' },
 	{ key: 'horosa.xuanshi.bookmarks.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['kind', 'ref'], time: 'ts', order: 'newest-first', cap: 300 }, label: '玄史书签' },
 	{ key: 'horosa.xuanshi.history.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['q'], time: 'ts', order: 'newest-first', cap: 20 }, label: '玄史浏览历史' },
+	{ key: 'horosa.dianji.marks.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['mine', 'book', 'chapter', 'paragraph'], time: 'ts', order: 'newest-first', cap: 500 }, label: '典籍摘句' },
+	{ key: 'horosa.dianji.notes.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['id'], time: 'updatedAt', order: 'newest-first', cap: 3000 }, label: '典籍批注(划线 / 批注 / 标签 / 存回的 AI 解释摘要)' },
+	{ key: 'horosa.dianji.recent.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['mine', 'book'], time: 'ts', order: 'newest-first', cap: 12 }, label: '典籍最近读过' },
+	{ key: 'horosa.dianji.citeSeq.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'max', fields: ['hwm'] }, label: '典籍引文用到过的最大编号(〔典N〕只增不回收;恢复取本机与备份的较大者 —— 整值换成备份里较小的那个,删掉的号会被重新发出去)' },
+	{ key: 'horosa.dianji.terms.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['word'], time: 'updatedAt', order: 'newest-first', cap: 2000 }, label: '典籍我的词表(自己加的人名 / 书名 / 术语与不要标的词)' },
+	{ key: 'horosa.verify.claims.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['id'], time: 'updatedAt', order: 'newest-first', cap: 500, combine: 'verifyClaim' }, label: '验证断语库(命题 / 出处 / 锁定记录 / 旧版留档 / 运行记录 / 最近结果摘要;恢复时同一条的旧版与运行记录两边并起来)' },
+	{ key: 'horosa.verify.drafts.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['id'], time: 'at', order: 'newest-first', cap: 100, accept: 'verifyDraft' }, label: '验证:已锁定断语没存的改动(待定新版,带基于哪一版的指纹;重开软件还在)' },
+	{ key: 'horosa.verify.trash.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'array', id: ['id'], time: 'deletedAt', order: 'newest-first', cap: 50, combine: 'verifyTrash' }, label: '验证:删掉的断语(回收站,可放回;同一条断语只留一份;最多 50 条)' },
+	{ key: 'horosa.verify.settings.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: { shape: 'map' }, label: '验证:运行时的排盘设置(按指纹只存一份,断语里只记指纹;不含地点与经纬度)' },
+	{ key: 'horosa.verify.rundetails.v1', kind: 'device-local', backup: false, label: '验证:每次运行的逐例明细 IndexedDB(人名表、各判据的例子、分组效应表;当前版重新运行可得一份新的,旧版留档的明细换机 / 恢复后就没有了;断语本身与裁决、计数在 horosa.verify.claims.v1 里随备份走)' },
+	{ key: 'horosa.verify.rundetails.drops.v1', kind: 'device-local', backup: false, label: '验证:彻底删除时明细库那一下没删成的断语 id(墓碑;下次清孤儿时补删,删成即去掉 —— 不让删掉的断语的人名留在明细库里)' },
 	{ key: 'horosa.zeri.schemes.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: SCHEME_RESTORE_MERGE, label: '西洋择日已存方案' },
 	{ key: 'horosa.zeri.qimen.schemes.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: SCHEME_RESTORE_MERGE, label: '奇门择日已存方案' },
 	{ key: 'horosa.zeri.huangli.schemes.v1', kind: 'user-data', backup: true, format: 'json', restoreMerge: SCHEME_RESTORE_MERGE, label: '黄历择日已存方案' },
@@ -87,6 +100,7 @@ export const STORAGE_KEY_REGISTRY = [
 
 	// ── 设置/偏好(raw 整值直通,恢复=整值替换) ─────────────────────────────────────
 	{ key: 'horosa.ai.export.settings.v1', kind: 'settings', backup: true, format: 'json', label: 'AI 导出设置' },
+	{ key: 'horosa.quickdock.prefs.v1', kind: 'settings', backup: true, format: 'json', label: '底栏(本盘动作栏)自定义:命 / 卜 / 工具三类页各放哪些常用按钮' },
 	{ key: 'horosa.ai.mount.techniqueDefaults.v1', kind: 'settings', backup: true, format: 'json', label: 'AI 挂载每技法默认' },
 	{ key: 'horosa.ai.analysis.ui.v3', kind: 'settings', backup: true, format: 'json', label: 'AI 分析界面偏好(当前模型、挂载勾选、会话提示等;接口密钥只在本机有效,换机需重填)' },
 	{ key: 'horosa.ai.agent.enabled', kind: 'settings', backup: true, format: 'text', label: 'AI 助手行动能力(默认关)' },
@@ -182,6 +196,7 @@ export const STORAGE_KEY_REGISTRY = [
 	{ key: 'horosa.astro.details.v1', kind: 'settings', backup: true, format: 'json', label: '占星盘面细节设置(当前表 / 面的算法 / 经典或改进 / 月亮日算法 / 世俗位置 / 中点坐标)' },
 	{ key: 'horosa.fengshui.settings.v1', kind: 'settings', backup: true, format: 'json', label: '风水排盘设置(流派:纳气 / 八卦阳宅 / 理气各派;罗盘盘面样式)' },
 	{ key: 'horosa.xuanshi.state.v1', kind: 'settings', backup: true, format: 'json', label: '玄史视图状态' },
+	{ key: 'horosa.dianji.state.v1', kind: 'settings', backup: true, format: 'json', label: '典籍视图与阅读设置' },
 	{ key: 'xuanshi:density:events', kind: 'settings', backup: true, format: 'text', label: '玄史事件密度' },
 	{ key: 'horosa.uranian.dial.v1', kind: 'settings', backup: true, format: 'json', label: '汉堡刻度盘配置' },
 	{ key: 'horosa.uranian.gephem.v1', kind: 'settings', backup: true, format: 'json', label: '汉堡图形星历配置' },
@@ -237,6 +252,8 @@ export const STORAGE_KEY_REGISTRY = [
 	{ key: 'ziweiTaiSuiRelatives', kind: 'settings', backup: true, format: 'json', label: '紫微设置·太岁入卦的六亲' },
 	{ key: 'ziweiUserSeed', kind: 'settings', backup: true, format: 'json', label: '紫微设置·你亲手设的那套(「新命盘」用回)' },
 	{ key: 'ziweiLateZiMigrated', kind: 'settings', backup: true, format: 'text', label: '紫微晚子时设置的升级记号' },
+	{ key: 'ziweiSettingsGenBootMigrated', kind: 'settings', backup: true, format: 'text', label: '紫微随盘设置代次升级后温启补旧出厂值的记号' },
+	{ key: 'ziweiPresetGenMigrated', kind: 'settings', backup: true, format: 'text', label: '紫微流派预设升级迁移记号(旧预设组合改套新组合,只做一次)' },
 	{ key: 'ziweiSessionTables', kind: 'cache', backup: false, label: '紫微·载入盘带来的临时自定义表(连记录号;温启恢复同一张盘时沿用,载入别的盘 / 新命盘 / 编辑自己的表时清掉;丢了只是重启后回到你自己的表)' },
 
 	// ── 可再生缓存(不带:丢了只是多算一次;quota 紧张可被清理) ──────────────────────

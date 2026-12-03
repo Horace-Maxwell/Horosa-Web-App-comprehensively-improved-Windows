@@ -1,0 +1,42 @@
+diff --git a/astropy/astrostudy/dianji/scans.py b/astropy/astrostudy/dianji/scans.py
+index 5e6d623e..8c8dfa08 100644
+--- a/astropy/astrostudy/dianji/scans.py
++++ b/astropy/astrostudy/dianji/scans.py
+@@ -42,7 +42,16 @@ def _ssl_context():
+             return None
+ 
+ 
+-_SSL_CTX = _ssl_context()
++# horosa_dianji_lazy_ssl_v1(Windows 侧性能;建议上游化):载入 CA 包建上下文约 140 ms(Windows 内嵌运行时实测),原在模块载入时做 ——
++# 典籍服务随后台预热一起装载,这一段就压在预热链上。改为头一次真要联网取影印页时才建(那次请求本身是秒级),之后复用。
++_SSL_CTX = None
++
++
++def _ssl_ctx():
++    global _SSL_CTX
++    if _SSL_CTX is None:
++        _SSL_CTX = _ssl_context()
++    return _SSL_CTX
+ 
+ 
+ class ScanError(Exception):
+@@ -51,6 +60,10 @@ class ScanError(Exception):
+ 
+ def cache_root() -> str:
+     base = os.environ.get("HOROSA_DATA_DIR")
++    if not base and os.name == "nt" and os.environ.get("LOCALAPPDATA"):
++        # horosa_win_dianji_data_dir_v1:Windows 上与桌面版其余本机数据同根(%LOCALAPPDATA%\HorosaDesktop),
++        # 不在用户目录里另造 Library\… 一棵树(Python 在 Windows 上按 USERPROFILE 展开 ~),也不落到盘根 \tmp。
++        base = os.path.join(os.environ["LOCALAPPDATA"], "HorosaDesktop")
+     if not base:
+         home = os.path.expanduser("~")
+         base = os.path.join(home, "Library", "Caches", "Horosa") if home and home != "~" else "/tmp"
+@@ -174,7 +187,7 @@ def _http_get(url: str) -> bytes:
+             _NET_LAST[0] = time.monotonic()
+             try:
+                 req = urllib.request.Request(url, headers={"User-Agent": UA})
+-                with urllib.request.urlopen(req, timeout=30, context=_SSL_CTX) as r:
++                with urllib.request.urlopen(req, timeout=30, context=_ssl_ctx()) as r:
+                     return r.read()
+             except urllib.error.HTTPError as e:
+                 if e.code in (429, 503) and attempt == 0:

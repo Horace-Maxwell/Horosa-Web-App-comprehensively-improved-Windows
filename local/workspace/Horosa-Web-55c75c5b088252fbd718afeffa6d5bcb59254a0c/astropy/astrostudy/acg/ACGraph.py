@@ -343,7 +343,7 @@ class ACGraph:
         self.pos = GeoPos(self.lat, self.lon)
 
         # ── 关系盘(§18):relMode + B 盘出生数据(relDate 缺失=关,零回归) ──
-        # davison 时空中点真实盘(时间 jd 平均/地点算术平均·经度最短弧,astro.com 古典口径)
+        # davison 时空中点真实盘(时间 jd 平均/地点算术平均·经度最短弧,通行古典口径)
         # composite 中点合盘(行星=两盘对应行星短弧中点,β=0 合成点) | synastry 双人线叠加
         self.relMode = str(data.get('relMode', '')).lower()
         if self.relMode not in ('davison', 'composite', 'synastry'):

@@ -8,12 +8,12 @@ import HeLuoMain from '../../shusuan/HeLuoMain';
 import YiZhangJingMain from '../../yizhangjing/YiZhangJingMain';
 import YanQinBranchPanel from '../../yanqin/YanQinBranchPanel';
 import renderCetianSectionList from '../CetianSections';
-import XQIcon from '../../xq-icons';
+import QuickDockBar from '../../common/QuickDockBar';
 import { XQTabs as Tabs, XQSwitch as Switch, XQSpin } from '../../xq-ui';
 import { INTERNAL_SECTION_TITLES, CETIAN_TAB_SECTIONS } from './config';
 import { fmtValue, buildSnapshotText, sectionByTitle } from './snapshot';
 import { formatGeoRowValue } from './ziweiChart';
-import { cetianDisplayToggles, YZJ_AUX_TABS } from './settings';
+import { cetianDisplayToggles } from './settings';
 import { ZhengChuanMain } from './lazyPanels';
 import { FreezeSubTab } from '../../comp/FreezeInactive';
 const { TabPane } = Tabs;
@@ -290,49 +290,10 @@ export const rightPanelMethods = {
 		);
 	},
 
+	// 全站同一条本盘动作栏(命类):同盘看▾ · 命主实况 · AI助手。此前这里照抄右栏页签(概览 / 四柱 / 条文…)+ 左栏的「起盘」——
+	// 页签就在右栏、起盘在左栏,底栏只放本页别处没有的动作(桌面应用工具栏的通行规范:切换区域是页签的事)
 	renderBottomQuickDock(){
-		// 与右栏同源(snapshotText/visibleTabsOf 带缓存):此前这里把快照拼接与页签过滤
-		// 又整整算了第二遍,同一次重渲白付两倍。
-		const snapshot = this.snapshotText();
-		const visibleTabs = this.visibleTabsOf(snapshot);
-		// 一掌经的右栏页签不在 config.tabs 里(它自己画),快捷栏照它的页签列,和其它技法同一种用法。
-		const yzjTabs = this.config.serviceKey === 'yizhangjing'
-			? YZJ_AUX_TABS.filter((item)=>item.key !== 'shensha' || this.state.yizhangjingShensha)
-			: [];
-		const yzjActive = this.state.yizhangjingTab || 'overview';
-		const actions = [
-			{ label: '起盘', icon: 'quickPrimary', onClick: this.clickPlot },
-			...visibleTabs.map((item)=>({
-				label: item.label,
-				icon: item.key === 'snapshot' ? 'quickAi' : (item.key === 'classics' ? 'book' : 'quickNote'),
-				active: this.state.rightPanelTab === item.key,
-				onClick: ()=>this.setRightPanelTab(item.key),
-			})),
-			...yzjTabs.map((item)=>({
-				label: item.label,
-				icon: item.key === 'lore' || item.key === 'sizhu' ? 'book' : 'quickNote',
-				active: yzjActive === item.key || (item.key === 'overview' && yzjActive === 'shensha' && !this.state.yizhangjingShensha),
-				onClick: ()=>this.setYizhangjingTab(item.key),
-			})),
-		];
-		return (
-			<div className="horosa-bottom-quick-dock horosa-huangji-quick-dock horosa-kinastro-quick-dock">
-				<div className="horosa-bottom-quick-title">快捷功能 <XQIcon name="ai" /></div>
-				<div className="horosa-bottom-quick-actions horosa-huangji-quick-actions horosa-kinastro-quick-actions">
-					{actions.map((item)=>(
-						<button
-							type="button"
-							key={`${item.label}_${item.icon}`}
-							className={`horosa-bottom-quick-button horosa-huangji-quick-button${item.active ? ' is-active' : ''}`}
-							onClick={item.onClick}
-						>
-							<span className="horosa-bottom-quick-icon"><XQIcon name={item.icon} /></span>
-							<span>{item.label}</span>
-						</button>
-					))}
-				</div>
-			</div>
-		);
+		return <QuickDockBar page="kinastro" kind="ming" className="horosa-huangji-quick-dock horosa-kinastro-quick-dock" hasResult={!!this.state.pan} note={()=>{ if(this.props.dispatch){ this.props.dispatch({ type: 'astro/openDrawer', payload: { key: 'memo' } }); } }} dispatch={this.props.dispatch} />;
 	},
 
 	renderTechniqueRail(){

@@ -99,7 +99,7 @@
 	"germany/UranianDialMain.js#requestTransit": 1,
 	"germany/UranianGraphicEphemeris.js#requestData": 1,
 	"germany/UranianHouseFrames.js#load": 1,
-	"homepage/PageHeader.js#onAstroSettingsClick": 1,
+	"homepage/PageHeader.js#handleAstroSettingsKey": 1,
 	"homepage/PageHeader.js#toggleScript": 1,
 	"kinastro/KinAstroMain.js#loadCetianTexts": 2,
 	"mundane/MundaneMain.js#castIngress": 1,

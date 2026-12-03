@@ -1,16 +1,16 @@
 diff --git a/astrostudyui/src/components/germany/AstroMidpoint.js b/astrostudyui/src/components/germany/AstroMidpoint.js
-index a543de87..f536a10e 100644
+index 2d281f38..ca0f56f5 100644
 --- a/astrostudyui/src/components/germany/AstroMidpoint.js
 +++ b/astrostudyui/src/components/germany/AstroMidpoint.js
 @@ -22,6 +22,7 @@ import { personalSetForSchool, schoolToBackendParams, SCHOOL_OPTIONS, germanyMid
  import { medicalMeaning, factorLabel } from '../../data/uranianMeanings';
  import { tnpReferenceList, TNP_CALIBRE_NOTE, TNP_GROUP_LABEL } from '../../data/uranianTnpReference';
- import { chartToPoints, firstSynastryPartnerParams } from './UranianDialMain';
+ import { chartToPoints, firstSynastryPartnerParams, LIB_PREFIX, uranianOptionalPoints } from './UranianDialMain';
 +import { markPanelReady } from '../../utils/perfMark';
  
  // AI 快照口径:个人点集随「90°中点盘」当前流派派生(与盘交互层一致,防口径分叉);TNP 集恒定。
  const SNAP_URANIAN = new Set(AstroConst.LIST_URANIAN);
-@@ -252,6 +253,29 @@ export function buildHamburgLines(disp, dialPoints, result, snapOrb, extras){
+@@ -256,6 +257,29 @@ export function buildHamburgLines(disp, dialPoints, result, snapOrb, extras){
  	return out;
  }
  
@@ -40,7 +40,7 @@ index a543de87..f536a10e 100644
  // /germany/midpoint 的显示口径出参单源在 UranianSchools(中点页 / 90° 中点盘 / AI 无头重算三路共用;此处转出,旧引用路径不变)。
  export { germanyMidpointRequestParams };
  
-@@ -766,9 +790,53 @@ class AstroMidpoint extends Component{
+@@ -903,9 +927,53 @@ class AstroMidpoint extends Component{
  			midpoints: result,
  		};
  
@@ -96,7 +96,7 @@ index a543de87..f536a10e 100644
  	}
  
  	midpointDisplayParams(){
-@@ -804,6 +872,8 @@ class AstroMidpoint extends Component{
+@@ -941,6 +1009,8 @@ class AstroMidpoint extends Component{
  		if(!evt || !evt.detail || evt.detail.module !== 'germany'){
  			return;
  		}
@@ -105,7 +105,7 @@ index a543de87..f536a10e 100644
  		const snapshotText = this.saveGermanySnapshot();
  		if(snapshotText && evt.detail && typeof evt.detail === 'object'){
  			evt.detail.snapshotText = snapshotText;
-@@ -847,6 +917,9 @@ class AstroMidpoint extends Component{
+@@ -984,6 +1054,9 @@ class AstroMidpoint extends Component{
  			// 改的若是要后端重算的项(流派 / 容许度 / 赤纬 / 六宫框 / 东点 / 严格因子集 / 戴维森),只重存会让正文按新口径、
  			// 中点 / 相位 / 赤纬 / 宫框数据仍是旧请求的(一份快照两套口径;关过再开的赤纬 / 六宫框整段缺)→ 出参变了就重取。
  			this._onUranianDisplay = ()=>{
@@ -115,7 +115,7 @@ index a543de87..f536a10e 100644
  				clearTimeout(this._dispSnapTimer);
  				this._dispSnapTimer = setTimeout(()=>{
  					if(this.unmounted){ return; }
-@@ -859,7 +932,7 @@ class AstroMidpoint extends Component{
+@@ -996,7 +1069,7 @@ class AstroMidpoint extends Component{
  			};
  			window.addEventListener(URANIAN_DISPLAY_EVENT, this._onUranianDisplay);
  		}
@@ -124,7 +124,7 @@ index a543de87..f536a10e 100644
  	}
  
  	componentDidUpdate(prevProps, prevState){
-@@ -868,11 +941,12 @@ class AstroMidpoint extends Component{
+@@ -1005,11 +1078,12 @@ class AstroMidpoint extends Component{
  			|| prevProps.chart !== this.props.chart
  			|| prevProps.fields !== this.props.fields
  		){

@@ -32,17 +32,19 @@ test('挂载 schema:crisisDate 只在手术 / 用药显示;natalRecordId 缺省�
 test('🔴 本命合参:给命盘 id → 按择日盘同一口径起本命盘并作 runElection 第三参;不给 = 不起本命盘', async ()=>{
 	const calls = [];
 	const fetchChartResult = async (r)=>{ calls.push(r); return buildMockResult(); };
-	const a = await runElectionForRecord(rec, { topicId: 'marriage', hsys: 3 }, { fetchChartResult });
+	// 有本命时另拉的主限命中与日 / 月返走各自的测试缝(不连本机排盘服务)
+	const quiet = { fetchChartResult, fetchPdHits: async ()=>[], fetchReturnSet: async ()=>null };
+	const a = await runElectionForRecord(rec, { topicId: 'marriage', hsys: 3 }, quiet);
 	expect(a.natal).toBe(false);
 	expect(calls.length).toBe(1);
 	calls.length = 0;
-	const b = await runElectionForRecord(rec, { topicId: 'marriage', hsys: 3, natalRecordId: 'chart-1' }, { fetchChartResult });
+	const b = await runElectionForRecord(rec, { topicId: 'marriage', hsys: 3, natalRecordId: 'chart-1' }, quiet);
 	expect(b.natal).toBe(true);
 	expect(calls.length).toBe(2);
 	expect(calls[1].birth).toBe('1990-06-15 08:30:00');
 	expect(Number(calls[1].hsys)).toBe(3);   // 本命盘与择日盘同一宫制
 	expect(b.report.natal && b.report.natal.available).toBe(true);
-	const none = await runElectionForRecord(rec, { natalRecordId: 'nope' }, { fetchChartResult });
+	const none = await runElectionForRecord(rec, { natalRecordId: 'nope' }, quiet);
 	expect(none.natal).toBe(false);   // 找不到按无本命判,不报错
 });
 

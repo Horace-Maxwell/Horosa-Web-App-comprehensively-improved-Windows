@@ -15,8 +15,19 @@ import { toRecordCopy } from '../../utils/localRecordStore';
 import RecordRevisionsModal from '../common/RecordRevisionsModal';
 import { RecordJournalModal } from '../common/RecordToolsModals';
 import { XQButton, XQInput, XQSelect, XQTextArea } from '../xq-ui';
+import { mundaneCastTimeOf } from '../../utils/mundaneCastTime';
 
 const Option = XQSelect.Option;
+
+// 世俗盘事盘另存的「问事时刻」(成对有效时才显示;与挂载重算同一判定,见 utils/mundaneCastTime)
+export function caseAskMomentOf(flds){
+	if(!flds || !flds.payload || !flds.divTime){ return ''; }
+	let p = flds.payload.value;
+	if(typeof p === 'string'){ try{ p = JSON.parse(p); }catch(e){ return ''; } }
+	const v = flds.divTime.value;
+	const div = v && typeof v.format === 'function' ? v.format('YYYY-MM-DD HH:mm:ss') : `${v || ''}`;
+	return p && typeof p === 'object' ? mundaneCastTimeOf(p.extra, div) : '';
+}
 
 export default class CaseData extends Component{
 	constructor(props) {
@@ -235,6 +246,7 @@ export default class CaseData extends Component{
 
 	render(){
 		const flds = this.state.fields;
+		const askMoment = caseAskMomentOf(flds);
 		const margintop = 20;
 		const okTitle = this.props.okTitle ? this.props.okTitle : '提交';
 		const returnTitle = this.props.returnTitle ? this.props.returnTitle : '返回';
@@ -266,6 +278,11 @@ export default class CaseData extends Component{
 				</Row>
 				<QuickTimeInput value={flds.divTime.value} zone={flds.zone ? flds.zone.value : undefined} onCommit={this.quickDivTime} />
 				<DstZoneIndicator fields={flds} marginTop={10} onApply={this.applySuggestedZone} />
+				{askMoment ? (
+					<div className="case-ask-moment">
+						问事时刻：{askMoment}（AI 按事件时刻建档，原来问事的那一刻记在这里，挂载重算的缺省年份等按它取；改了起课时间就以新时间为准）
+					</div>
+				) : null}
 
 				<Row gutter={12} style={{ marginTop: margintop }}>
 					<Col span={24}>
@@ -410,7 +427,7 @@ export default class CaseData extends Component{
 							record={this.currentRecord()}
 							onClose={()=>this.setState({ revisionsOpen: false })}
 							onRestoreAsCopy={(snap)=>{
-								upsertLocalCase(toRecordCopy(snap, { titleKey: 'event', suffix: '(历史版)' }));
+								upsertLocalCase(toRecordCopy(snap, { titleKey: 'event', suffix: '(历史版)', keepVerdict: true }));   // 历史版是同一次问事的旧样子:断语与结果照留
 							}}
 						/>
 						<RecordJournalModal

@@ -2,6 +2,7 @@
 // 由 utils/aiAnalysisContext.js 门面统一对外导出。
 import DateTime from '../../components/comp/DateTime';
 import { HORARY_JUDGE_EMPTY } from '../techniqueMountSettings';
+import { isElectionNatalNone } from '../techniqueMountSettings/divinationFields';
 // 卜卦/择日「判读参数/流派口径」单一真值(叶子模块,无环):齿轮 hp_/ep_ 扁平键按此表解码。
 import { HORARY_PARAM_SPEC, horaryBackendFields } from '../../divination/horary/horarySchools';
 import { ELECTION_PARAM_SPEC } from '../../divination/election/electionParams';
@@ -13,6 +14,7 @@ import { buildHorarySnapshot } from '../../divination/horary/horarySnapshot';
 import { runElection } from '../../divination/election/electionEngine';
 import { buildElectionSnapshot } from '../../divination/election/electionSnapshot';
 import { fetchChartResultForRecord } from './chartParams';
+import { buildFieldObject } from './recordFields';
 import * as AstroConst from '../../constants/AstroConst';
 
 // 卜卦盘 horary：仅凭起课时间+地点起西洋盘(无需人工摇卦),用引擎默认类别 general 出结构化裁决快照。
@@ -147,11 +149,9 @@ export async function regenerateHorarySnapshot(record, options){
 	}
 }
 
-// 择日盘 election：同理,引擎默认 topicId=marriage(runElection 自带兜底)出总评/红线/分项/应期/建议快照。
-// 择日盘起盘 + 判读的共用核(挂载快照与 scan_election_moments 共用):回 { report, chart } 或 null(起不了盘)。
-// deps.fetchChart 测试缝;natalRecordId / crisisDate 是两个挂载键(见下)。
-export async function runElectionForRecord(record, options, deps){
-	const fetchR = (deps && deps.fetchChartResult) || fetchChartResultForRecord;
+// 择日盘起盘用的记录(挂载重算与 AI 建档补危象日参照同一份):起课时刻映射为 birth、随案存档口径打底、
+// 西方流派宫制联动、齿轮显式盘面参数最后覆盖。
+export function electionChartRecord(record, options){
 	// 同 horary:起课/事盘记录用 divTime,映射为 birth 后才能起西洋盘。
 	let chartRecord = (record && record.birth) ? record : { ...record, birth: (record && (record.divTime || record.updateTime)) || '' };
 	// 随案存档口径打底(择日页面默认整宫制随 settings 回放;流派 hsys 联动在后覆盖)。
@@ -178,14 +178,42 @@ export async function runElectionForRecord(record, options, deps){
 	}catch(_e){
 		// 流派表异常不阻断。
 	}
-	chartRecord = { ...chartRecord, ...explicitDivinationChartParams(options) };
+	return { ...chartRecord, ...explicitDivinationChartParams(options) };
+}
+
+// 危象日参照:病始日期当日正午、同一地点与口径起盘取月黄经(页面 fetchCrisisBase 同一取法)。
+// 日期写法不对 → undefined(不覆盖);起不了盘 / 取不到月亮 → null。
+export const ELECTION_CRISIS_DATE_RE = /^-?\d{4,5}-\d{2}-\d{2}$/;
+export async function electionCrisisBaseAt(chartRecord, date, fetchR){
+	if(!date || !ELECTION_CRISIS_DATE_RE.test(`${date}`)){ return undefined; }
+	try{
+		const cChart = await (fetchR || fetchChartResultForRecord)({ ...chartRecord, birth: `${date} 12:00:00` });
+		// eslint-disable-next-line global-require
+		const F = cChart ? require('../../divination/engine/chartFacts').buildFacts(cChart) : null;
+		const moonLon = F && F.planets && F.planets.moon ? F.planets.moon.lon : null;
+		return moonLon != null ? { date: `${date}`, moonLon } : null;
+	}catch(_e){ return null; }
+}
+
+// 择日盘 election：同理,引擎默认 topicId=marriage(runElection 自带兜底)出总评/红线/分项/应期/建议快照。
+// 择日盘起盘 + 判读的共用核(挂载快照与 scan_election_moments 共用):回 { report, chart, natal, pdHits, returnSet } 或 null(起不了盘)。
+// deps.fetchChartResult / fetchPdHits / fetchReturnSet 测试缝;deps.skipPdHits = 不拉「回归与主限」(逐刻扫描只比判读);
+// natalRecordId / crisisDate 是两个挂载键(见下)。
+export async function runElectionForRecord(record, options, deps){
+	const fetchR = (deps && deps.fetchChartResult) || fetchChartResultForRecord;
+	const chartRecord = electionChartRecord(record, options);
 	const chart = await fetchR(chartRecord);
 	if(!chart){
 		return null;
 	}
 	// 本命合参:齿轮给了命盘档案 id → 按择日盘同一口径(宫制 / 黄道 / 岁差 / 传统)起本命盘、取本命事实(页面「选本命盘」同一路径);找不到不报错、按无本命判
 	let natalFacts;
-	const oNat = options && typeof options === 'object' ? options.natalRecordId : undefined;
+	let natalRec = null;
+	// 齿轮没给(空 = 随存档)→ 读存档 extra.natalRecordId(择日页「选本命盘」随事盘存下的同一个键);
+	// 齿轮填「不合参」= 显式不合参(存档存过本命盘也不用)
+	const oGear = options && typeof options === 'object' ? options.natalRecordId : undefined;
+	const oSaved = options && typeof options === 'object' && options.extra && typeof options.extra === 'object' ? options.extra.natalRecordId : undefined;
+	const oNat = isElectionNatalNone(oGear) ? '' : ((oGear !== undefined && oGear !== null && `${oGear}` !== '') ? oGear : oSaved);
 	if(oNat){
 		try{
 			// eslint-disable-next-line global-require
@@ -193,6 +221,7 @@ export async function runElectionForRecord(record, options, deps){
 			const src = findAnalysisSourceById(`${oNat}`);
 			const nr = src && src.sourceType === 'chart' && src.record ? src.record : null;
 			if(nr && nr.birth){
+				natalRec = nr;
 				const nChart = await fetchR({ ...nr, hsys: chartRecord.hsys, zodiacal: chartRecord.zodiacal, siderealAyanamsa: chartRecord.siderealAyanamsa, tradition: chartRecord.tradition });
 				// eslint-disable-next-line global-require
 				if(nChart){ natalFacts = require('../../divination/engine/chartFacts').buildFacts(nChart); }
@@ -200,17 +229,8 @@ export async function runElectionForRecord(record, options, deps){
 		}catch(_e){ natalFacts = undefined; }
 	}
 	// 危象日基准:齿轮给了病始日期 → 同地点当日正午起盘取月黄经(页面 fetchCrisisBase 同一取法);没给 = 随存档 extra.crisisBase
-	let crisisOverride;
 	const oCrisis = options && typeof options === 'object' ? options.crisisDate : undefined;
-	if(oCrisis && /^-?\d{4,5}-\d{2}-\d{2}$/.test(`${oCrisis}`)){
-		try{
-			const cChart = await fetchR({ ...chartRecord, birth: `${oCrisis} 12:00:00` });
-			// eslint-disable-next-line global-require
-			const F = cChart ? require('../../divination/engine/chartFacts').buildFacts(cChart) : null;
-			const moonLon = F && F.planets && F.planets.moon ? F.planets.moon.lon : null;
-			crisisOverride = moonLon != null ? { date: `${oCrisis}`, moonLon } : null;
-		}catch(_e){ crisisOverride = null; }
-	}
+	const crisisOverride = await electionCrisisBaseAt(chartRecord, oCrisis, fetchR);
 	try{
 		// AI 挂载「每技法设置」:用事类别经 options.topicId 透传（缺省 marriage=现状）。
 		const topicId = (options && typeof options === 'object' && options.topicId) ? options.topicId : 'marriage';
@@ -242,15 +262,58 @@ export async function runElectionForRecord(record, options, deps){
 			electionParams: Object.keys(electionParams).length ? electionParams : undefined, tradeSide: pick('tradeSide'),
 			talismanStar: pick('talismanStar'), surgeryPartOpposite: !!pick('surgeryPartOpposite'),
 		});
-		return j ? { report: j, chart, natal: !!natalFacts } : null;
+		if(!j){ return null; }
+		// 合参「回归与主限」:挂载重算(齿轮改了设置才走到这里)有本命盘时,主限命中与日 / 月返两样都补拉、都带 ——
+		// 与页面「拉主限命中」「拉日/月返盘」同一取法;存档快照则是页面上拉过的才带(没改设置时挂载直接用存档快照)。
+		// 主限:按本命参数补拉带主限法的命盘,取择日日期前后 ±240 日的命中;时间钥匙 = 本次判读的有效口径(齿轮 ep_pdTimeKey → 存档 → 随流派)。
+		// 回归:自择日时刻回推最近的日返 / 月返,地点 / 时区 / 宫制 / 黄道与这张择日盘同一口径。无本命 = 两样都不出
+		const pullReturns = async ()=>{
+			if(!natalFacts){ return undefined; }
+			try{
+				const rf = buildFieldObject(chartRecord);
+				const fieldsLike = {
+					zone: rf.date.value.zone || rf.zone.value, lat: rf.lat.value, lon: rf.lon.value, gpsLat: rf.gpsLat.value, gpsLon: rf.gpsLon.value,
+					hsys: rf.hsys.value, zodiacal: rf.zodiacal.value, siderealAyanamsa: rf.siderealAyanamsa.value, tradition: rf.tradition.value,
+				};
+				// eslint-disable-next-line global-require
+				const fetchRS = (deps && deps.fetchReturnSet) || require('../../divination/election/returnCharts').fetchReturnSet;
+				const at = `${chartRecord.birth || ''}`;
+				return at ? ((await fetchRS(natalFacts, at, fieldsLike)) || undefined) : undefined;
+			}catch(_e){ return undefined; }
+		};
+		const pullPdHits = async ()=>{
+			try{
+				// eslint-disable-next-line global-require
+				const { resolveElectionParams } = require('../../divination/election/electionParams');
+				// eslint-disable-next-line global-require
+				const fetchPdHitsNearElection = (deps && deps.fetchPdHits) || require('../../divination/election/returnCharts').fetchPdHitsNearElection;
+				const eff = resolveElectionParams(westSchool, judgeLayerOverrides(), Object.keys(electionParams).length ? electionParams : null);
+				const parts = `${natalRec.birth}`.split(' ');
+				const natalParams = {
+					ad: natalRec.ad != null ? natalRec.ad : 1,
+					date: `${parts[0] || ''}`.replace(/^(-?\d+)-(\d+)-(\d+)$/, '$1/$2/$3'), time: parts[1] || '12:00:00',
+					zone: natalRec.zone, lat: natalRec.lat, lon: natalRec.lon, gpsLat: natalRec.gpsLat, gpsLon: natalRec.gpsLon,
+					hsys: chartRecord.hsys !== undefined ? chartRecord.hsys : 0, zodiacal: chartRecord.zodiacal !== undefined ? chartRecord.zodiacal : 0,
+					siderealAyanamsa: chartRecord.siderealAyanamsa !== undefined ? chartRecord.siderealAyanamsa : '', tradition: 1,
+				};
+				const electionDate = `${chartRecord.birth || ''}`.split(' ')[0];
+				return electionDate ? await fetchPdHitsNearElection(natalParams, electionDate, { pdTimeKey: eff.pdTimeKey }) : undefined;
+			}catch(_e){ return undefined; }
+		};
+		const pull = !!natalRec && !(deps && deps.skipPdHits);
+		const [pdHits, returnSet] = pull ? await Promise.all([pullPdHits(), pullReturns()]) : [undefined, undefined];
+		return { report: j, chart, natal: !!natalFacts, pdHits, returnSet };
 	}catch(e){
 		return null;
 	}
 }
 
-export async function regenerateElectionSnapshot(record, options){
-	const r = await runElectionForRecord(record, options);
-	return r ? withChartParamNote(buildElectionSnapshot(r.report) || '', explicitDivinationChartParams(options)) : '';
+export async function regenerateElectionSnapshot(record, options, deps){
+	const r = await runElectionForRecord(record, options, deps);   // deps 只是测试缝(挂载调用不传)
+	const ex = {};
+	if(Array.isArray(r && r.pdHits)){ ex.pdHits = r.pdHits; }
+	if(r && r.returnSet){ ex.returnSet = r.returnSet; }
+	return r ? withChartParamNote(buildElectionSnapshot(r.report, Object.keys(ex).length ? ex : undefined) || '', explicitDivinationChartParams(options)) : '';
 }
 
 // ===== P4 区间扫描：把单一目标时刻扩展为「from→to 按 step」的多时点列表 =====
@@ -292,20 +355,22 @@ export function buildDatetimeScanPoints(startStr, endStr, step, fmt, nowFallback
 	}
 	const points = [];
 	let truncated = false;
-	const cur = startDt.clone();
+	// 第 k 点从起点算(逐月 / 逐年落到没有的日子取月末):逐点累加时 1 月 31 日起会溢到 3 月 1 日,2 月整月被跳过
+	const at = (k)=>{ const t = startDt.clone(); t.addCalendar(k, stp); return t; };
+	let k = 0;
+	let cur = startDt.clone();
 	let guard = 0;
 	while(Number(cur.jdn) <= Number(endDt.jdn) + 1e-9){
 		points.push(cur.format(fmt));
 		if(points.length >= SCAN_SEGMENT_CAP){
 			// 还没到终点就到上限 → 截断标记。
-			const peek = cur.clone();
-			peek.add(1, stp);
-			if(Number(peek.jdn) <= Number(endDt.jdn) + 1e-9){
+			if(Number(at(k + 1).jdn) <= Number(endDt.jdn) + 1e-9){
 				truncated = true;
 			}
 			break;
 		}
-		cur.add(1, stp);
+		k += 1;
+		cur = at(k);
 		guard += 1;
 		if(guard > 5000){ break; } // 终极防呆（步进异常时不死循环）。
 	}

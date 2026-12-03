@@ -1036,7 +1036,7 @@ export const STANDALONE_TOKEN_MAP = {
 	J: '冥王',
 	K: '北交',
 	L: '南交',
-	o: '灵点',
+	o: '精神点',
 	p: '福点',
 	q: '弱点',
 	r: '爱点',

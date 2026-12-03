@@ -2,7 +2,7 @@
 // 只被 components/astro/IndiaChartMain.js 与同目录 indiaMain/ 下的兄弟模块引用。
 import * as AstroConst from '../../../constants/AstroConst';
 import { pickKeyedDerived } from '../../../utils/derivedChartSource';
-import { DASHA_SEED_DEFAULT } from './optionState';
+import { DASHA_SEED_DEFAULT, JYOTISH_PLANET_CN } from './optionState';
 import { currentDashaYearDays, momentFromFieldValue, dashaMoment, flatlibCalendarFields } from './dasha';
 
 // 庙旺态(引擎枚举 → 中文)单一来源:页面「Graha 状态 / 分盘吉位」与 AI 快照「星曜状态 / 分盘吉位」同读这一张表。
@@ -15,7 +15,7 @@ export function indiaDignityLabel(dignity){
 // 行运 Gochara 的 Vedha 与八分点(页面与 AI 快照同读):
 //   只有「吉位被别的曜遮」才算被遮 —— 引擎对凶位的 effective 本来就是假,不能拿它判(此前凶位一律标「Vedha 遮」);
 //   罗睺 / 计都没有自己的八分点(BAV),只给 SAV。
-const GOCHARA_PLANET_CN = Object.freeze({ Sun: '太阳', Moon: '月亮', Mars: '火星', Mercury: '水星', Jupiter: '木星', Venus: '金星', Saturn: '土星', 'North Node': '罗睺', 'South Node': '计都' });
+const GOCHARA_PLANET_CN = JYOTISH_PLANET_CN;
 export function gocharaVedhaBlocker(it){
 	if(!it || !it.vedhaBy){ return ''; }
 	return GOCHARA_PLANET_CN[it.vedhaBy] || `${it.vedhaBy}`;

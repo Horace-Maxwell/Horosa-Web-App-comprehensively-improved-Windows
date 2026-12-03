@@ -38,6 +38,23 @@ class MonthPillarBoundary(unittest.TestCase):
         # 立夏 2021-05-05 ~14:47；14:00 在交節前 → 壬辰。上游 #9
         self.assertEqual(self.mtg(2021, 5, 5, 14, 0), '壬辰')
 
+    def test_crossing_minute_keeps_old_month(self):
+        # 交節時刻帶秒:立春 2026-02-04 04:01:51。鐘面 04:01 即 04:01:00,早於交節 → 仍乙巳年己丑月;04:02 才換。
+        # (此前交節時刻只取到分,04:01 這一分鐘被提前算進丙午年庚寅月。)
+        self.assertEqual((self.ytg(2026, 2, 4, 4, 0), self.mtg(2026, 2, 4, 4, 0)), ('乙巳', '己丑'))
+        self.assertEqual((self.ytg(2026, 2, 4, 4, 1), self.mtg(2026, 2, 4, 4, 1)), ('乙巳', '己丑'))
+        self.assertEqual((self.ytg(2026, 2, 4, 4, 2), self.mtg(2026, 2, 4, 4, 2)), ('丙午', '庚寅'))
+        # 立夏 2005-05-05 17:52:50
+        self.assertEqual(self.mtg(2005, 5, 5, 17, 52), '庚辰')
+        self.assertEqual(self.mtg(2005, 5, 5, 17, 53), '辛巳')
+
+    def test_current_jieqi_in_crossing_minute(self):
+        # 「當前所處節氣」同一口徑:交節那一分鐘仍屬上一個節氣,下一分鐘才是新節氣;交節時刻帶秒
+        self.assertEqual(jieqi.get_current_jieqi_start_date(2026, 2, 4, 4, 1)['節氣'], '大寒')
+        cur = jieqi.get_current_jieqi_start_date(2026, 2, 4, 4, 2)
+        self.assertEqual(cur['節氣'], '立春')
+        self.assertEqual((cur['時間'].hour, cur['時間'].minute, cur['時間'].second), (4, 1, 51))
+
     def test_non_jieqi_day_unchanged(self):
         self.assertEqual(self.mtg(2005, 5, 6, 10, 0), '辛巳')   # 巳月內
         self.assertEqual(self.mtg(2005, 4, 20, 10, 0), '庚辰')  # 辰月內

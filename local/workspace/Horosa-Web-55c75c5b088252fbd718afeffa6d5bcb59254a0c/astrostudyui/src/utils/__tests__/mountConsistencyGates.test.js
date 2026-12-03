@@ -67,6 +67,10 @@ reg('utils/aiAnalysisContext/regenMundane.js', ['mundane.mundaneType', 'mundane.
 // 推运图族四法:重算分派(regenChart)把记录交给 directedFigureOptsFromSettings,齿轮键在那里逐个读成请求设置。
 reg('components/astro/AstroDirectedFigures.js', ['nerK', 'nerT0', 'nerKeepDec', 'nerOrb', 'bezzaOrb', 'jayFrom', 'michonOrb', 'michonSwap', 'michonEqual', 'tlMethod', 'tlYearType', 'tlMovingYear', 'tlTurnStart', 'tlTurnOrder', 'tlOrbMode', 'tlAnnualDays', 'tlAnnualOrder', 'tlReleaser', 'tlVariant', 'tlNineTime', 'tlNineReverse', 'tlRateKind', 'tlMovingStart', 'tlDevBasis', 'tlDiurnalMode']);
 reg('components/xiaochengtu/XiaoChengTuMain.js', ['yongGong', 'piKoujing']);
+// 量化盘读数 / 公式 / 校时 / 叠盘 / 次限推运:regenChart 把记录交给 uranianGearOverride,在那里逐键读成显示仓覆盖(已核)。
+reg('components/germany/AstroMidpoint.js', ['germany.showTnp', 'germany.showVertex', 'germany.showComposite', 'germany.showDavison', 'germany.formula', 'germany.focusFactor', 'germany.rectifyEvents', 'germany.synastryPartnerId', 'germany.progressedAt']);
+// 演禽演法齿轮:regenChart 透传 YANQIN_GEAR_KEYS → kinastro 快照摘出(不进起盘请求)→ yanqinOverrideFromGear 逐键读成演法段覆盖(已核)。
+reg('components/yanqin/yanqinSchools.js', ['xianqin.yanqinSchool', 'xianqin.yanqinWoBi', 'xianqin.yanqinXunOffset', 'xianqin.yanqinMonthVerse', 'xianqin.yanqinHuoYao', 'xianqin.yanqinSansuo', 'xianqin.yanqinQinWuxing', 'xianqin.yanqinXiuyaoMing', 'xianqin.yanqinXiuyaoOther', 'xianqin.yanqinChaiziNum', 'xianqin.yanqinChaiziStrokes']);
 reg('components/feigong/FeiGongMain.js', ['mingAge', 'mingGender', 'liuYueMonth', 'koujing']);
 // 通书:列宿用法在 tongshuSchools,命年在玄空层。
 reg('components/calendar/tongshuSchools.js', ['liexiuUse']);

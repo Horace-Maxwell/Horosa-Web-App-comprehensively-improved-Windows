@@ -35,7 +35,11 @@ const ALLOWED = {
 	'components/common/ChartCaptureMount.js': [1, '只量字数判「盘画出来没有」'],
 	'components/ziwei/ZWCenterHouse.js': [1, 'd3 sel.text() 同步段里先写后读拿到的是简体原文(观察者在微任务里才转),只量宽度'],
 	'utils/aiExport/output.js': [1, '读的是不挂进文档的临时 wrap(观察者看不到,永远是原文),写进打印 iframe'],
+	'components/dianji/reader/selection.js': [3, '只量字数(选区落在段内第几个字:文字节点长度、外字占位是否为空),简繁一字对一字等长,不比字面;另取选区原文(古籍正文 horosa-script-keep 不转换,克隆出来的片段不挂进文档,读到的就是原文)'],
+	'utils/dianjiEpub.js': [2, '读的是 EPUB 文件解析出的文档(DOMParser 新建、不挂进页面),界面简繁转换碰不到,永远是书里的原文'],
+	'components/common/QuickDockBar.js': [1, '底栏按钮标签只作宽度缓存的键(量的是渲染出来的字宽,显示的是哪种字就量哪种),不比字面'],
 	'utils/chartTextFloor.js': [2, '只判「这段字是不是空的」(盘面最小字号量的是字号,不读字面),简繁等价'],
+	'utils/accessibleToasts.js': [1, '只判通知卡关闭钮有没有读屏名(空就补「关闭」),不比字面'],
 	'utils/mountAuditDebug.js': [2, '调试钩(缺省不装载):量导出 PDF 版式节点的段名与正文供核对,节点是不挂进文档的临时节点(观察者看不到,永远是原文)'],
 };
 
@@ -86,6 +90,28 @@ describe('从页面读字的地方都已登记(界面简繁)', () => {
 		const writes = ["a.textContent = 'x'", 'n.nodeValue = v', 'el.innerHTML = h', 'el.innerHTML += h', 'const t = await resp.text()', "el.getAttribute('class')", "sel.text('x')",
 			"el.title = 'x'", 'node.data = v', 'sec.title', 'item.placeholder', 'resp.data', 'option.text', 'value.toString()'];
 		writes.forEach((w)=>expect([w, countReads(w)]).toEqual([w, 0]));
+	});
+
+	// 按显示属性的中文值查元素(querySelector / closest / matches 里写 [aria-label="更多命盘操作"]):界面切繁体后属性被就地改写,
+	// 选择器按简体字查就查不到 —— 一处都不许有(没有登记豁免):要找的元素按 ref 拿,或给它一个不随简繁变的 data-* 钩子
+	const CJK_ATTR_SELECTOR = /\b(?:querySelector(?:All)?|closest|matches)\(\s*[`'"][^`'"]*\[(?:aria-label|title|placeholder|alt)[~|^$*]?=\s*\\?['"]?[^\]]*[\u3400-\u9fff]/g;
+	it('不按显示属性的中文值查元素(繁体下就地改写,查不到)', () => {
+		const bad = [];
+		walk(SRC, []).forEach((file)=>{
+			const rel = path.relative(SRC, file).split(path.sep).join('/');
+			const code = fs.readFileSync(file, 'utf8')
+				.replace(/\/\*[\s\S]*?\*\//g, '')
+				.split('\n').map((ln)=>ln.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
+			const n = (code.match(CJK_ATTR_SELECTOR) || []).length;
+			if(n){ bad.push(`${rel}:${n}`); }
+		});
+		expect(bad).toEqual([]);
+	});
+	it('形态样例:按中文显示属性查元素的写法抓得到,按 data-* / 英文值查的不算', () => {
+		const hit = ["root.querySelector('button[aria-label=\"更多命盘操作\"]')", 'el.closest(`[title="删除"]`)', "x.matches('[aria-label^=\"设置\"]')", "document.querySelectorAll('[placeholder=\"搜索\"]')"];
+		hit.forEach((h)=>expect([h, (h.match(CJK_ATTR_SELECTOR) || []).length]).toEqual([h, 1]));
+		const miss = ["root.querySelector('[data-lcadv-only-modified]')", "el.closest('[aria-label=\"close\"]')", "root.querySelector('.ant-modal-wrap')", "x.getAttribute('data-k')"];
+		miss.forEach((m)=>expect([m, (m.match(CJK_ATTR_SELECTOR) || []).length]).toEqual([m, 0]));
 	});
 
 	it('AI 导出读页签名经 readOriginalText', () => {

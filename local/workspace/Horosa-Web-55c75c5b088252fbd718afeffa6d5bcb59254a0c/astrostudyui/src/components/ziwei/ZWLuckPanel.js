@@ -4,12 +4,12 @@ import { Lunar, LunarMonth } from 'lunar-javascript';
 import * as ZWConst from '../../constants/ZWConst';
 import { chartSCUEnabled } from '../../utils/perfFlags';
 import * as ZiWeiHelper from './ZiWeiHelper';
-import { parseYearFromDateStr } from '../../utils/dateStrSafe';
-import { ganzhiYearBase } from '../../utils/ganzhiYearBase';
+import { addDisplayYears } from '../../utils/dateStrSafe';
 import { childLimits, zhongxianOf } from './ziweiCore';   // WP-1 童限 / WP-2 沈氏三限
 import { XIAOXIAN_START } from './data/ziweiTables';      // 小限起宫表单源(曾双源字面量,金标对拍锁)
 import { safeLocalStorageSet } from '../../utils/safeStorage';
 import { ZWEngineOptions } from './ziweiOptions';
+import { XQButton } from '../xq-ui';
 
 const DIZI = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
 const GANS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
@@ -19,11 +19,10 @@ const SHICHEN = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', 
 const LEVEL_LABEL = { daxian: '大限', liunian: '流年小限', xiaoxian: '小限', liuyue: '流月', liuri: '流日', liushi: '流时' };
 
 // ——— 干支基础（纯前端，绝不返回 undefined） ———
+// 显示年 → 年干支(单源 ZiWeiHelper.ziweiYearGanzi:公元前按天文年排,不错位)
 function yearGanzi(year) {
 	if (!Number.isFinite(year)) return '';
-	const gi = (((year - 4) % 10) + 10) % 10;
-	const zi = (((year - 4) % 12) + 12) % 12;
-	return GANS[gi] + DIZI[zi];
+	return ZiWeiHelper.ziweiYearGanzi(year);
 }
 // 五虎遁：年干 → 正月天干顺推
 function monthGan(yearGan, monthIdx /*0=正月*/) {
@@ -67,14 +66,7 @@ function houseName(chart, idx, short) {
 // 口径同 utils/ganzhiYearBase:不自判界,从**引擎已算好的生年干支**(chart.yearGan/yearZi,
 // 紫微引擎按所选 yearBoundary 产出)反推公历年;缺字段则退回旧行为(绝不抛)。
 function birthYearOf(chart) {
-	if (chart && chart.birth) {
-		const y = parseYearFromDateStr(`${chart.birth}`);
-		if (!Number.isNaN(y)) {
-			const gz = `${(chart.yearGan || '')}${(chart.yearZi || '')}`.trim();
-			return gz.length >= 2 ? ganzhiYearBase(y, gz) : y;
-		}
-	}
-	return 2000;
+	return ZiWeiHelper.ziweiBirthYearOf(chart);
 }
 
 // ——— 各层 item 构造 ———
@@ -99,10 +91,10 @@ function buildDaxianItems(chart) {
 function buildLiunianItems(chart, daxian) {
 	if (!chart || !daxian) return [];
 	const birthY = birthYearOf(chart);
-	const startYear = birthY + daxian.start - 1;
+	const startYear = addDisplayYears(birthY, daxian.start - 1);   // 显示年算术:跨公元元年不出「0 年」
 	const out = [];
 	for (let k = 0; k < (daxian.end - daxian.start + 1); k++) {
-		const year = startYear + k;
+		const year = addDisplayYears(startYear, k);
 		const gz = yearGanzi(year);
 		if (!gz || gz.length < 2) continue;
 		const zhi = gz.charAt(1);
@@ -144,7 +136,7 @@ function buildXiaoxianItems(chart, daxian) {
 		if (!house) continue;
 		const ganzi = house.ganzi;
 		out.push({
-			id: `xx-${age}`, level: 'xiaoxian', age, year: birthY + age - 1, mingIndex: idx,
+			id: `xx-${age}`, level: 'xiaoxian', age, year: addDisplayYears(birthY, age - 1), mingIndex: idx,
 			ganzi, gan: ganzi.charAt(0), zhi: ganzi.charAt(1),
 			top: `${age}岁`, sub: `${ganzi}`,
 		});
@@ -259,7 +251,11 @@ function rederiveLuckSel(chart, sel) {
 	if (!sel || !chart || !chart.houses) { return sel; }
 	if (!sel.daxian && !sel.liunian && !sel.xiaoxian && !sel.liuyue && !sel.liuri && !sel.liushi) { return sel; }
 	const out = emptyLuckSel();
-	if (sel.daxian) { out.daxian = buildDaxianItems(chart).find((d) => d.start === sel.daxian.start) || sel.daxian; }
+	// 大限按命宫认(改大限跨度后同一宫的起止岁数变了,按起始岁数找会落空、留下旧区间的流年);找不到再按起始岁数
+	if (sel.daxian) {
+		const dxs = buildDaxianItems(chart);
+		out.daxian = dxs.find((d) => d.mingIndex === sel.daxian.mingIndex) || dxs.find((d) => d.start === sel.daxian.start) || null;
+	}
 	if (sel.liunian && out.daxian) { out.liunian = buildLiunianItems(chart, out.daxian).find((l) => l.year === sel.liunian.year) || null; }
 	if (sel.xiaoxian && out.daxian) { out.xiaoxian = matchXiaoxian(chart, out.daxian, sel.xiaoxian.age); }
 	if (sel.liuyue) { out.liuyue = buildLiuyueItems(chart, sel.liuyue.year).find((m) => m.month === sel.liuyue.month) || null; }
@@ -577,7 +573,7 @@ class ZWLuckPanel extends Component {
 				</div>
 				<div className="horosa-ziwei-luck-note">
 					<span>断同大限，尤重对宫与三合</span>
-					{this.props.onAi && <a onClick={this.props.onAi}>AI解读 ›</a>}
+					{this.props.onAi && <XQButton size="small" type="link" onClick={this.props.onAi}>AI解读 ›</XQButton>}{/* 真按钮:键盘 Tab 可到、回车 / 空格可按 */}
 				</div>
 			</div>
 		);

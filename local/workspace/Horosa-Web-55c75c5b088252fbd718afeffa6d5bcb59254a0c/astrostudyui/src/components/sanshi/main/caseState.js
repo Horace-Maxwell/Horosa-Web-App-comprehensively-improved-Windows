@@ -362,6 +362,8 @@ export const caseStateMethods = {
 			// 先请本页按此刻所见重存再读(宿主刚出的择时结果经 composeAiSnapshot 并入;直读槽 = 扫描前的旧文)
 			const ssScopeSnap = ssScope !== 'sanshiunited' ? loadFreshModuleAISnapshot(ssScope) : null;
 			const payload = {
+				// 宿主附加负载(择日宿主的工作台态 zeri)先铺底,本页的键恒后置覆盖(与奇门同律)
+				...(typeof this.props.casePayloadExtra === 'function' ? (this.props.casePayloadExtra() || {}) : {}),
 				module: ssScope,
 				snapshot: (ssScopeSnap && ssScopeSnap.content) ? ssScopeSnap.content : (snapshotText || ''),
 				options: {

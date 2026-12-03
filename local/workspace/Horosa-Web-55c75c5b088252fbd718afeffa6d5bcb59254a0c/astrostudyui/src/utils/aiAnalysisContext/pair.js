@@ -45,7 +45,7 @@ function chartZiweiBirthOf(record, { mountSchool = false } = {}){
 	});
 	const out = {
 		birth: { date: p.date, time: p.time, zone: p.zone, lon: p.lon, lat: p.lat, gpsLon: p.gpsLon, gpsLat: p.gpsLat, ad: 1, gender: p.gender },
-		opts: { timeAlg: p.timeAlg, after23NewDay: p.after23NewDay, lateZiHourUseNextDay: p.lateZiHourUseNextDay, lateZi: eff.lateZi, yearBoundary: eff.yearBoundary, ...collectEngineOpts(eff), lifeMasterBy: eff.lifeMasterBy || 'year_branch' },
+		opts: { timeAlg: p.timeAlg, after23NewDay: p.after23NewDay, lateZiHourUseNextDay: p.lateZiHourUseNextDay, lateZi: eff.lateZi, yearBoundary: eff.yearBoundary, ...collectEngineOpts(eff), lifeMasterBy: eff.lifeMasterBy || 'ming_branch' },
 	};
 	// 两人各按自己记录里的四化流派(此前两人都按当前全局流派);没存的照旧用当前设置;本次挂载设置改了流派的标明出处
 	if(p.sihuaSchool || p.sihuaCustomTable){ out.sihua = { school: p.sihuaSchool || '', customTable: p.sihuaCustomTable, ...(mountSchool ? { source: 'mount' } : {}) }; }

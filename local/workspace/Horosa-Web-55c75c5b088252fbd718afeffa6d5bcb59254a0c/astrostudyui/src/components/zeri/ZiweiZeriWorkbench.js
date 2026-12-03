@@ -27,6 +27,7 @@ const ZIWEI_SCHOOL = {
 	categorySeed: ['局式', '命身', '安星', '四化', '亮度', '主宰', '会照', '本命'],
 	defaultDraftType: 'ming_zhu_xing',
 	store: ziweiZeriSchemeStore,
+	reloadFromBoard: '用当前命盘的地点覆盖本面板的地点(时区按时间范围起始日求)',	// 「从主盘重载」只换地点(本家参数与命盘无关)
 	disclaimerSubject: '紫微盘面',
 	params: { layout: 'inline', fields: () => ZIWEI_ZERI_WORKBENCH_FIELDS, extra: ziweiPageCalibre },
 	natal: { label: '用事人本命(命宫)' },

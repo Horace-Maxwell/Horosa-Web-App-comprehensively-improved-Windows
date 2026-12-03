@@ -85,16 +85,18 @@ describe('③ moonReport 六口径×计三王×四座注记 24 组合矩阵', ()
 			});
 		});
 	});
-	test('vocIncludeOuter 只对前端解算口径生效:kenodromia 下天王入相解空', () => {
+	test('vocIncludeOuter:1647 档下只对天王星入相的月亮,开「计外行星」才解空(1647 年没有三王星)', () => {
 		const appsOuterOnly = [{ other: 'uranus', angle: 0, orb: 3 }];
-		const rOff = moonReport(factsMoonStress(appsOuterOnly), { vocMode: 'kenodromia', vocIncludeOuter: false });
-		const rOn = moonReport(factsMoonStress(appsOuterOnly), { vocMode: 'kenodromia', vocIncludeOuter: true });
+		// 相位表要有月亮条目(没有时 1647 档回落后端旗);入相清单由上面的 mock 给
+		const withTable = (f) => { f.result.aspects.normalAsp = { Moon: {} }; return f; };
+		const rOff = moonReport(withTable(factsMoonStress(appsOuterOnly)), { vocMode: 'classic', vocIncludeOuter: false });
+		const rOn = moonReport(withTable(factsMoonStress(appsOuterOnly)), { vocMode: 'classic', vocIncludeOuter: true });
 		expect(rOff.voc).toBe(true);   // 七政集无入相 → 空
 		expect(rOn.voc).toBe(false);   // 计三王 → 天王合月解空
 	});
 	test('vocMitigateSigns 注记支:月落豁免座+判空 → 出减凶注记(不改判定);exempt4 不重复出注', () => {
 		const inTaurus = { sign: 'taurus', lon: 45, signlon: 15 };
-		const rMit = moonReport(factsMoonStress([], inTaurus), { vocMode: 'kenodromia', vocMitigateSigns: true });
+		const rMit = moonReport(factsMoonStress([], inTaurus), { vocMode: 'classic', vocMitigateSigns: true });
 		expect(rMit.voc).toBe(true);
 		expect(rMit.findings.some((f) => f.key === 'voc_mitigated_sign')).toBe(true);
 		const rEx = moonReport(factsMoonStress([], inTaurus), { vocMode: 'exempt4', vocMitigateSigns: true });

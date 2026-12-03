@@ -4,11 +4,19 @@
 import React from 'react';
 import { Modal as AntdModal } from 'antd';
 import { message } from 'antd';
-import { AI_ANALYSIS_SCHEMA_VERSION, AI_ANALYSIS_STORES, buildMaterialSearchText, deleteStoreRecord, deleteWhere, putStoreRecord } from '../../../utils/aiAnalysisStore';
+import { AI_ANALYSIS_SCHEMA_VERSION, AI_ANALYSIS_STORES, buildMaterialSearchText, deleteStoreRecord, deleteWhere, putStoreRecord, getStoreRecord, mergeStoreRecord } from '../../../utils/aiAnalysisStore';
 import { parseMaterialFile, isSupportedMaterialFile, MATERIAL_IMPORT_EXTENSIONS, MATERIAL_BACKEND_MAX_BYTES, oversizeForBackend, describeExtractTruncation } from '../../../utils/aiAnalysisMaterial';
 import { pickDesktopFiles, pickDesktopFolder } from '../../../utils/aiAnalysisDesktop';
 import { normalizeTags, sortByUpdatedDesc, compareByName } from './providerForm';
 import { asyncInput, asyncConfirm } from './chatHelpers';
+import { listDianjiNotes } from '../../../utils/dianjiNotes';
+import { listDianjiMarks } from '../../../utils/dianjiState';
+import { parseCiteKey } from '../../../utils/dianjiCiteLinks';
+import { claimSourceMineBooks } from '../../../utils/verify/verifyStore';
+import { bookHasBody, withBookBodyFrom } from '../../../utils/dianjiBookTag';
+
+// 换了一份新的正文(覆盖导入 / 替换文件):「正文没随备份」的标记一并撤掉(正文这回带上了)
+const withFreshBody = (rec)=>{ const out = { ...rec }; delete out.bodyOmitted; return out; };
 
 export function openMaterialEditor({ setEditingMaterial, materialForm, setMaterialModalOpen }, material){
 	setEditingMaterial(material || null);
@@ -22,29 +30,41 @@ export function openMaterialEditor({ setEditingMaterial, materialForm, setMateri
 	setMaterialModalOpen(true);
 }
 
-export async function saveMaterialForm({ materialForm, editingMaterial, setMaterials, setMaterialModalOpen, setEditingMaterial }){
-	const values = await materialForm.validateFields();
-	const saved = await putStoreRecord(AI_ANALYSIS_STORES.materials, {
-		...(editingMaterial || {}),
+// 表单这次改到的那几项写进 base(库里现存那份;新建时为空);表单没动正文(与打开编辑时一样)就留 base 的正文字段 ——
+// 别的窗口去重时把正文搬到了这本上、这个窗口的列表还是没正文的旧样子时,改个名字、标签不会把搬来的正文写没
+function materialFromForm(base, values, editingMaterial){
+	const b = base || {};
+	const formText = `${values.extractedText || ''}`.trim();
+	const openedText = `${(editingMaterial && editingMaterial.extractedText) || ''}`.trim();
+	const keepBody = !!editingMaterial && formText === openedText;
+	const next = {
+		...b,
 		updatedAt: new Date().toISOString(),   // 编辑即刷新更新时间
 		name: values.name,
-		fileName: editingMaterial && editingMaterial.fileName ? editingMaterial.fileName : values.name,
-		kind: editingMaterial && editingMaterial.kind ? editingMaterial.kind : 'note',
+		fileName: b.fileName ? b.fileName : values.name,
+		kind: b.kind ? b.kind : 'note',
 		folderId: values.folderId || null,
 		tags: normalizeTags(values.tags),
 		// 资料可按流派标记后过滤
 		schools: Array.isArray(values.schools) ? values.schools.filter((s)=>`${s||''}`.trim()) : [],
-		extractedText: `${values.extractedText || ''}`.trim(),
-		searchText: buildMaterialSearchText({
-			...(editingMaterial || {}),
-			name: values.name,
-			tags: normalizeTags(values.tags),
-			extractedText: `${values.extractedText || ''}`.trim(),
-		}),
-	}, 'material');
+		extractedText: keepBody ? (typeof b.extractedText === 'string' ? b.extractedText : '') : formText,
+	};
+	return { ...next, searchText: buildMaterialSearchText(next) };
+}
+
+export async function saveMaterialForm({ materialForm, editingMaterial, setMaterials, setMaterialModalOpen, setEditingMaterial }){
+	const values = await materialForm.validateFields();
+	const M = AI_ANALYSIS_STORES.materials;
+	let prevText = '';
+	// 改已有的一份:按库里现存那份读改写(不拿打开编辑时那份快照整条写回 —— 那之后别处改过的正文 / 文件不被盖回);新建的照旧新建
+	const saved = await (editingMaterial && editingMaterial.id
+		? mergeStoreRecord(M, editingMaterial.id, (cur)=>{
+			prevText = `${((cur || editingMaterial).extractedText) || ''}`.trim();
+			return materialFromForm(cur || editingMaterial, values, editingMaterial);
+		})
+		: putStoreRecord(M, materialFromForm(editingMaterial, values, editingMaterial), 'material'));
 	// 正文变了就删旧切块与向量(与「替换文件」同式):切块入口只要库里有旧切块即返回 → 检索路径继续用旧文本。
-	const prevText = `${(editingMaterial && editingMaterial.extractedText) || ''}`.trim();
-	if(editingMaterial && editingMaterial.id && prevText !== `${values.extractedText || ''}`.trim()){
+	if(editingMaterial && editingMaterial.id && saved && prevText !== `${saved.extractedText || ''}`.trim()){
 		await deleteWhere(AI_ANALYSIS_STORES.materialChunks, (item)=>item.materialId === editingMaterial.id, { index: 'materialId', value: editingMaterial.id });
 		await deleteWhere(AI_ANALYSIS_STORES.materialEmbeddings, (item)=>item.materialId === editingMaterial.id, { index: 'materialId', value: editingMaterial.id });
 	}
@@ -91,14 +111,14 @@ export async function handleImportFileLike({ materials, loadWorkspace, saveImpor
 			multiline: false,
 		});
 		if(action === 'overwrite'){
-			const overwritten = await putStoreRecord(AI_ANALYSIS_STORES.materials, {
+			const overwritten = await putStoreRecord(AI_ANALYSIS_STORES.materials, withFreshBody({
 				...duplicate,
 				...parsed,
 				id: duplicate.id,
 				name: parsed.name,
 				searchText: buildMaterialSearchText(parsed),
 				/* 用户编辑路径显式刷新更新时间(putStoreRecord 见入参带 updatedAt 即沿用旧值 → 编辑完排序不动、时间不变) */ updatedAt: new Date().toISOString(),
-			}, 'material');
+			}), 'material');
 			await loadWorkspace({ keepConversation: true });
 			if(batch && parsed.fileHash){ batch.seen.set(parsed.fileHash, overwritten || { ...duplicate, ...parsed, id: duplicate.id }); }
 			message.success(`已覆盖资料：${duplicate.name}`);
@@ -228,7 +248,7 @@ export async function ingestFiles({ isMountedRef, setMaterialIngestQueue, materi
 			// 用 antd 原件的静态方法(统一件 XQModal 没有 confirm:此前这里抛 TypeError,超大文件那一批导入静默中断)
 			AntdModal.confirm({
 				title: '检测到超大文件 (> 50MB)',
-				content: <div>以下文件可能解析慢或导致 UI 卡顿:<pre style={{maxHeight:120,overflow:'auto',background:'rgba(127,127,127,0.14)',padding:8,fontSize:12}}>{list}</pre>建议先拆分或转 .txt 后再上传。仍要继续吗?</div>,
+				content: <div>以下文件可能解析慢或导致 UI 卡顿：<pre style={{maxHeight:120,overflow:'auto',background:'rgba(127,127,127,0.14)',padding:8,fontSize:12}}>{list}</pre>建议先拆分或转 .txt 后再上传。仍要继续吗？</div>,
 				okText: '仍要上传',
 				cancelText: '取消',
 				onOk: ()=>resolve(true),
@@ -287,7 +307,7 @@ export async function ingestFiles({ isMountedRef, setMaterialIngestQueue, materi
 			}
 			safeSetQ((prev)=>prev.map((q)=>q.id === qid ? { ...q, status: 'importing' } : q));
 			if(action === 'overwrite' && duplicate){
-				const overwritten = await putStoreRecord(AI_ANALYSIS_STORES.materials, { ...duplicate, ...parsed, id: duplicate.id, name: parsed.name, searchText: buildMaterialSearchText(parsed), updatedAt: new Date().toISOString(), }, 'material');
+				const overwritten = await putStoreRecord(AI_ANALYSIS_STORES.materials, withFreshBody({ ...duplicate, ...parsed, id: duplicate.id, name: parsed.name, searchText: buildMaterialSearchText(parsed), updatedAt: new Date().toISOString(), }), 'material');
 				if(parsed.fileHash){ batchSeen.set(parsed.fileHash, overwritten || { ...duplicate, ...parsed, id: duplicate.id }); }
 				ok++;
 			}else if(action === 'skip' && duplicate){
@@ -400,7 +420,7 @@ export async function deleteMaterial({ setMaterials, setReferenceIds, pruneConve
 export async function handleReplaceMaterial({ setMaterials }, material, file){
 	try{
 		const parsed = await parseMaterialFile(file);
-		const saved = await putStoreRecord(AI_ANALYSIS_STORES.materials, {
+		const saved = await putStoreRecord(AI_ANALYSIS_STORES.materials, withFreshBody({
 			...material,
 			...parsed,
 			updatedAt: new Date().toISOString(),
@@ -412,7 +432,7 @@ export async function handleReplaceMaterial({ setMaterials }, material, file){
 				...material,
 				...parsed,
 			}),
-		}, 'material');
+		}), 'material');
 		setMaterials((prev)=>sortByUpdatedDesc(prev.map((item)=>item.id === saved.id ? saved : item)));
 		await deleteWhere(AI_ANALYSIS_STORES.materialChunks, (item)=>item.materialId === material.id, { index: 'materialId', value: material.id });
 		await deleteWhere(AI_ANALYSIS_STORES.materialEmbeddings, (item)=>item.materialId === material.id, { index: 'materialId', value: material.id });
@@ -424,37 +444,144 @@ export async function handleReplaceMaterial({ setMaterials }, material, file){
 	return false;
 }
 
-export async function dedupeMaterials({ materials, deleteMaterial }){
-	const grouped = new Map();
-	const duplicates = [];
-	materials.forEach((item)=>{
-		const key = item.fileHash || item.textHash;
-		if(!key){
-			return;
-		}
-		if(grouped.has(key)){
-			duplicates.push(item);
-			return;
-		}
-		grouped.set(key, item);
+// 挂着典籍划线批注 / 摘句 / 断语出处 / 引文的「我的藏书」(资料 id → 挂了几处):去重时优先留这些,删了它们就成了无主的
+// (各键用各自模块的现成读法:批注 listDianjiNotes、摘句 listDianjiMarks、断语出处 claimSourceMineBooks、引文按定位键 parseCiteKey)
+export function materialReferenceCounts(materials){
+	const n = new Map();
+	const add = (id)=>{ if(id){ n.set(`${id}`, (n.get(`${id}`) || 0) + 1); } };
+	try{ listDianjiNotes().forEach((x)=>{ if(x && x.mine){ add(x.book); } }); }catch(e){ /* 读不出就当没挂 */ }
+	try{ listDianjiMarks().forEach((x)=>{ if(x && x.mine){ add(x.book); } }); }catch(e){ /* 同上 */ }
+	try{ claimSourceMineBooks().forEach((id)=>add(id)); }catch(e){ /* 同上 */ }
+	(Array.isArray(materials) ? materials : []).forEach((m)=>{ const k = m && m.citeKey ? parseCiteKey(m.citeKey) : null; if(k && k.mine){ add(k.book); } });
+	return n;
+}
+// 去重计划:按文件指纹(没有就按文字指纹)分组;每组留一份 —— 挂着批注 / 摘句 / 断语出处 / 引文的优先(挂得多的先),同样挂着或都没挂的留最新保存的;
+// 组里别的份只要挂着这些也不删(删了它们就没处挂)。留下的那本没有正文(全量备份选了「不带正文」、恢复回来的)而组里别的份带着正文 →
+// 记一笔「正文搬到留下的那本」(bodyMoves),删之前先搬(搬不成那份就不删 —— 它可能是这本书唯一的正文)。
+// 回 { duplicates(要删的), keptReferenced(因挂着东西没删的份数), bodyMoves: [{ keeper, donor }] }
+const dedupeKeyOf = (m)=>(m && (m.fileHash || m.textHash)) || '';
+export function planMaterialDedupe(materials){
+	const refs = materialReferenceCounts(materials);
+	const refOf = (m)=>refs.get(`${m.id}`) || 0;
+	const at = (m)=>`${m.updatedAt || m.createdAt || ''}`;
+	const groups = new Map();
+	(Array.isArray(materials) ? materials : []).forEach((item)=>{
+		const key = dedupeKeyOf(item);
+		if(!key){ return; }
+		if(!groups.has(key)){ groups.set(key, []); }
+		groups.get(key).push(item);
 	});
+	const duplicates = [];
+	const bodyMoves = [];
+	let keptReferenced = 0;
+	groups.forEach((list)=>{
+		if(list.length < 2){ return; }
+		const sorted = list.slice().sort((a, b)=>(refOf(b) - refOf(a)) || (at(b) < at(a) ? -1 : (at(b) > at(a) ? 1 : 0)));
+		const keeper = sorted[0];
+		const donor = bookHasBody(keeper) ? null : sorted.slice(1).find((m)=>bookHasBody(m));
+		if(donor){ bodyMoves.push({ keeper, donor }); }
+		list.forEach((m)=>{
+			if(m === keeper){ return; }
+			if(refOf(m) > 0){ keptReferenced += 1; return; }
+			duplicates.push(m);
+		});
+	});
+	return { duplicates, keptReferenced, bodyMoves };
+}
+
+// 把 donor 的正文搬到 keeper 上(库内读改写:在库里现存的那份上补,名字、标签、文件夹、划线批注挂的 id 都不动)。回 { status, rec }:
+//   moved    = 搬成了(rec = 库里新那份;chunkClearFailed = 它的旧切块与向量没清成,单独提示);
+//   already  = 库里那本已经有正文、又是同一个文件(别处已补回过 —— AI 页列表过时):不必搬,来源照常可删(rec = 库里现存那份,界面换成它);
+//   replaced = 库里那本已换成了别的文件(另一个窗口「替换文件」过):不搬,来源不删;
+//   donorChanged = 来源那份已不在 / 读不出正文 / 换成了别的文件:不搬,来源不删;gone = 库里那本已不在:不搬,来源不删。
+// 「真的搬了」由合并函数自己记(合并函数回 null 时 mergeStoreRecord 回的是库里现存那份,不能拿它有没有正文当作搬没搬成)
+async function moveBookBody(keeper, donor){
+	const M = AI_ANALYSIS_STORES.materials;
+	const src = await getStoreRecord(M, donor.id);
+	if(!src || !bookHasBody(src) || dedupeKeyOf(src) !== dedupeKeyOf(keeper)){ return { status: 'donorChanged', rec: null }; }
+	let status = 'gone';
+	const rec = await mergeStoreRecord(M, keeper.id, (cur)=>{
+		if(!cur){ status = 'gone'; return null; }
+		if(dedupeKeyOf(cur) !== dedupeKeyOf(src)){ status = 'replaced'; return null; }
+		if(bookHasBody(cur)){ status = 'already'; return null; }
+		status = 'moved';
+		const filled = { ...withBookBodyFrom(cur, src), updatedAt: new Date().toISOString() };
+		return { ...filled, searchText: buildMaterialSearchText(filled) };
+	});
+	if(status === 'already'){ return { status, rec: rec || null }; }
+	if(status !== 'moved' || !rec){ return { status: status === 'moved' ? 'gone' : status, rec: null }; }
+	// 正文已经搬过去了:清旧切块与向量失败不改「搬成了」(界面照样换成新那份、来源照常删),单独记下
+	let chunkClearFailed = false;
+	try{
+		await deleteWhere(AI_ANALYSIS_STORES.materialChunks, (item)=>item.materialId === keeper.id, { index: 'materialId', value: keeper.id });
+		await deleteWhere(AI_ANALYSIS_STORES.materialEmbeddings, (item)=>item.materialId === keeper.id, { index: 'materialId', value: keeper.id });
+	}catch(e){ chunkClearFailed = true; }
+	return { status, rec, chunkClearFailed };
+}
+
+// 去重一轮一个号:确认框开着时又点了一次去重、或搬正文途中又开了一轮 —— 只认最新那一轮(旧的那轮按它打开时的列表算的计划已过时,
+// 再接着删会与新的那一轮删同几份、提示也对不上);旧的那轮停下时已搬的正文都在库里
+let dedupeSeq = 0;
+// setMaterials:把搬过正文的那本在界面上换成库里的新那份。没交(界面上那本没法跟着换,之后在界面上改它会按旧样子整份写回、
+// 把搬来的正文盖掉)= 不搬,带着正文的那份重复留着不删
+export async function dedupeMaterials({ materials, deleteMaterial, setMaterials }){
+	const plan = planMaterialDedupe(materials);
+	const canMove = typeof setMaterials === 'function';
+	const donorIds = new Set(plan.bodyMoves.map((x)=>`${x.donor.id}`));
+	const moves = canMove ? plan.bodyMoves : [];
+	let duplicates = canMove ? plan.duplicates : plan.duplicates.filter((m)=>!donorIds.has(`${m.id}`));
+	const keptBody = plan.duplicates.length - duplicates.length;
+	const keptText = [plan.keptReferenced ? `${plan.keptReferenced} 份重复挂着典籍批注、摘句或断语出处` : '', keptBody ? `${keptBody} 份重复带着留下的那本没有的正文` : ''].filter(Boolean).join('；');
 	if(!duplicates.length){
-		message.success('未发现重复资料');
+		message.success(keptText ? `没有可删的重复资料（${keptText}，留着）` : '未发现重复资料');
 		return;
 	}
+	// 搬正文的来源份里,挂着批注等(不在要删之列)的搬完留着:确认框照实写,不一概说「搬过去再删」
+	const delIds = new Set(duplicates.map((m)=>`${m.id}`));
+	const movesDel = moves.filter((x)=>delIds.has(`${x.donor.id}`)).length;
+	const movesKept = moves.length - movesDel;
+	const moveText = !moves.length ? '' : `；留下的那本没带正文的 ${moves.length} 本，先把重复份里的正文搬过去${!movesKept ? '再删' : (!movesDel ? '（那几份重复挂着批注等，搬完留着不删）' : `，其中 ${movesDel} 份搬完再删、${movesKept} 份挂着批注等搬完留着`)}`;
+	const mySeq = (dedupeSeq += 1);
 	const ok = await asyncConfirm({
 		title: `检测到 ${duplicates.length} 份重复资料`,
-		// 文案改真话:列表按 updatedAt 倒序,「首份」其实就是**最新**保存的那份
-		content: '是否删除重复项？（保留最新一份，删除更早的重复）',
+		// 每组留一份:挂着典籍划线批注 / 摘句 / 断语出处的那本优先,其余留最新保存的;挂着这些的重复份不删;留下的那本没带正文的,先把正文搬过去
+		content: `是否删除重复项？（每组保留一份：优先留挂着典籍划线批注、摘句或断语出处的那本，其余留最新保存的${moveText}${keptText ? `；另有 ${keptText}，留着不删` : ''}）`,
 		okText: '删除重复项',
 		cancelText: '取消',
 		danger: true,
 	});
-	if(!ok){
+	if(!ok || mySeq !== dedupeSeq){
 		return;
 	}
+	const movedDonors = new Set();
+	const keep = new Set();
+	let replaced = 0;
+	let chunkFails = 0;
+	for(let i=0; i<moves.length; i++){
+		let r = null;
+		try{ r = await moveBookBody(moves[i].keeper, moves[i].donor); }catch(e){ r = null; }
+		if(mySeq !== dedupeSeq){ message.info('又开了一轮去重：这一轮停在这里(已搬的正文都在库里),其余交给新的那一轮'); return; }
+		const st = r ? r.status : 'failed';
+		if(st === 'moved' || st === 'already'){
+			// 搬成了 / 库里那本早有同一文件的正文:界面上那本换成库里的(之后在界面上改它不按旧样子整份写回),来源照常删
+			if(r.rec){ const rec = r.rec; setMaterials((prev)=>prev.map((item)=>item.id === rec.id ? rec : item)); }
+			if(st === 'moved'){ movedDonors.add(`${moves[i].donor.id}`); if(r.chunkClearFailed){ chunkFails += 1; } }
+		}else{
+			keep.add(`${moves[i].donor.id}`);   // 没搬成:那份带着正文的不删(它可能是这本书唯一的正文)
+			if(st === 'replaced'){ replaced += 1; }
+		}
+	}
+	duplicates = duplicates.filter((m)=>!keep.has(`${m.id}`));
 	for(let i=0; i<duplicates.length; i++){
 		await deleteMaterial(duplicates[i].id, { silent: true });   // 只弹下面这条汇总
 	}
-	message.success(`已删除 ${duplicates.length} 份重复资料`);
+	const unmoved = [
+		replaced ? `${replaced} 本留下的那本已在别处换成了别的文件，没搬正文，带着正文的那份留着没删` : '',
+		keep.size - replaced ? `${keep.size - replaced} 份带着正文的没能把正文搬到留下的那本上，留着没删` : '',
+		chunkFails ? `${chunkFails} 本搬完正文后旧的检索切块没清成（原来没正文的一般没有切块；检索不对时对它替换一次文件即重建）` : '',
+	].filter(Boolean).join('；');
+	if(!duplicates.length){ message.warning(`没有删重复资料：${unmoved}`); return; }
+	// 「其中」数的是删掉的这几份里先把正文搬走了的(搬完留着的来源不在删掉的里面,不算)
+	const movedDel = duplicates.filter((m)=>movedDonors.has(`${m.id}`)).length;
+	message.success(`已删除 ${duplicates.length} 份重复资料${movedDel ? `（其中 ${movedDel} 份先把正文搬到了留下的那本上）` : ''}${unmoved ? `；${unmoved}` : ''}`);
 }

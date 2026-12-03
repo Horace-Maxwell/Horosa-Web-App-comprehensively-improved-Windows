@@ -138,6 +138,8 @@ class QiZhengElectionSrv:
             lon = float(data.get("gpsLon"))
             height = float(data.get("height") or 0.0)
             node_type = data.get("nodeType") or "mean"
+            # 罗计南北(与七政页同值):northRahuSouthKetu = 北罗南计,其余 = 北计南罗(缺省,计都在升交点)
+            north_rahu = str(data.get("nodeMode") or "") == "northRahuSouthKetu"
             lilith_type = data.get("lilithType") or "mean"
             ayanamsa_deg = float(data.get("ayanamsaDeg") or 0.0)
             life_mode = data.get("eleLifeMode") or "sunrise"
@@ -173,8 +175,9 @@ class QiZhengElectionSrv:
                 b = _calc_body(jd_ut, swe_id)
                 push(pid, label, b["lon"], b["lat"], b["speed"])
             node = _calc_body(jd_ut, node_id)
-            push("Rahu", "罗", node["lon"], 0.0, node["speed"])       # 北交=罗(默认北罗南计;南北对调由前端罗计口径处理)
-            push("Ketu", "计", _norm(node["lon"] + 180.0), 0.0, node["speed"])
+            asc_lon, desc_lon = node["lon"], _norm(node["lon"] + 180.0)
+            push("Rahu", "罗", asc_lon if north_rahu else desc_lon, 0.0, node["speed"])
+            push("Ketu", "计", desc_lon if north_rahu else asc_lon, 0.0, node["speed"])
             apog = _calc_body(jd_ut, apog_id)
             push("Lilith", "孛", apog["lon"], apog["lat"], apog["speed"])
             skipped_extras = []

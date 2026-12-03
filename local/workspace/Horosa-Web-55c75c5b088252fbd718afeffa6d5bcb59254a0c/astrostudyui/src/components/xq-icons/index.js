@@ -37,6 +37,14 @@ const iconMap = {
 			<path {...lineProps} d="M9.5 20v-6h5v6" />
 		</Svg>
 	),
+	// 典籍:线装书(右侧书脑四道装订线 + 竖排题签)
+	classics: (
+		<Svg>
+			<rect {...lineProps} x="5" y="4" width="14" height="16" rx="1" />
+			<path {...lineProps} d="M16 4v16M16 7.5h3M16 10.8h3M16 14.1h3M16 17.4h3" />
+			<rect {...lineProps} x="7.4" y="6.6" width="3" height="7.6" />
+		</Svg>
+	),
 	database: (
 		<Svg>
 			<ellipse {...lineProps} cx="12" cy="6" rx="7" ry="2.6" />
@@ -677,6 +685,20 @@ const iconMap = {
 	more: (
 		<Svg>
 			<path {...lineProps} strokeWidth={2.6} d="M6 12h.01M12 12h.01M18 12h.01" />
+		</Svg>
+	),
+	// 侧栏开关:窗框 + 右侧一栏(macOS 侧栏按钮的形)
+	sidebar: (
+		<Svg>
+			<rect {...lineProps} x="4" y="5" width="16" height="14" rx="2.2" />
+			<path {...lineProps} d="M14.6 5v14" />
+		</Svg>
+	),
+	// 专注阅读:四角取景框,中间一行字
+	focus: (
+		<Svg>
+			<path {...lineProps} d="M4.5 9V6.6A2.1 2.1 0 0 1 6.6 4.5H9M15 4.5h2.4a2.1 2.1 0 0 1 2.1 2.1V9M19.5 15v2.4a2.1 2.1 0 0 1-2.1 2.1H15M9 19.5H6.6a2.1 2.1 0 0 1-2.1-2.1V15" />
+			<path {...lineProps} d="M8.6 12h6.8" />
 		</Svg>
 	),
 	// 追问 / 提问:对话气泡

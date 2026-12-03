@@ -3,6 +3,7 @@
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import { sideSectionIcon } from '../../../constants/sideSectionIcons';
 import * as LRConst from '../../liureng/LRConst';
+import { ZHANGSHENG_GANS } from '../../liureng/LRZhangSheng';
 import LiuRengInput from '../../lrzhan/LiuRengInput';
 import LiuRengBirthInput from '../../lrzhan/LiuRengBirthInput';
 import QuickDockBar from '../../common/QuickDockBar';
@@ -15,9 +16,15 @@ export const inputPanelMethods = {
 		// 首项「自动」= 页面真实缺省(随日干五行);此前手选后无路可回自动档,
 		// 且挂载 schema 与无头兜底都写死「土」→ 日干非土时「起课时间」挂载与页面两张表。
 		return [
-			<Option key="wx_auto" value="auto">自动（随日干五行）</Option>,
+			<Option key="wx_auto" value="auto" label="自动">自动（随日干五行）</Option>,
 		].concat(LRConst.WuXing.map((item, idx)=>(
-			<Option key={idx} value={item.elem}>{item.elem}·{item.ganzi}</Option>
+			<Option key={idx} value={item.elem} label={`${item.elem}·${item.ganzi}`}>{item.elem}·{item.ganzi}</Option>
+		)), [
+			// 十干长生(与六壬页同一组:《三命通会》阳干顺行、阴干逆行;戊随丙生寅、己随丁生酉,不随「土长生」流派)
+			// 收起时的短名与六壬页同(label);展开的列表照写全称
+			<Option key="wx_auto_gan" value="auto_gan" label="自动·十干">自动（随日干·十干长生）</Option>,
+		], ZHANGSHENG_GANS.map((g, i)=>(
+			<Option key={`wx_gan_${g}`} value={g} label={`十干·${g}`}>{`十干·${g}（${i % 2 === 0 ? '阳顺' : '阴逆'}）`}</Option>
 		)));
 	},
 
@@ -116,8 +123,8 @@ export const inputPanelMethods = {
 							</Select>
 						</label>
 						<label className="horosa-jinkou-select-field">
-							<span>十二长生五行</span>
-							<Select value={this.state.wuxingAuto === false ? this.state.wuxing : 'auto'} onChange={this.onWuXingChange} dropdownMatchSelectWidth={false} dropdownClassName="horosa-jinkou-field-dropdown">
+							<span>十二长生</span>
+							<Select value={this.state.wuxingAuto === false ? this.state.wuxing : (this.state.wuxingAuto === 'gan' ? 'auto_gan' : 'auto')} onChange={this.onWuXingChange} dropdownMatchSelectWidth={false} optionLabelProp="label" dropdownClassName="horosa-jinkou-field-dropdown">
 								{wxdoms}
 							</Select>
 						</label>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { isDesktopBridgeAvailable, getDesktopInvokeApi } from '../../utils/aiAnalysisDesktop';
-import { Popover, Button, Space, message } from 'antd';
+import { Button, Space, message } from 'antd';
+import { XQPopover } from '../xq-ui';
 import { subscribeServiceStatus, markServiceOnline, markServiceOffline } from '../../utils/serviceStatus';
 import { ServerRoot, ClientVer, getLocalServerRootMode } from '../../utils/constants';
 import { snapshot as requestTelemetrySnapshot } from '../../utils/requestTelemetry';
@@ -186,9 +187,11 @@ export default function BackendStatusDot() {
 
   return (
     <div style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 'var(--horosa-z-status-dot)', pointerEvents: 'auto' }}>
-      <Popover content={content} title={null} placement="topRight" trigger="click" open={open} onOpenChange={setOpen}>
-        <div title={label} style={dotStyle} />
-      </Popover>
+      {/* 键盘可达浮层(XQPopover):Esc 关、焦点进出有序(此前 antd Popover 按 Esc 关不掉) */}
+      <XQPopover content={content} ariaLabel="本地后端状态" title={null} placement="topRight" trigger="click" open={open} onOpenChange={setOpen}>
+        {/* 真按钮:键盘可聚焦、回车 / 空格打开详情;读屏念出状态(不只靠颜色,WCAG 1.4.1 / 2.1.1) */}
+        <button type="button" className="horosa-backend-status-dot" aria-label={`本地后端:${label}。打开详情`} title={label} style={{ ...dotStyle, display: 'block', padding: 0 }} />
+      </XQPopover>
     </div>
   );
 }

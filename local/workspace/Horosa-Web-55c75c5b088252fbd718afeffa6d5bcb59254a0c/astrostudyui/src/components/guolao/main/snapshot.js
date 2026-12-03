@@ -20,8 +20,11 @@ import {
 	GUOLAO_LIFE_MODE_COTRANS, GUOLAO_LIFE_MODE_YUMAO, getStoredGuolaoDisplay, getStoredGuolaoTrueSolarTime,
 	getStoredGuolaoNodeType, getStoredGuolaoLilithType, getStoredGuolaoBodyMode, guolaoStoredOverridesScope,
 	runInGuolaoStoredOverrides, GUOLAO_LIMIT_YEAR_BOUNDARIES,
+	getStoredGuolaoChartStyle, getStoredGuolaoElection, getStoredGuolaoEleLifeMode, GUOLAO_CHART_STYLE_PICK,
 } from '../GuoLaoChartStyle';
-import { fetchMoiraQizhengRules } from '../../../services/qizheng';
+import { fetchMoiraQizhengRules, fetchQizhengElection } from '../../../services/qizheng';
+import { getMagneticDeclination } from '../electionGeomag';
+import { guolaoElectionRows, buildGuolaoElectionSnapshotText } from '../electionRows';
 import * as SZConst from '../../suzhan/SZConst';
 import * as Su28Helper from '../../su28/Su28Helper';
 import { signDegMin, astroMsgPlainText as msg } from '../../astro/AstroHelper';
@@ -31,7 +34,7 @@ import {
 	MOIRA_OVERCOMING,
 } from './moiraConst';
 import { safeList, safeMap, isIncompleteMoiraRules, joinNames, normDegree } from './format';
-import { buildGuolaoAspectRows, guolaoNodeModeFromFields, guolaoNodeModeName, applyGuolaoNodeMode } from './aspectsNodeMode';
+import { buildGuolaoAspectRows, guolaoNodeModeFromFields, guolaoNodeModeName, applyGuolaoNodeMode, guolaoObjName } from './aspectsNodeMode';
 import { signFromLon, guolaoLifeModeFromFields, guolaoSu28ModeFromFields, guolaoLifeModeName, computeAscSignIndex, houseFullLabel } from './fieldModes';
 import { fieldsToParams, guolaoFieldValue, paramsWithMoiraTransit } from './params';
 import { guolaoAscRaModeOf, withAscRaMode, withAscRaModeRoot, ascRaModeSnapshotLine } from '../../../utils/ascRaMode';
@@ -591,7 +594,7 @@ function buildGuolaoSnapshotText(params, result){
 		inHouse.forEach((obj)=>{
 			const sd = signDegMin(obj.signlon);
 			const su28 = obj.su28 ? `，宿:${obj.su28}` : '';
-			lines.push(`星体：${msg(obj.id)} ${sd[0]}˚${msg(obj.sign)}${sd[1]}分${su28}`);
+			lines.push(`星体：${guolaoObjName(obj.id)} ${sd[0]}˚${msg(obj.sign)}${sd[1]}分${su28}`);
 		});
 		lines.push('');
 	});
@@ -662,7 +665,7 @@ function buildGuolaoSuSection(result, planetDisplay){
 				radeg += 360;
 			}
 			const sd = signDegMin(radeg);
-			lines.push(`星体：${msg(obj.id)} ${sd[0]}˚${obj.su28}${sd[1]}分`);
+			lines.push(`星体：${guolaoObjName(obj.id)} ${sd[0]}˚${obj.su28}${sd[1]}分`);
 		});
 		lines.push('');
 	});
@@ -722,7 +725,7 @@ export function buildHouseSuAndGodsSection(result, planetDisplay, fields){
 			const ia = Su28Helper.Su28.indexOf(a);
 			const ib = Su28Helper.Su28.indexOf(b);
 			if(ia < 0 && ib < 0){
-				return `${a}`.localeCompare(`${b}`);
+				return `${a}`.localeCompare(`${b}`, 'zh-Hans-CN');
 			}
 			if(ia < 0){
 				return 1;
@@ -751,7 +754,7 @@ export function buildHouseSuAndGodsSection(result, planetDisplay, fields){
 					radeg = Number(obj.signlon);
 				}
 				const sd = signDegMin(radeg);
-				return `${msg(obj.id)} ${sd[0]}˚${su}${sd[1]}分`;
+				return `${guolaoObjName(obj.id)} ${sd[0]}˚${su}${sd[1]}分`;
 			});
 			lines.push(`| ${label} | ${su} | ${stars.join('；') || '无'} |`);
 		});
@@ -840,7 +843,45 @@ async function buildGuolaoSnapshotAfterChart(params, result, fields, ovScope){
 	}catch(e){
 		try{ rules = runInGuolaoStoredOverrides(ovScope, ()=>buildLocalMoiraRules(params, display, fields, 'headless-error')); }catch(_e){ rules = null; }
 	}
-	return runInGuolaoStoredOverrides(ovScope, ()=>buildGuolaoSnapshotTextV2(params, display, null, fields, rules));
+	const base = runInGuolaoStoredOverrides(ovScope, ()=>buildGuolaoSnapshotTextV2(params, display, null, fields, rules));
+	// 天星择日双轮:挂载要求出、或跟七政页而页面停在双轮盘式 → 按流年时刻(= 择时时刻)取双轮数据,附 [天星择日双轮](与页面双列表同一行数据)
+	let ele = '';
+	try{ ele = await buildGuolaoElectionSectionHeadless(fields, params, transitParams, transitObj, rules); }catch(e){ ele = ''; }
+	return ele ? `${base}${base ? '\n\n' : ''}${ele}` : base;
+}
+
+async function buildGuolaoElectionSectionHeadless(fields, params, transitParams, transitObj, rules){
+	const g = fields && fields.guolaoElection ? fields.guolaoElection.value || {} : {};
+	const on = g.wheel === true || (g.wheel === null || g.wheel === undefined ? getStoredGuolaoChartStyle() === GUOLAO_CHART_STYLE_PICK : false);
+	if(!on || !transitParams || !transitParams.date || transitParams.gpsLat === undefined || transitParams.gpsLon === undefined){ return ''; }
+	const election = { ...getStoredGuolaoElection(), ...(g.overrides || {}) };
+	const lifeMode = g.lifeMode || getStoredGuolaoEleLifeMode();
+	// 炁 / 天海冥透传择日动盘(与页面 requestElectionData 同一份:取流年盘)
+	const extraBodies = [];
+	const tObjs = transitObj && transitObj.chart && Array.isArray(transitObj.chart.objects) ? transitObj.chart.objects : [];
+	const ziqi = tObjs.find((o)=>o && o.id === AstroConst.PURPLE_CLOUDS);
+	if(ziqi && Number.isFinite(Number(ziqi.lon))){ extraBodies.push({ id: 'PurpleClouds', label: '炁', lon: Number(ziqi.lon), lat: 0, speed: 0 }); }
+	[[AstroConst.URANUS, '天'], [AstroConst.NEPTUNE, '海'], [AstroConst.PLUTO, '冥']].forEach(([oid, lab])=>{
+		const o = tObjs.find((x)=>x && x.id === oid);
+		if(o && Number.isFinite(Number(o.lon))){ extraBodies.push({ id: oid, label: lab, lon: Number(o.lon), lat: Number.isFinite(Number(o.lat)) ? Number(o.lat) : 0, speed: Number.isFinite(Number(o.lonspeed)) ? Number(o.lonspeed) : 0 }); }
+	});
+	const electionData = await fetchQizhengElection({
+		date: transitParams.date, time: transitParams.time || '12:00:00', staticDate: params.date, staticTime: params.time,
+		zone: transitParams.zone || '8:00', gpsLat: transitParams.gpsLat, gpsLon: transitParams.gpsLon, eleLifeMode: lifeMode,
+		nodeType: transitParams.guolaoNodeType === 'true' ? 'true' : 'mean', lilithType: transitParams.guolaoLilithType === 'true' ? 'true' : 'mean',
+		nodeMode: guolaoNodeModeFromFields(fields), ayanamsaDeg: 0, extraBodies,
+	});
+	// 磁偏:与页面 resolveElectionDeclination 同(自行修正 = WMM 按择时年月;手动 = 输入值)
+	let declination = 0;
+	if(election.adjNorth === false){ declination = Number(election.magShiftManual) || 0; }
+	else{
+		const dp = parseDateParts(transitParams.date);
+		const year = (dp ? dp.year : NaN) + (Math.max(1, (dp && dp.month) || 1) - 1) / 12;
+		const res = getMagneticDeclination(year, Number(transitParams.gpsLon), Number(transitParams.gpsLat));
+		declination = res && Number.isFinite(Number(res.declination)) ? Number(res.declination) : 0;
+	}
+	const rows = guolaoElectionRows({ electionData, transitChartObj: transitObj, moiraRules: rules, election, declination });
+	return buildGuolaoElectionSnapshotText({ rows, election, declination, at: `${transitParams.date} ${transitParams.time || ''}`.trim(), lifeMode });
 }
 
 // AI 快照·神煞段与盘面同源(rules 引擎 godHits+十二长生;rules 未到回退历法 ziGods)——

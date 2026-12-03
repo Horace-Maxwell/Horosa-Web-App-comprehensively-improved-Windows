@@ -3,13 +3,13 @@
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import QuickDockBar from '../../common/QuickDockBar';
 import React from 'react';
-import { Input } from 'antd';
+import { Input, message } from 'antd';
 import { XQButton as Button, XQSelect as Select, XQSideSection, XQCheckbox } from '../../xq-ui';
 import SpaceTimePanel, { buildDateTimeFromFields } from '../../comp/SpaceTimePanel';
 import { sideSectionIcon } from '../../../constants/sideSectionIcons';
 import { QUESITED_HOUSE_OPTIONS, PCHART_ZODIAC_OPTIONS } from '../geomancyOptions';
 import { GRANULAR_FIELDS, QUESTION_TYPE_OPTIONS, QUESTION_TYPE_HOUSE, SEED_MODE_OPTIONS, READING_SCOPE_OPTIONS, ZODIAC_SYSTEM_OPTIONS, GEOMANCY_PAGE_SETTINGS } from './tables';
-import { parseManualSeedInput, seedDisplayText } from '../../../utils/trueRandom';
+import { manualSeedInputProblem, parseManualSeedInput, seedDisplayText } from '../../../utils/trueRandom';
 const { Option } = Select;
 const { TextArea } = Input;
 
@@ -87,7 +87,7 @@ export const inputPanelMethods = {
 								<span>手工种子</span>
 								{/* 文本框:锁定复现带来的种子可能是真随机记录(tr1-…),数字框装不下;手填只收数字(0–2147483647) */}
 								<Input style={{ width: '100%' }} value={`${this.state.manualSeed === undefined || this.state.manualSeed === null ? '' : this.state.manualSeed}`}
-									onChange={(e)=>this.setState({ manualSeed: parseManualSeedInput(e.target.value, 2147483647) })} />
+									onChange={(e)=>{ const bad = manualSeedInputProblem(e.target.value); if(bad){ message.warning(bad); return; } this.setState({ manualSeed: parseManualSeedInput(e.target.value, 2147483647) }); }} />
 							</label>
 						) : null}
 						{/* [报数起卦] 十六数,奇为单点、偶为双点;序=母一至母四之火风水土(详解见帮助手册) */}

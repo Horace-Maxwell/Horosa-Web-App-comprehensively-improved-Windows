@@ -3,7 +3,7 @@ import { connect  } from 'dva';
 import { Layout,  BackTop, message, notification } from 'antd';
 import { reconcileShadowOnBoot } from '../utils/shadowMirror';
 import { bindAutoBackupTicks } from '../utils/autoBackup';
-import { makeLazyBoundary } from '../utils/lazyBoundary';
+import { makeLazyBoundary, importWithRetry } from '../utils/lazyBoundary';
 import { reportDesktopBridgeDiag, reportPageTelemetry } from '../utils/desktopBridgeDiag';
 import { markWebLedger } from '../utils/startupLedger';   // 前端启动账本
 import { subscribeServiceStatus } from '../utils/serviceStatus';
@@ -15,6 +15,7 @@ import PageHeader from '../components/homepage/PageHeader';
 import UpdateNotifier from '../components/update/UpdateNotifier';
 import ServiceStatusBanner from '../components/common/ServiceStatusBanner';
 import { SystemNoticeHost } from '../components/common/SystemNotice';
+import AiCaseShapeNotice from '../components/common/AiCaseShapeNotice';
 import LocalStoreHealthBanner from '../components/common/LocalStoreHealthBanner';
 import MultiInstanceNotice from '../components/common/MultiInstanceNotice';
 import StartupGate from '../components/common/StartupGate';
@@ -51,6 +52,12 @@ const App = ({children, dispatch, app, user, astro, })=>{
         return window.matchMedia('(prefers-color-scheme: dark)').matches;
     });
     const resolvedAppearance = resolveAppearance(appearanceMode, prefersDark);
+    // 工作区外层是各页共用的滚动盒:换页时滚回左上 —— 上一页的滚动位置(含编程式滚动带出来的横向偏移)不带到下一页
+    const workspaceOuterRef = React.useRef(null);
+    React.useEffect(()=>{
+        const el = workspaceOuterRef.current;
+        if(el){ el.scrollTop = 0; el.scrollLeft = 0; }
+    }, [currentTab]);
 
     // 影子副本启动对账:主存(localStorage)键缺失而壳层镜像在 → 写回并提示;
     // 存在的主存永远优先(绝不覆盖)。非桌面环境 no-op。挂布局层与健康横幅同位。
@@ -68,7 +75,8 @@ const App = ({children, dispatch, app, user, astro, })=>{
         // 接线顺序不变。壳侧对钩子晚装有兜底(定时心跳先排队、外部桥补读在途队列),见 utils/aiAgent/boot.js 头注。
         let agentDisposed = false;
         let agent = null;
-        import(/* webpackChunkName: "agent-boot" */ '../utils/aiAgent/boot').then((m)=>{
+        // 分包加载失败(换包中途 / 网络抖动)自己再试几次:否则一次失败,外部桥、任务中心、自动化、定时这一整场都接不上
+        importWithRetry(()=>import(/* webpackChunkName: "agent-boot" */ '../utils/aiAgent/boot')).then((m)=>{
             if(agentDisposed){ return; }
             agent = m;
             const { bindMcpBridge, bindTaskCenter, buildDefaultAutomationDeps, bindAutomationEngine, bindCrossWindowPrefs, emitAutomationEvent, bindSchedulerTicks } = m;
@@ -224,7 +232,7 @@ const App = ({children, dispatch, app, user, astro, })=>{
         color: 'var(--horosa-text)',
         stroke: 'var(--horosa-text)',
     };
-    const astroHeaderBg = resolvedAppearance === APPEARANCE_DARK ? '#050607' : 'var(--horosa-header-bg)';
+    const astroHeaderBg = resolvedAppearance === APPEARANCE_DARK ? '#0f0e0c' : 'var(--horosa-header-bg)';
     const astroHeaderBorder = resolvedAppearance === APPEARANCE_DARK ? 'rgba(215, 173, 105, 0.18)' : 'var(--horosa-border)';
     let headerstyle = {
         position: 'fixed', width:'100%', zIndex: 'var(--horosa-z-header)',
@@ -271,8 +279,18 @@ const App = ({children, dispatch, app, user, astro, })=>{
                 />
             </Header>
 
+            {/* 系统提示条宿主:几条提示自上而下排成一列,不互叠;低于弹窗遮罩。
+                固定定位在页头下方 —— DOM 里也紧跟页头、排在正文之前,Tab 次序与看到的位置一致(此前排在整页之后,
+                从「设置」要按五十来下 Tab 才到提示条的按钮;WCAG 2.2 SC 2.4.3、技术 C27) */}
+            <SystemNoticeHost>
+                <ServiceStatusBanner />
+                <LocalStoreHealthBanner />
+                <MultiInstanceNotice />
+                <AiCaseShapeNotice onOpenList={()=>dispatch({ type: 'astro/openDrawer', payload: { key: 'caselist' } })} />
+            </SystemNoticeHost>
+
             <Content id='mainContent' style={contentStyle}>
-                <div className={styles.workspaceOuter}>
+                <div className={styles.workspaceOuter} data-horosa-workspace-outer="1" ref={workspaceOuterRef}>
                     <BackTop visibilityHeight={50}/>
                     <div className={styles.workspaceInner} data-horosa-workspace-inner="1">
                         {children}
@@ -282,12 +300,6 @@ const App = ({children, dispatch, app, user, astro, })=>{
 
             <div id='globalFooter' style={{height: 0, overflow: 'hidden'}} />
             <UpdateNotifier />
-            {/* 系统提示条宿主:几条提示自上而下排成一列,不互叠;低于弹窗遮罩 */}
-            <SystemNoticeHost>
-                <ServiceStatusBanner />
-                <LocalStoreHealthBanner />
-                <MultiInstanceNotice />
-            </SystemNoticeHost>
             <TaskCenterBell />
             <BackendStatusDot />
             <StartupGate />

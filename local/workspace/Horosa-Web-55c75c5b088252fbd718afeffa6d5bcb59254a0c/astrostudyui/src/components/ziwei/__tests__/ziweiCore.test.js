@@ -59,13 +59,13 @@ describe('ziweiCore · 四化全三版(WP-A:beipai/zhongzhou/quanshu)', ()=>{
 			});
 		});
 	});
-	test('庚干化科分歧:北派太阴 / 中州天府 / 全书天同', ()=>{
+	test('庚干化科分歧:通用太阴 / 中州天府 / 全书太阴(「庚日武阴同」)', ()=>{
 		expect(SiHuaTables.beipai['庚'][2]).toBe('太阴');
 		expect(SiHuaTables.zhongzhou['庚'][2]).toBe('天府');
-		expect(SiHuaTables.quanshu['庚'][2]).toBe('天同');
+		expect(SiHuaTables.quanshu['庚'][2]).toBe('太阴');
 	});
-	test('全书 庚:科天同·忌太阴(与通用对调);壬:天府化科;戊仍右弼化科(同通用)', ()=>{
-		expect(SiHuaTables.quanshu['庚']).toEqual(['太阳', '武曲', '天同', '太阴']);
+	test('全书 庚:日武阴同(太阴科·天同忌,与通用同);壬:天府化科;戊仍右弼化科(同通用)', ()=>{
+		expect(SiHuaTables.quanshu['庚']).toEqual(['太阳', '武曲', '太阴', '天同']);
 		expect(SiHuaTables.quanshu['壬'][2]).toBe('天府');
 		expect(SiHuaTables.quanshu['戊'][2]).toBe('右弼');   // 戊未被全书覆盖→通用右弼科
 		// 化禄/权/忌(前两 + 末一)十干各派一致(仅科争议),抽验庚禄=太阳、壬忌=武曲

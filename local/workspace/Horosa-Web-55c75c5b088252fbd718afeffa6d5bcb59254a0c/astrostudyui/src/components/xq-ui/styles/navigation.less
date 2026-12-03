@@ -1,5 +1,13 @@
 // 统一件 · 弹窗、页签(含竖排页签条)、导航列表与浮层
 // 从 styles.less 按区段拆出(规则原样、次序不变;读源码的检查经登记表读全集)。
+    /* 确认气泡的说明行(XQPopconfirm 的 description;antd 4 不认这个属性,统一件排在标题下):次级字、与标题隔一点 */
+    .xq-popconfirm-desc {
+        margin-top: 4px;
+        max-width: 320px;
+        color: var(--horosa-text-soft);
+        font-size: var(--horosa-fs-small);
+    }
+
     .xq-modal .ant-modal-content {
         overflow: hidden;
         border: 1px solid var(--horosa-border);
@@ -199,11 +207,72 @@
         mask-image: linear-gradient(to bottom, transparent 0, #000 30px, #000 ~"calc(100% - 30px)", transparent 100%);
     }
 
-    /* 横排页签条放不下时:不出「···」更多菜单;滚轮 / 触控板在页签条上直接横滚(页签库自带,选中项自动滚入视野),
-       哪一端还有内容,哪一端边缘渐隐 —— 与竖排页签条(xq-tab-rail)同一套溢出手感。 */
+    /* 竖排页签条「还有 N 项」小钮(XQTabRailBar):有页签被滚到看不见时,页签条底边(或顶边)居中浮一枚小钮,点了往那边翻大半屏。
+       渐隐只是暗示,很多人看不出这里能滑;小钮把「下面还有」写明。键盘用户用方向键走页签,选中项自动滚进视野,小钮不进 Tab 序列。 */
+    .xq-tabs-rail.ant-tabs > .xq-tab-rail {
+        position: relative;
+    }
+    /* 整条宽的实底小条(页签条自己的底色):盖住底下那一截时不会从两侧露出半个字(此前是居中的小胶囊,两边还看得见被压住的页签) */
+    .xq-tab-rail-more {
+        position: absolute;
+        right: 0;
+        left: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        height: 22px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 0;
+        /* 页签条底色是半透明的:叠在页面底色上画成实底(与钉住的页签条同一画法),盖住的页签一点都不透出来 */
+        background: linear-gradient(var(--horosa-rail-tint, var(--horosa-nav-bg, var(--horosa-surface))), var(--horosa-rail-tint, var(--horosa-nav-bg, var(--horosa-surface)))), var(--horosa-bg);
+        color: var(--horosa-accent-strong);
+        font-size: var(--horosa-fs-caption);
+        line-height: 22px;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background var(--horosa-tab-motion, 200ms) var(--horosa-tab-ease, ease);
+    }
+    .xq-tab-rail-more.is-down {
+        border-top: 1px solid var(--horosa-border);
+    }
+    .xq-tab-rail-more.is-up {
+        border-bottom: 1px solid var(--horosa-border);
+    }
+    .xq-tab-rail-more:hover {
+        background: linear-gradient(var(--horosa-accent-soft), var(--horosa-accent-soft)), linear-gradient(var(--horosa-rail-tint, var(--horosa-nav-bg, var(--horosa-surface))), var(--horosa-rail-tint, var(--horosa-nav-bg, var(--horosa-surface)))), var(--horosa-bg);   /* 浅金叠在实底上,仍不透出底下的字 */
+    }
+    .xq-tab-rail-more.is-down {
+        bottom: 0;   /* 贴页签条底边(落在底边渐隐带里,底下那一截被实底整条盖住;没有底栏的页,右下角状态灯压在小条右端,不挡字) */
+    }
+    .xq-tab-rail-more.is-down::after {
+        content: "\25BE";
+    }
+    .xq-tab-rail-more.is-up {
+        top: 0;
+    }
+    .xq-tab-rail-more.is-up::after {
+        content: "\25B4";
+    }
+
+    /* 横排页签条放不下时:右端出页签库自带的「···」更多按钮,点开列出看不见的那几个页签(键盘也能走);
+       滚轮 / 触控板照样能横滚,哪一端还有内容哪一端边缘渐隐。只有渐隐时,看不见的页签几乎没人发现
+       (可滚动页签的通行做法是露半个页签作提示;antd Tabs 放不下的页签收进「更多」下拉)。放得下时页签库自己把它藏起来。 */
     .xq-tabs.ant-tabs-top > .ant-tabs-nav .ant-tabs-nav-operations,
     .xq-tabs.ant-tabs-bottom > .ant-tabs-nav .ant-tabs-nav-operations {
-        display: none;
+        align-self: center;
+    }
+    .xq-tabs.ant-tabs-top > .ant-tabs-nav .ant-tabs-nav-operations .ant-tabs-nav-more,
+    .xq-tabs.ant-tabs-bottom > .ant-tabs-nav .ant-tabs-nav-operations .ant-tabs-nav-more {
+        margin-left: 2px;
+        padding: 2px 8px;
+        border: 1px solid var(--horosa-border);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--horosa-accent-strong);
+        cursor: pointer;
     }
 
     .xq-tabs.ant-tabs-top > .ant-tabs-nav .ant-tabs-nav-wrap::before,
@@ -295,7 +364,7 @@
             linear-gradient(90deg, var(--horosa-accent-soft), transparent 112%),
             var(--horosa-panel-soft);
         color: var(--horosa-accent-strong);
-        box-shadow: inset 3px 0 0 var(--horosa-accent), 0 8px 18px rgba(47, 115, 224, 0.10);
+        box-shadow: 0 8px 18px rgba(47, 115, 224, 0.10);
     }
 
     .xq-nav-item-icon {
@@ -356,7 +425,7 @@
         overflow: hidden;
         border: 1px solid rgba(232, 191, 122, 0.24);
         border-radius: 10px;
-        background: #050607;
+        background: #0f0e0c;
         color: #f3eadb;
         box-shadow:
             0 30px 90px rgba(0, 0, 0, 0.64),
@@ -373,7 +442,7 @@
         /* 放大档窗口矮:整块不比窗口高(上下各留 24),多出来的在框里滚,不让整个弹窗冒出窗口 */
         max-height: calc(100 * var(--horosa-lvh, 1vh) - 48px);
         overflow-y: auto;
-        background: #050607;
+        background: #0f0e0c;
     }
 
     .xq-nav-popup-inner {
@@ -423,7 +492,7 @@
         padding: 0 16px;
         border: 1px solid rgba(232, 191, 122, 0.16);
         border-radius: 8px;
-        background: #050607;
+        background: #0f0e0c;
         color: #817d74;   /* 定色暗面板:不透明字色 ≥ 4.6:1(旧 rgba 叠透明度) */
         font-size: var(--horosa-fs-subtitle);
     }
@@ -521,7 +590,6 @@
     .xq-nav-rail-item-active {
         background: rgba(232, 191, 122, 0.11);
         color: #e8bd76;
-        box-shadow: inset 3px 0 0 #e8bd76;
     }
 
     .xq-nav-recent {
@@ -629,9 +697,7 @@
             linear-gradient(90deg, rgba(232, 191, 122, 0.14), rgba(232, 191, 122, 0.035) 55%, rgba(232, 191, 122, 0)),
             #11100d;
         color: #e8bd76 !important;
-        box-shadow:
-            inset 4px 0 0 #e8bd76,
-            0 14px 32px rgba(0, 0, 0, 0.32);
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
     }
 
     .xq-nav-card-active::after {
@@ -697,7 +763,7 @@
         padding: 0 20px;
         border: 1px solid rgba(232, 191, 122, 0.28);
         border-radius: 8px;
-        background: #050607;
+        background: #0f0e0c;
         color: rgba(244, 234, 216, 0.88);
         font-size: var(--horosa-fs-title);
         font-weight: 760;

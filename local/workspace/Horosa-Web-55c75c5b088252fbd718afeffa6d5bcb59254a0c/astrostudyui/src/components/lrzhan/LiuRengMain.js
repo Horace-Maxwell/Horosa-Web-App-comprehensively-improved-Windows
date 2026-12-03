@@ -91,6 +91,7 @@ class LiuRengMain extends Component{
 			// 此前无「用户已选」记忆 → 用户选了金,一改时间/步进/再起课就被冲回日干五行,载档回灌的值同样守不住。
 			// 本标记为 true 后,起课回包不再覆盖(载档回灌带存档值时一并置 true)。
 			wuxingUserSet: false,
+			wuxingAutoGan: false,   // 自动档取十干长生(随日干本身);false = 随日干五行
 			guireng: savedSet.guireng,
 			castMethod: savedSet.castMethod,
 			xuanShiZhi: '',
@@ -210,6 +211,11 @@ class LiuRengMain extends Component{
 				const out = {};
 				LIURENG_CAST_STATE_KEYS.forEach((k)=>{ out[k] = this.state[k]; });
 				return out;
+			};
+			// 择日宿主的概览浮窗取本页「十二长生」怎么选(自动 / 自动·十干 / 指定):只管显示,不进扫描口径
+			this.props.hook.getZhangShengChoice = ()=>{
+				if(this.unmounted){ return null; }
+				return this.state.wuxingUserSet ? this.state.wuxing : (this.state.wuxingAutoGan ? 'auto_gan' : 'auto');
 			};
 			this.props.hook.prewarmRequests = (flds)=>{
 				if(this.unmounted){ return; }

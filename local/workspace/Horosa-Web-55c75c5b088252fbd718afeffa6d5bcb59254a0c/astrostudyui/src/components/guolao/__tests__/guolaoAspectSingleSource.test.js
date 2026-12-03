@@ -84,3 +84,28 @@ describe('七政相位状态的日速口径', ()=>{
 		expect(sunMoon(none).state).toBe('—');
 	});
 });
+
+// 两个交点在七政里写「罗睺 / 计都」:缺省北计南罗档已把 id 对调(NORTH_NODE 这个 id = 罗睺),
+// 曾照通用占星名写「北交 / 南交」,缺省档下把升交点(计都所在)标成「南交」
+describe('七政交点显示名', ()=>{
+	const { guolaoObjName, applyGuolaoNodeMode } = require('../main/aspectsNodeMode');
+	const { GUOLAO_NODE_MODE_NORTH_KETU, GUOLAO_NODE_MODE_NORTH_RAHU } = require('../GuoLaoChartStyle');
+	const raw = chart([obj(AstroConst.SUN, 0, 1), obj(AstroConst.NORTH_NODE, 0.5, -0.05), obj(AstroConst.SOUTH_NODE, 180.5, -0.05)]);
+	const nameAtAscendingNode = (mode)=>{
+		const c = applyGuolaoNodeMode(raw, { guolaoNodeMode: { value: mode } });
+		const asc = c.objects.find((o)=>o.lon === 0.5);   // 升交点那一颗(取盘回来时是 NORTH_NODE)
+		return guolaoObjName(asc.id);
+	};
+	test('缺省北计南罗:升交点叫计都;北罗南计:升交点叫罗睺', ()=>{
+		expect(nameAtAscendingNode(GUOLAO_NODE_MODE_NORTH_KETU)).toBe('计都');
+		expect(nameAtAscendingNode(GUOLAO_NODE_MODE_NORTH_RAHU)).toBe('罗睺');
+	});
+	test('相位行不出现「北交 / 南交」', ()=>{
+		const c = applyGuolaoNodeMode(raw, { guolaoNodeMode: { value: GUOLAO_NODE_MODE_NORTH_KETU } });
+		const rows = buildGuolaoAspectRows(c, {});
+		const text = rows.map((r)=>`${r.from}${r.to}`).join('');
+		expect(rows.length).toBeGreaterThan(0);
+		expect(text).not.toMatch(/北交|南交/);
+		expect(rows.find((r)=>r.from === '太阳' || r.to === '计都' || r.from === '计都')).toBeTruthy();
+	});
+});

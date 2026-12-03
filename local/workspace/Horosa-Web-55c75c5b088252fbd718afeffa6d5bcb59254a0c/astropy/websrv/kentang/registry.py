@@ -133,6 +133,12 @@ KENTANG_SERVICE_SPECS = [
         "mount": "/xuanshi",
         "module": "websrv.webxuanshisrv",
         "class_name": "XuanShiSrv",
+    },    {
+        "key": "dianji",
+        "engine": "dianji_library",
+        "mount": "/dianji",
+        "module": "websrv.webdianjisrv",
+        "class_name": "DianJiSrv",
     },
 ]
 

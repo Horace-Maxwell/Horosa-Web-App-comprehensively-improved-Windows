@@ -2,6 +2,7 @@ import QuickDockBar from '../common/QuickDockBar';
 import { claimTrigger, settleTrigger } from '../../utils/singleTrigger';   // 双触发收敛
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 import { Component } from 'react';
+import { message } from 'antd';
 
 import DateTime from '../comp/DateTime';
 import SpaceTimePanel, { buildDateTimeFromFields, formatSpaceTime } from '../comp/SpaceTimePanel';
@@ -15,12 +16,13 @@ import { postKentang } from '../../services/kentangPost';
 import { openKentangCaseDrawer, getKentangSavedCasePayload } from '../../utils/kentangCaseSave';
 import { formatHumanValue } from '../../utils/humanReadableFields';
 import { parseDateParts } from '../../utils/dateStrSafe';
+import { castTimeSeed } from '../../utils/fieldsDateTime';
 import { notePendingTime, pendingTimePatch, clearPendingTimeOnFieldsChange } from '../../utils/pendingTimeDraft';
 import { ownedBoxSizeRef, narrowBoardVars } from '../../utils/boxSizeVars';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../utils/dayBoundary';   // 四柱须吃全局日界/晚子时(此前后端恒取缺省)
 import { markPanelReady } from '../../utils/perfMark';
 import { FreezeSubTab } from '../comp/FreezeInactive';
-import { isEntropySeed, newEntropySeed, parseManualSeedInput } from '../../utils/trueRandom';
+import { isEntropySeed, manualSeedInputProblem, newEntropySeed, parseManualSeedInput } from '../../utils/trueRandom';
 
 const { TabPane } = Tabs;
 
@@ -113,6 +115,12 @@ function buildSnapshotText(pan){
 	return lines.join('\n').trim();
 }
 
+// 起课时间派生的起筮种子(本页起课时刻的读法 + 共用的派生式 castTimeSeed):挂载没给种子时按它起;
+// AI 按起课时间建档时按它写进存档 options.seed —— 页面载回时用存档种子起,与挂载同一卦(页面自己没有「按时间派生」这一档)。
+export function taixuanTimeSeed(fields){
+	return castTimeSeed(parseFieldsDateTime(fields));
+}
+
 // AI 起课时间挂载入口:把当前时间/地点 fields 推到 kentang taixuan 后端起一盘 → 返回快照文本。
 // seed 默认由起课时间的 yyyyMMddHHmm 派生(不随 Date.now() 漂移),保证同一时间反复挂载得同一卦,符合「时间起卦」语义。
 // opts.seed(用户在挂载设置里覆盖) 优先级最高;opts.seed===undefined 或 0 仍走时间派生。
@@ -124,12 +132,10 @@ export async function buildTaiXuanSnapshotForFields(fields, opts){
 		const optRecord = opts && isEntropySeed(opts.seed) ? opts.seed : null;
 		const optSeed = !optRecord && opts && opts.seed !== undefined && opts.seed !== null && opts.seed !== '' ? Number(opts.seed) : null;
 		// seed=0 是页面允许输入、后端 random.seed(0) 接受的合法种子;此前 `> 0` 把 0 当未设 → 改走时间派生换卦。
+		// 起课种子 BC 安全(派生式见 castTimeSeed):旧式 replace(/-/g,'') 连负号一并抹 → BC 年与同数公元年折叠;AD 年逐位不变。
 		const seed = (Number.isFinite(optSeed) && optSeed >= 0)
 			? Math.floor(optSeed) % 1000000000
-			: (// 🔴 起课种子 BC 安全:旧式 replace(/-/g,'') 连负号一并抹 → BC 年与同数公元年折叠。
-		// AD 年保持旧数字拼合逐位不变(「同一时间反复挂载同一卦」,历史存档/解读可复现);
-		// mod 1e9 后年份只存个位,BC 仅把年位 +5 平移 —— 同数 BC/AD 必异 seed,AD 字节零回归。
-		((dt.year >= 0 ? dt.year : Math.abs(dt.year) + 5) * 10000 + dt.month * 100 + dt.day) * 10000 + dt.hour * 100 + dt.minute) % 1000000000;
+			: castTimeSeed(dt);
 		const pan = await postTaiXuan('pan', { ...dt, seed: optRecord || seed });
 		return buildSnapshotText(pan);
 	}catch(e){ return ''; }
@@ -192,6 +198,8 @@ class TaiXuanMain extends Component{
 	}
 
 	componentDidUpdate(prevProps, prevState){
+		// 起出新盘 / 换了盘:告诉「其他」容器重读底栏(存为事盘等按「有没有盘」启停;容器只在这一声时重画底栏)
+		if(prevState && prevState.pan !== this.state.pan && typeof this.props.onResultChange === 'function'){ this.props.onResultChange(); }
 		clearPendingTimeOnFieldsChange(this, prevProps);
 		if(prevProps.fields !== this.props.fields && this.props.fields){
 			if(!this.restoreFromCurrentCase()){
@@ -339,6 +347,16 @@ class TaiXuanMain extends Component{
 		this.fetchPan(nextFields);
 	}
 
+	// 框里的种子是不是按起课时间推出来的那个数(AI 按起课时间建的事盘载回时就是它):是 = 左栏多一句说明它与 AI 分析同一盘、
+	// 重起就不是了;真随机记录(tr1-…)/ 手填的不说
+	seedIsTimeDerived(){
+		const sd = this.state.seed;
+		if(sd === undefined || sd === null || `${sd}` === ''){ return false; }
+		let derived = '';
+		try{ derived = `${taixuanTimeSeed(this.props.fields)}`; }catch(e){ derived = ''; }
+		return !!derived && `${sd}` === derived;
+	}
+
 	randomizeSeed(){
 		this.setState({ seed: defaultSeed() });
 	}
@@ -443,10 +461,11 @@ class TaiXuanMain extends Component{
 							<span>起筮种子</span>
 							{/* 文本框:随机起的种子是真随机记录(tr1-…),数字框装不下;手填只收数字(0–999999999) */}
 							<XQInput value={`${this.state.seed === undefined || this.state.seed === null ? '' : this.state.seed}`}
-								onChange={(e)=>this.setState({ seed: parseManualSeedInput(e.target.value, 999999999) })} />
+								onChange={(e)=>{ const bad = manualSeedInputProblem(e.target.value); if(bad){ message.warning(bad); return; } this.setState({ seed: parseManualSeedInput(e.target.value, 999999999) }); }} />
 						</label>
 					</div>
-					<div className="horosa-taixuan-note">太玄筮法本为随机揲筮。每次“重起”都当场取系统的真随机数来揲筮，并把这段真随机记录存进本盘(同一记录再起结果相同)；也可以手填一个数字作种子，得到可重复的一盘。</div>
+					<div className="horosa-taixuan-note">太玄筮法本为随机揲筮。每次「重起」都当场取系统的真随机数来揲筮，并把这段真随机记录存进本盘（同一记录再起结果相同）；也可以在「起筮种子」框手填一个数字，得到可重复的一盘。</div>
+					{this.seedIsTimeDerived() ? <div className="horosa-taixuan-note">「起筮种子」框里现在是按起课时间推出的数（AI 按起课时间建事盘用的就是它），与 AI 分析读到的是同一盘；点「重起」换成真随机后，就与 AI 分析读到的不是同一盘了。</div> : null}
 				</XQSideSection>
 				<div className="horosa-huangji-action-row">
 					<Button type="primary" onClick={this.clickPlot}>起盘</Button>
@@ -645,7 +664,7 @@ class TaiXuanMain extends Component{
 	getQuickDockConfig(){
 		return {
 			hasResult: !!this.state.pan,
-			primary: { key: 'reseed', label: '起筮', onClick: ()=>this.randomizeSeed() },
+			primary: { key: 'reseed', label: '重起', onClick: ()=>this.randomizeSeed() },   // 与左栏同一动作同名(此前底栏叫「起筮」、左栏叫「重起」)
 			save: ()=>this.clickSaveCase(),
 		};
 	}

@@ -25,7 +25,9 @@ export function buildDayBoundaryMeta(after23NewDay, lateZiHourUseNextDay){
 }
 // 源层上下文缓存记录格式版本(拆段/改表时升;与 ASTRO_SNAPSHOT_FORMAT_VERSION 拼成命中维度)
 // 2:命盘挂载新增「盘面细节」段(升级前缓存的记录没有这一段,升版一次全部重建)
-const SOURCE_CONTEXT_CACHE_FORMAT_VERSION = 2;
+// 3:叫法统一(精神点 / 擢升点 / 根基点 / 光耀点、名望判据四点全名)与希腊点释义改挂 —— 缓存命中只比记录更新时间与本戳,
+//   不升版的话改档前挂载过的命盘仍读到旧叫法(Java 结果缓存按运行时版本分代,前端这一层没有,改源层文字须在此升版)
+const SOURCE_CONTEXT_CACHE_FORMAT_VERSION = 3;
 // 缓存记录戳(写入/命中同源;测试种子记录也用它):{ formatVersion, calibreSig }
 export function sourceContextCacheStamp(){
 	const formatVersion = `${SOURCE_CONTEXT_CACHE_FORMAT_VERSION}:${Number(ASTRO_SNAPSHOT_FORMAT_VERSION) || 1}`;
@@ -35,10 +37,13 @@ export function sourceContextCacheStamp(){
 	const calibreSig = mountCalibreSignature();
 	return { formatVersion, calibreSig: detailSig ? (calibreSig ? `${calibreSig}|${detailSig}` : detailSig) : calibreSig };
 }
-// 六壬 / 金口诀十二长生五行:'auto' 或缺 = 按本课日干现算(两页缺省都随日干);其余为手选或存档已解析的五行
+// 六壬 / 金口诀十二长生:'auto' 或缺 = 按本课日干五行现算(两页缺省都随日干);'auto_gan' = 随日干本身取十干长生;
+// 其余为手选或存档已解析的五行 / 天干。与页面 resolveZhangShengKey(LRZhangSheng)同一取法(本文件在首屏链上,
+// 不为一行判断把整张长生表拉进首屏;两处一致由 liurengShiganZhangSheng 测试逐值锁住)
 export function resolveZhangshengElem(wx, liurengResult){
-	if(wx && wx !== 'auto'){ return wx; }
 	const gan = `${(liurengResult && liurengResult.nongli && liurengResult.nongli.dayGanZi) || ''}`.substr(0, 1);
+	if(wx === 'auto_gan'){ return LRConst_GanZiWuXing[gan] ? gan : '土'; }
+	if(wx && wx !== 'auto'){ return wx; }
 	return LRConst_GanZiWuXing[gan] || '土';
 }
 // 合盘快照构建器动态化:静态 import 会把 AstroRelative 整组件锚进饿链(本文件被 eager 主组件引用)

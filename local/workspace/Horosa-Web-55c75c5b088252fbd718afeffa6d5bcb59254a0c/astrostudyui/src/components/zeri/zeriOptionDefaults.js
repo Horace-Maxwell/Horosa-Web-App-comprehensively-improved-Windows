@@ -26,9 +26,14 @@ export function buildFullDefaults(fields, hostDefaults){
 }
 
 // 载入存下的 options:出厂完整缺省打底(fullDefaults 可为函数或对象;缺省 = 空,仍不取会话值)
+// 缺省口径改过向的键:存下的参数里没有这一项 = 改向之前存的,按当时实际用的那一档补(不按新出厂值),
+// 冻结的命中表与判读仍是当时那一张。登记在缺省构造函数的 legacySaved 上(如七政择日的罗计南北)
 export function withFullDefaults(fullDefaults, saved){
 	let base = null;
 	try{ base = typeof fullDefaults === 'function' ? fullDefaults() : fullDefaults; }catch(e){ base = null; }
 	const savedObj = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
-	return stripUndefinedKeys({ ...(base && typeof base === 'object' ? base : {}), ...savedObj });
+	const legacy = fullDefaults && typeof fullDefaults.legacySaved === 'object' && saved && typeof saved === 'object' && !Array.isArray(saved) ? fullDefaults.legacySaved : null;
+	const legacyFill = {};
+	if(legacy){ Object.keys(legacy).forEach((k)=>{ if(!Object.prototype.hasOwnProperty.call(savedObj, k)){ legacyFill[k] = legacy[k]; } }); }
+	return stripUndefinedKeys({ ...(base && typeof base === 'object' ? base : {}), ...legacyFill, ...savedObj });
 }

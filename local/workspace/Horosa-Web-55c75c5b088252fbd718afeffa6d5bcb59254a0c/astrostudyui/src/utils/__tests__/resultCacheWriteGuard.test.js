@@ -27,6 +27,7 @@ const NOT_NETWORK_RESULT = {
 	'utils/requestDedupe.js|done|{ at: Date.now(), value: persisted }': '持久层回放的值(写入持久层时已判过)',
 	'utils/requestDedupe.js|warm|{ at: Date.now(), value: persisted }': '持久层回放的值(写入持久层时已判过)',
 	'utils/requestDedupe.js|done|hit': '同一层命中后挪到最新(值早已判过)',
+	'utils/aiAnalysisContext/regenMundane.js|eventsMemo|{ at: Date.now(), promise }': '在途请求去重的 promise(写入时还不是结果):落定后按各自判据复核,不合格当场删掉 —— 事件表要无 err 且事件池非空(mundaneEventsUsable;业务错误回包被归一成空池)、入境求根要求得时刻;失败也删',
 	'utils/requestDedupe.js|warm|warmHit': '同一层命中后挪到最新(值早已判过)',
 	'utils/requestDedupe.js|done|{ at: Date.now(), value: warmHit.value }': 'L2 命中提升到 L1(值早已判过)',
 	'services/_requestCache.js|registry|s': '命名空间登记处,不是结果',

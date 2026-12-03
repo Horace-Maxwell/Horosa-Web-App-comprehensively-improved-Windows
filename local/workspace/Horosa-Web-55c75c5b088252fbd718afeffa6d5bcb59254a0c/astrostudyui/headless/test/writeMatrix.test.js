@@ -247,11 +247,13 @@ const FIXTURES = {
 	add_record_tag: { prep: async (s)=>({ a: await freshChart(s, '签') }), args: (c, v)=>({ recordId: c.a, tag: v ? '矩阵乙' : '矩阵甲' }) },
 	append_record_journal: { prep: async (s)=>({ a: await freshChart(s, '志') }), args: (c, v)=>({ recordId: c.a, text: v ? '矩阵日志乙' : '矩阵日志甲' }) },
 	link_records: { prep: async (s)=>({ a: await freshChart(s, '甲'), b: await freshChart(s, '乙') }), args: (c, v)=>({ recordId: c.a, otherRecordId: c.b, relation: v ? 'friend' : 'spouse' }) },
+	save_zeri_case: { args: (c, v)=>({ school: 'huangli', start: '2026-05-01', end: '2026-06-30', conditions: { op: 'all', conditions: [{ type: 'jianchu' }] }, pick: v ? 2 : 1, event: `矩阵择日${c.n}`, allowDuplicate: true }) },
 	cast_divination_case: { args: (c, v)=>({ caseType: 'liuyao', inputs: { numbers: v ? [4, 6, 1] : [3, 5, 2] }, divTime: '2026-01-01 10:00', place: '北京', event: `矩阵起卦${c.n}`, allowDuplicate: true }) },
 	propose_record_edit: { proposal: true, prep: async (s)=>({ a: await freshChart(s, '改') }), args: (c, v)=>({ recordId: c.a, changes: { memo: v ? '矩阵备注乙' : '矩阵备注甲' } }) },
 	propose_record_archive: { proposal: true, prep: async (s)=>({ a: await freshChart(s, '归') }), args: (c, v)=>({ recordId: c.a, ...(v ? { reason: '换个理由' } : {}) }) },
 	create_celebrity_chart: { prep: async (s, n)=>({ id: CELEB_IDS[(2 * n) % CELEB_IDS.length], id2: CELEB_IDS[(2 * n + 1) % CELEB_IDS.length] }), args: (c, v)=>({ id: v ? c.id2 : c.id }) },
 	add_material_note: { args: (c, v)=>({ title: `矩阵资料${c.n}`, text: v ? '正文乙' : '正文甲' }) },
+	save_custom_calibre: { args: (c, v)=>({ kind: 'ayanamsa', name: `矩阵槽${c.n}${v ? '乙' : '甲'}`, epochYear: 285, deg: v ? 0.5 : 0 }) },
 	copy_record: { prep: async (s)=>({ a: await freshChart(s, '副'), b: await freshChart(s, '副') }), args: (c, v)=>({ recordId: v ? c.b : c.a }) },
 	// 内容类提案(模版 / 技能包 / 个人口径)与档案类提案同一个提案库:拒绝即作废
 	propose_template: { proposal: true, args: (c, v)=>({ name: `矩阵模版${c.n}`, instructionText: v ? '分三段' : '分四段' }) },
@@ -279,6 +281,7 @@ const FIXTURES = {
 	},
 	// 撤销豁免类(UNDO_EXEMPT 登记了理由):写入照常记账、幂等照常,只是没有「一键撤销」;landed = 怎么确认真写了
 	propose_memory: { exempt: true, landed: 'disk', args: (c, v)=>({ text: v ? `矩阵记忆乙${c.n}` : `矩阵记忆甲${c.n}` }) },
+	save_zeri_scheme: { exempt: true, landed: 'disk', args: (c, v)=>({ school: 'tianxing', name: `矩阵方案${c.n}`, conditions: { op: v ? 'or' : 'and', children: [] } }) },
 	save_document: {
 		exempt: true,
 		landed: (srv, r1)=>{ assert.ok(r1.data && r1.data.path && fs.existsSync(r1.data.path), `导出文件不在:${r1.data && r1.data.path}`); },

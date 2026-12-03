@@ -237,6 +237,74 @@ describe('十二建星外环(奇门页)', ()=>{
 		});
 		expect(bad).toEqual([]);
 	});
+	it('🔴 交节那一天按这一盘所在时区的民用日算:西五区 2026 立春(当地 2 月 3 日 15:02 交节)当天上午与下午同一个日值,不在交节时刻翻一次', ()=>{
+		const { Solar } = require('lunar-javascript');
+		// 立春 = 东八区 2026-02-04 04:02:08 = 西五区 02-03 15:02:08 = 东十二区 02-04 08:02:08 = 西十区 02-03 10:02:08
+		expect(Solar.fromYmd(2026, 2, 4).getLunar().getJieQiTable().立春.toYmdHms()).toBe('2026-02-04 04:02:08');
+		const dayGz = (y, m, d)=>Solar.fromYmd(y, m, d).getLunar().getDayInGanZhi();
+		const d3 = dayGz(2026, 2, 3); const d2 = dayGz(2026, 2, 2); const d4 = dayGz(2026, 2, 4);
+		// 西五区:交节日是当地 2 月 3 日 —— 交节前(盘上还是丑月)、交节后(盘上已是寅月)都按寅月建
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', '-05:00')).toBe('寅');
+		expect(jianChuMonthZhi({ month: '庚寅', day: d3 }, '2026-02-03', '-05:00')).toBe('寅');
+		expect(jianChuMonthZhi({ month: '己丑', day: d2 }, '2026-02-02', '-05:00')).toBe('丑');     // 前一天:旧月
+		expect(jianChuMonthZhi({ month: '庚寅', day: d4 }, '2026-02-04', '-05:00')).toBe('寅');
+		const am = jianChuRing({ month: '己丑', day: d3, time: '乙巳' }, '2026-02-03', '-05:00');
+		const pm = jianChuRing({ month: '庚寅', day: d3, time: '戊申' }, '2026-02-03', '-05:00');
+		expect(am.day).toEqual(pm.day);
+		expect(am.day).toEqual(jianChuOf('寅', d3));
+		// 同一天在东八区不是交节日(库的 2 月 3 日整天丑月;立春在 2 月 4 日):东八区结果不变
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', '+08:00')).toBe('丑');
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03')).toBe('丑');
+		expect(jianChuMonthZhi({ month: '己丑', day: d4 }, '2026-02-04', '+08:00')).toBe('寅');     // 东八区交节日交节前:新月
+		// 西十区:当地 2 月 3 日 10:02 交节 → 2 月 3 日是交节日;东十二区:当地 2 月 4 日 08:02 交节 → 2 月 4 日才是
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', '-10:00')).toBe('寅');
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', '+12:00')).toBe('丑');
+		expect(jianChuMonthZhi({ month: '己丑', day: d4 }, '2026-02-04', '+12:00')).toBe('寅');
+		// 半小时时区、UTC 写法、认不出的时区(按东八区)
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', '+05:30')).toBe('丑');     // 当地 02-04 01:32 交节
+		expect(jianChuMonthZhi({ month: '己丑', day: d4 }, '2026-02-04', '+05:30')).toBe('寅');
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', 'UTC-5')).toBe('寅');
+		expect(jianChuMonthZhi({ month: '己丑', day: d3 }, '2026-02-03', '乱写')).toBe('丑');
+	});
+	it('🔴 东八区逐日不变:1900–2100 每一天,「当地这一天最后一刻按交节时刻切的月支」与历法库的民用日月支相同(差一分钟的时区只在交节恰落在零点后一分钟内的那天不同)', ()=>{
+		const { Solar } = require('lunar-javascript');
+		const diff = []; const edge = [];
+		let sol = Solar.fromYmd(1900, 1, 1); let n = 0;
+		while(sol.getYear() <= 2100){
+			const lunar = sol.getLunar();
+			const gz = { month: `甲${lunar.getMonthZhi()}`, day: lunar.getDayInGanZhi() };
+			const ymd = sol.toYmd();
+			const a = jianChuMonthZhi(gz, ymd, '+08:00');
+			const b = jianChuMonthZhi(gz, ymd, '+07:59');     // 走「当地最后一刻换算」那条路,只差一分钟
+			if(a !== lunar.getMonthZhi()){ diff.push([ymd, lunar.getMonthZhi(), a]); }
+			if(a !== b){
+				// 差一分钟的时区只在「交节时刻落在东八区次日零点后一分钟内」那天不同(对那个时区,交节确实落在当地这一天的最后一分钟)
+				const next = sol.next(1);
+				const table = next.getLunar().getJieQiTable();
+				const hit = Object.keys(table).some((k)=>{ const t = table[k].toYmdHms(); return t >= `${next.toYmd()} 00:00:00` && t <= `${next.toYmd()} 00:00:59`; });
+				edge.push([ymd, a, b, hit]);
+			}
+			sol = sol.next(1); n += 1;
+		}
+		expect(n).toBeGreaterThan(73000);
+		expect(diff).toEqual([]);                                  // 东八区:每一天都与历法库的民用日月支相同
+		expect(edge.every((x)=>x[3] === true)).toBe(true);         // 差一分钟的时区:只在上述边界日不同
+		expect(edge.length).toBeLessThan(10);
+	});
+	it('整盘接线:排盘把这一盘的时区带进建星(盘对象带 zone;快照、右栏卡、三式盘同一份)', ()=>{
+		const path = require('path');
+		// 排盘门面与它拆出去的各部分按全集读(实现落在门面还是子模块都算数)
+		const { readSource } = require('../../../utils/__tests__/helpers/sourceSet');
+		const read = (rel)=>readSource(path.resolve(__dirname, '..', rel));
+		const calc = read('DunJiaCalc.js');
+		expect(calc.split('jianChuRing(ganzhi, dateParts.dateStr, chartZone)').length).toBeGreaterThanOrEqual(3);   // 常规盘 + 金函盘
+		expect(calc).toMatch(/jianChuRing\(ganzhi, fallbackPan\.dateStr, fallbackPan\.zone\)/);
+		expect(calc.split('jianChuLines(pan.ganzhi, pan.dateStr, pan.zone)').length).toBe(3);
+		expect(read('QimenOverlayControls.js')).toMatch(/jianChuOfChart\(pan && pan\.ganzhi, pan && pan\.dateStr, pan && pan\.zone\)/);
+		expect(read('../sanshi/main/snapshot.js')).toMatch(/jianChuLines\(dunjia\.ganzhi, dunjia\.dateStr, dunjia\.zone\)/);
+		expect(read('../sanshi/SanshiUnitedBoard.js')).toMatch(/jianChuRing\(jianChuGz, jianChuDate, jianChuZone\)/);
+		expect(panAt({ showJianChu: true }).zone).toBe('+08:00');
+	});
 	it('逢节重复只在历法库可信域内采用(公元 1–9999):域外它不报错但月支是错的 —— 一律退回盘上月柱', ()=>{
 		// 公元前 500 年 3 月 5 日:本软件日柱与历法库相同(庚寅),历法库却给出「亥」月;盘上是寅月
 		expect(getDayGanZhi(-500, 3, 5)).toBe('庚寅');

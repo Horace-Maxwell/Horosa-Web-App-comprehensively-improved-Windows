@@ -383,7 +383,7 @@ export const caseStateMethods = {
 		}
 	},
 
-	// 保存为「命盘」：始终弹出「新增星盘」抽屉(复用命盘管理新增流程)，用户填姓名后入命盘库 localCharts。
+	// 保存为「命盘」：始终弹出「添加命盘」抽屉(复用命盘管理新增流程)，用户填姓名后入命盘库 localCharts。
 	// birth/经纬度/性别已预填完整、奇门设置塞进 payload.qimen；命盘是普通人盘、日后可被占星/八字等任意技法自由使用。
 	saveAsMingChart(flds, fixedOptions, faRelated){
 		const qimenSettings = {

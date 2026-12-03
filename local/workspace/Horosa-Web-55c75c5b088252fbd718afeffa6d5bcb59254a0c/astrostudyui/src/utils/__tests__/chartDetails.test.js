@@ -12,7 +12,7 @@ const sample = {
 	receptions: [{ type: 1, name: '守护互容', a: 'Sun', b: 'Mars' }, { type: 8, name: '同主', a: 'Moon', b: 'Venus' }],
 	topics: [{ topic: '灵魂', winners: ['Sun', 'Moon'] }],
 	hyleg: [{ label: '托勒密', hyleg: 'Pars Fortuna', alcocoden: 'Venus' }, { label: '奥马尔', hyleg: null, alcocoden: null }],
-	eminence: [{ test: '福点主入本座', hit: true }, { test: '灵点主入本座', hit: false }],
+	eminence: [{ test: '福点主入本座', hit: true }, { test: '精神点主入本座', hit: false }],
 	considerations: [{ test: '月亮空亡', hit: false }],
 	slavery: [{ test: '金、木在果宫', planets: ['Venus'] }, { test: '太阳在果宫', planets: [] }],
 	hellenistic: { predominator: 'Asc', triplicity: ['Sun', 'Jupiter', 'Saturn'], oversight: 'Mars' },
@@ -134,7 +134,7 @@ describe('盘面细节文本', ()=>{
 
 	test('判据只列成立的', ()=>{
 		expect(text).toContain('名望判据成立：福点主入本座');
-		expect(text).not.toContain('灵点主入本座');
+		expect(text).not.toContain('精神点主入本座');
 		expect(text).toContain('判前考量成立：无');
 		expect(text).toContain('奴役判据成立：金、木在果宫(金)');
 		expect(text).not.toContain('太阳在果宫');

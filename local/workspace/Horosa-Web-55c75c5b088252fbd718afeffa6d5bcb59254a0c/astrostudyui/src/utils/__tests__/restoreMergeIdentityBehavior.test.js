@@ -15,6 +15,10 @@ import { appendDailyLog, loadDailyLog, saveDailyLog } from '../../components/tar
 import { savePersonalMeaning } from '../../components/tarot/decks/personalMeanings';
 import { toggleBookmark } from '../../components/xuanshi/xuanshiBookmarks';
 import { pushSearchHistory } from '../../components/xuanshi/XuanShiDesk';
+import { touchDianjiRecent, listDianjiRecent, toggleDianjiMark, listDianjiMarks } from '../dianjiState';
+import { saveDianjiNote, listDianjiNotes } from '../dianjiNotes';
+import { saveUserTerm, listUserTerms } from '../dianjiEntities';
+import { saveClaim, listClaims, removeClaim, restoreFromTrash, listTrash, putDraft, listDrafts, recordSettingsSnapshot, getSettingsSnapshot } from '../verify/verifyStore';
 import { saveUserRegion } from '../../divination/data/regionCharts';
 import { saveLocalFateEvents } from '../localdeeplearn';
 import { pushGeomancyHistory, GEOMANCY_HISTORY_RESTORE_MERGE } from '../../components/geomancy/geomancyHistory';
@@ -72,6 +76,61 @@ Object.assign(ADAPTERS, {
 		write: (v)=>pushSearchHistory(v === 'old' ? '狐' : '狐 ', { tradition: v }),
 		count: ()=>(parsed('horosa.xuanshi.history.v1') || []).filter((h)=>`${h.q}`.trim() === '狐').length,
 		version: ()=>(parsed('horosa.xuanshi.history.v1') || [])[0].sel.tradition,
+	},
+	'horosa.dianji.recent.v1': {
+		// 同一身份 = 同一本书:再读一次只更新读到哪一卷
+		write: (v)=>touchDianjiRecent({ book: 'ditiansui', mine: false, title: '滴天髓', chapter: v === 'old' ? 0 : 1, chapterTitle: v }),
+		count: ()=>listDianjiRecent().filter((x)=>x.book === 'ditiansui' && !x.mine).length,
+		version: ()=>listDianjiRecent().find((x)=>x.book === 'ditiansui').chapterTitle,
+	},
+	'horosa.dianji.marks.v1': {
+		// 同一身份 = 同一本书同一卷同一段:再写一次 = 移出再收(新时刻)
+		write: (v)=>{ const at = { book: 'ditiansui', mine: false, chapter: 0, paragraph: 3 }; if(v === 'new'){ toggleDianjiMark(at); } toggleDianjiMark({ ...at, title: '滴天髓', text: v }); },
+		count: ()=>listDianjiMarks().filter((m)=>m.book === 'ditiansui' && m.chapter === 0 && m.paragraph === 3).length,
+		version: ()=>listDianjiMarks().find((m)=>m.book === 'ditiansui' && m.paragraph === 3).text,
+	},
+	'horosa.dianji.notes.v1': {
+		// 同一身份 = 同一个批注 id:再存一次 = 改批注文字(新的更新时间)
+		write: (v)=>saveDianjiNote({ id: 'n-fixed', book: 'ditiansui', mine: false, chapter: 0, title: '滴天髓', anchor: { para: 3, start: 0, end: 2, exact: '欲識' }, note: v }),
+		count: ()=>listDianjiNotes().filter((n)=>n.id === 'n-fixed').length,
+		version: ()=>listDianjiNotes().find((n)=>n.id === 'n-fixed').note,
+	},
+	'horosa.dianji.terms.v1': {
+		// 同一身份 = 同一条词(id;同一个词存第二次改的是同一条):再存一次 = 改说明(新的更新时间)
+		write: (v)=>saveUserTerm({ id: 'w-fixed', word: '天乙貴人', kind: 'term', note: v }),
+		count: ()=>listUserTerms().filter((t)=>t.id === 'w-fixed').length,
+		version: ()=>listUserTerms().find((t)=>t.id === 'w-fixed').note,
+	},
+	'horosa.dianji.citeSeq.v1': {
+		// 单个计数(引文用到过的最大编号):恢复取较大者 —— 本机后来用到 7、备份里是 3,恢复后仍是 7(不回到 3,删掉的号不会再发出去)
+		write: (v)=>window.localStorage.setItem('horosa.dianji.citeSeq.v1', JSON.stringify({ hwm: v === 'old' ? 3 : 7 })),
+		count: ()=>(JSON.parse(window.localStorage.getItem('horosa.dianji.citeSeq.v1') || 'null') ? 1 : 0),
+		version: ()=>(JSON.parse(window.localStorage.getItem('horosa.dianji.citeSeq.v1')).hwm === 7 ? 'new' : 'old'),
+	},
+	'horosa.verify.claims.v1': {
+		// 同一身份 = 同一条断语 id:再存一次 = 改断语名(新的更新时间)
+		write: (v)=>saveClaim({ id: 'v-fixed', title: v, claim: { title: v, cases: { celebrities: { rodden: ['AA'] } }, define: {}, statements: [] } }),
+		count: ()=>listClaims().filter((c)=>c.id === 'v-fixed').length,
+		version: ()=>listClaims().find((c)=>c.id === 'v-fixed').title,
+	},
+	'horosa.verify.drafts.v1': {
+		// 同一身份 = 同一条断语的待定新版(一条断语只有一份):再改一次 = 换成新的那份
+		write: (v)=>putDraft('v-fixed', { title: v, cases: {}, define: {}, statements: [] }, 'base'),
+		count: ()=>listDrafts().filter((d)=>d.id === 'v-fixed').length,
+		version: ()=>listDrafts().find((d)=>d.id === 'v-fixed').claim.title,
+	},
+	'horosa.verify.settings.v1': {
+		// 同一身份 = 同一个设置指纹(同一套设置只存一份,先存的为准;指纹相同内容本来就相同)。
+		// 这里本机那份先清掉再存,只为看合并后留下的是本机那份
+		write: (v)=>{ if(v === 'new'){ window.localStorage.removeItem('horosa.verify.settings.v1'); } recordSettingsSnapshot('fpFixed', { 'chart.hsys': v }); },
+		count: ()=>mapCount('horosa.verify.settings.v1', 'fpFixed'),
+		version: ()=>getSettingsSnapshot('fpFixed')['chart.hsys'],
+	},
+	'horosa.verify.trash.v1': {
+		// 同一身份 = 同一条断语(回收站里一条断语只留一份):放回再删 = 新的删除时刻
+		write: (v)=>{ const spy = jest.spyOn(Date, 'now').mockReturnValue(v === 'old' ? 1000 : 2000); try{ if(v === 'new'){ restoreFromTrash('v-trash'); } saveClaim({ id: 'v-trash', title: v, claim: { title: v, cases: {}, define: {}, statements: [] } }); removeClaim('v-trash'); }finally{ spy.mockRestore(); } },
+		count: ()=>listTrash().filter((x)=>x.id === 'v-trash').length + (JSON.parse(window.localStorage.getItem('horosa.verify.trash.v1') || '[]').filter((x)=>x && x.id === 'v-trash').length - 1),
+		version: ()=>listTrash().find((x)=>x.id === 'v-trash').entry.title,
 	},
 	'horosa.mundane.region.user.v1': {
 		write: (v)=>saveUserRegion('r1', { name: v }),

@@ -138,16 +138,16 @@ describe('迁仓与判读合并层（classical 二批九键 + judgeLayerOverride
 		expect(judgeLayerOverrides().termsVariant).toBeUndefined();
 	});
 
-	test('classicalBackendOverrides:默认全空;非默认逐键;后端键名映射与 vocIncludeOuter 附随规则', () => {
+	test('classicalBackendOverrides:默认全空;非默认逐键;后端键名映射;vocIncludeOuter 开着就发(六口径同一目标星集)', () => {
 		const from = (o) => classicalBackendOverrides((k) => o[k]);
 		expect(from({})).toEqual({});
 		expect(from({ houseCuspAdvance: 5, cazimiOrb: 17 / 60, fixedStarOrb: 1, antisciaOrb: 1, vocMode: 'classic' })).toEqual({});
 		expect(from({ houseCuspAdvance: 3 })).toEqual({ houseCuspAdvance: 3 });
 		expect(from({ houseCuspAdvance: 0 })).toEqual({ houseCuspAdvance: 0 });   // 0 是合法档,不得被 falsy 吞
 		expect(from({ fixedStarOrb: 2, fixedStarOrbMode: 'byMagnitude' })).toEqual({ starOrb: 2, starOrbMode: 'byMagnitude' });
-		expect(from({ vocIncludeOuter: 1 })).toEqual({});                          // 无非默认 vocMode 不附随
-		// exempt4 按 1647 基判(后端不读三王星),vocIncludeOuter 不附随;kenodromia/by_sign_* 才附随。
-		expect(from({ vocMode: 'exempt4', vocIncludeOuter: 1 })).toEqual({ vocMode: 'exempt4' });
+		expect(from({ vocIncludeOuter: 1 })).toEqual({ vocIncludeOuter: 1 });      // 默认 1647 档也认三王星开关
+		expect(from({ vocMode: 'exempt4', vocIncludeOuter: 1 })).toEqual({ vocMode: 'exempt4', vocIncludeOuter: 1 });
+		expect(from({ vocIncludeOuter: 0 })).toEqual({});                          // 关 = 缺省,不发
 		expect(from({ vocMode: 'kenodromia', vocIncludeOuter: 1 })).toEqual({ vocMode: 'kenodromia', vocIncludeOuter: 1 });
 		expect(from({ combustOrb: 8, underBeamsOrb: 15, antisciaOrb: 2 })).toEqual({ combustOrb: 8, underBeamsOrb: 15, antisciaOrb: 2 });
 	});

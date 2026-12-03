@@ -884,6 +884,15 @@
         color: var(--horosa-text);
     }
 
+    /* 警示条不与信息条一个样:上一条把所有提示条统一成面板底 + 普通边框,warning 与 info 只剩图标深浅之差(暗色下几乎分不出)。
+       警示条的边框与图标取警示色(--horosa-warn 亮暗两套都过 AA),正文仍是正文色 */
+    .horosa-workspace-shell .ant-alert-warning {
+        border-color: var(--horosa-warn);
+    }
+    .horosa-workspace-shell .ant-alert-warning .ant-alert-icon {
+        color: var(--horosa-warn);
+    }
+
     /* 🔴 上一条只给【容器】.ant-collapse 设了 color —— 而 antd 给 .ant-collapse-header 与
        .ant-collapse-content 各【自带】一份 color: rgba(0,0,0,.85)，直接盖过继承。
        故暗色下折叠头是【黑底黑字】(实测对比度 1.1:1，几乎全不可见)。
@@ -921,10 +930,12 @@
         background-color: var(--horosa-border);
     }
 
+    /* 裸用的单选按钮组选中态与分段钮同一语言:金色只给字与描边,不铺实心金 */
     .horosa-workspace-shell .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) {
         border-color: var(--horosa-accent);
-        background: var(--horosa-accent);
-        color: var(--horosa-on-accent, #fff);
+        background: var(--horosa-accent-soft);
+        color: var(--horosa-accent-strong);
+        font-weight: 600;
         box-shadow: none;
     }
 
@@ -996,8 +1007,21 @@
     .ant-popover ::-webkit-scrollbar-thumb,
     .ant-dropdown ::-webkit-scrollbar-thumb,
     .ant-select-dropdown ::-webkit-scrollbar-thumb {
+        /* 平时一道淡色细条(7px 轨道里只画中间 3px),鼠标移上去才加深:常驻的金色粗条会被读成一根装饰竖条(macOS 叠加式滚动条同理) */
+        border: 2px solid transparent;
         border-radius: 999px;
-        background: var(--horosa-border-strong);
+        background-color: var(--horosa-border);
+        background-clip: padding-box;
+    }
+
+    .horosa-workspace-shell .scrollbar::-webkit-scrollbar-thumb:hover,
+    .horosa-workspace-shell ::-webkit-scrollbar-thumb:hover,
+    .ant-drawer ::-webkit-scrollbar-thumb:hover,
+    .ant-modal-root ::-webkit-scrollbar-thumb:hover,
+    .ant-popover ::-webkit-scrollbar-thumb:hover,
+    .ant-dropdown ::-webkit-scrollbar-thumb:hover,
+    .ant-select-dropdown ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--horosa-border-strong);
     }
 
     .horosa-astro-header {

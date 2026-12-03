@@ -3,7 +3,6 @@ import { setClassicalChartGlobal } from '../../utils/classicalChartGlobals';
 import { recordNewChartSeeds } from '../../utils/newChartSeeds';
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 import { getLayoutViewportHeight } from '../../utils/shellZoom';
-import { Popover } from 'antd';
 import AstroChart from './AstroChart';
 import AstroInfo from './AstroInfo';
 import AstroThemaMundi from './AstroThemaMundi';
@@ -27,6 +26,7 @@ import DateTime from '../comp/DateTime';
 import GeoCoordModal from '../amap/GeoCoordModal';
 import { convertLatToStr, convertLonToStr} from './AstroHelper';
 import { dstAwareZoneAt } from '../../utils/timezone';
+import { followZoneForNewDate } from '../comp/SpaceTimePanel';
 import { preloadNavByKey } from '../../utils/navPreload';
 import { geoNameRawPatch } from '../../utils/geoName';
 import { getHousesOption } from '../comp/CompHelper'
@@ -35,7 +35,7 @@ import * as AstroText from '../../constants/AstroText';
 import { SCHOOL_PRESETS, SCHOOL_PRESET_OPTIONS, SCHOOL_PRESET_CUSTOM, normalizeSchoolPreset, aspectModelOrbs } from './schoolPresets';
 import { moietyOrbOverrides } from './AstroOrbSetting';
 import { schoolPresetFromFields } from './schoolPresetFromFields';
-import { XQButton, XQIconButton, XQSectionTitle, XQSegmented, XQSelect, XQSettingGroup, XQTabs, XQToggle, XQSideSection } from '../xq-ui';
+import { XQButton, XQIconButton, XQPopover, XQSectionTitle, XQSegmented, XQSelect, XQSettingGroup, XQTabs, XQToggle, XQSideSection } from '../xq-ui';
 import { sideSectionIcon } from '../../constants/sideSectionIcons'; // 图标语义映射单源
 import XQIcon from '../xq-icons';
 // 最小尺寸是屏幕可读意图(物理 px),壳缩放 z 下按 1/z 折算成布局 px;z=1 恒等。
@@ -43,6 +43,7 @@ import { visualFloorPx } from '../../utils/zoomDomain';
 import { confirmDialog } from '../../utils/confirmDialog';
 import { markPanelReady } from '../../utils/perfMark';
 import { FreezeSubTab } from '../comp/FreezeInactive';
+import QuickDockBar from '../common/QuickDockBar';
 
 const TabPane = XQTabs.TabPane;
 const Option = XQSelect.Option;
@@ -129,7 +130,7 @@ class AstroContentPanel extends Component{
 					<TabPane tab="信息" key="1">
 						<FreezeSubTab active={activeTab === '1'}>{()=>this.renderInspectorBody(chartObj, tabHeight, ()=>(
 							<AstroInfo mode="summary" height={tabHeight}
-								value={chartObj} fields={fields}
+								value={chartObj} fields={fields} relativeContext={this.props.relativeContext || null}
 								planetDisplay={this.props.planetDisplay}
 								showPlanetHouseInfo={this.props.showPlanetHouseInfo}
 								showAstroMeaning={this.props.showAstroMeaning}
@@ -271,6 +272,7 @@ class AstroChartMain extends Component{
 
 	changeTime(tm){
 		if(this.props.onChange){
+			followZoneForNewDate(this.props.fields, tm);   // 改了日期:地点选来的自动时区按新日期跟上(夏令时)
 			this.props.onChange({
 				tm: tm.time,
 				ad: tm.ad,
@@ -853,6 +855,7 @@ class AstroChartMain extends Component{
 			indiahsys,
 		} = options;
 		const overlayClassName = "horosa-settings-popover";
+		// 键盘可达浮层(XQPopover):打开焦点进去、Tab 在里面转、Esc 关、关后回按钮(此前 antd Popover:Tab 进不去、Esc 关不掉、可叠开)
 		const popoverProps = {
 			trigger: "click",
 			placement: "rightTop",
@@ -987,19 +990,19 @@ class AstroChartMain extends Component{
 
 		return (
 			<div className="horosa-input-nav-stack">
-				<Popover {...popoverProps} content={planetsContent}>
+				<XQPopover {...popoverProps} ariaLabel="显示星体" content={planetsContent}>
 					<XQButton size="small" iconName="sidePlanets">显示星体</XQButton>
-				</Popover>
-				<Popover {...popoverProps} content={zodiacContent}>
+				</XQPopover>
+				<XQPopover {...popoverProps} ariaLabel="宫位制与黄道" content={zodiacContent}>
 					{/* 按钮面窄(辅盘左栏更窄),六字必被挤掉尾字;弹层标题仍用全称「宫位制与黄道」 */}
 					<XQButton size="small" iconName="sideHouses">宫位与黄道</XQButton>
-				</Popover>
-				<Popover {...popoverProps} content={displayContent}>
+				</XQPopover>
+				<XQPopover {...popoverProps} ariaLabel="显示与样式" content={displayContent}>
 					<XQButton size="small" iconName="sideStyle">显示与样式</XQButton>
-				</Popover>
-				<Popover {...popoverProps} content={switchContent}>
+				</XQPopover>
+				<XQPopover {...popoverProps} ariaLabel="快捷切换" content={switchContent}>
 					<XQButton size="small" iconName="sideSwitch">快捷切换</XQButton>
-				</Popover>
+				</XQPopover>
 			</div>
 		);
 	}
@@ -1034,30 +1037,8 @@ class AstroChartMain extends Component{
 		if(this.props.showQuickActions !== true){
 			return null;
 		}
-		const actions = [
-			{ label: '主限', icon: 'quickPrimary', onClick: ()=>this.navigateDirectionTool('primarydirect') },
-			{ label: '法达', icon: 'quickFirdaria', onClick: ()=>this.navigateDirectionTool('firdaria') },
-			{ label: '小限', icon: 'quickProfection', onClick: ()=>this.navigateDirectionTool('profection') },
-			{ label: '产前朔望', icon: 'quickReturn', onClick: ()=>this.navigateDirectionTool('prenatalsyzygy') },
-			{ label: '返照', icon: 'quickReturn', onClick: ()=>this.navigateDirectionTool('solarreturn') },
-			{ label: '合盘', icon: 'quickComposite', onClick: ()=>this.navigateFeature('relativechart') },
-			{ label: '星运', icon: 'quickTransit', onClick: ()=>this.navigateFeature('direction') },
-			{ label: '笔记', icon: 'quickNote', onClick: ()=>this.openDrawer('memo') },
-			{ label: 'AI助手', icon: 'quickAi', onClick: ()=>this.navigateFeature('aianalysis') },
-		];
-		return (
-			<div className="horosa-bottom-quick-dock">
-				<div className="horosa-bottom-quick-title">快捷功能 <XQIcon name="ai" /></div>
-				<div className="horosa-bottom-quick-actions">
-					{actions.map((item)=>(
-						<button type="button" key={item.label} className="horosa-bottom-quick-button" onClick={item.onClick}>
-							<span className="horosa-bottom-quick-icon"><XQIcon name={item.icon} /></span>
-							<span>{item.label}</span>
-						</button>
-					))}
-				</div>
-			</div>
-		);
+		// 全站同一条本盘动作栏:主限 / 法达 / 小限 / 返照 / 合盘 / 星运收进「同盘看▾」;笔记 · 命主实况 · AI 在右端
+		return <QuickDockBar page="astrochart" kind="ming" note={()=>this.openDrawer('memo')} ai={()=>this.navigateFeature('aianalysis')} dispatch={this.props.dispatch} />;
 	}
 
 

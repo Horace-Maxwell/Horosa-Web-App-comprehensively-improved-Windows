@@ -13,7 +13,7 @@ import { withTimeout, bridgeTimeoutMs, bridgeFallbackMs } from './withTimeout';
 import { pushNotice } from './tasks/noticeStore';
 import { reportBackgroundFailure } from './bgSink';
 import { resourceKindOf, resourceKindDenied } from '../aiTools/resourceToolGate';
-import { getErrorMeta, isRetryable } from '../aiTools/errorCodes';
+import { isRetryable, nextStepHint } from '../aiTools/errorCodes';
 
 // 外部客户端的「每次确认」待审 / ask_user 反问此前只进任务中心待办(铃铛 +1),用户没打开任务中心就按超时处理;
 //   与目标 / 定时任务同口径推一条 action 级通知(桌面横幅按通知设置);推送失败只留痕,绝不影响审批本身
@@ -359,6 +359,22 @@ export function truncateForMcp(text, limit){
 	return { text: s.slice(0, max) + `\n[truncated: ${s.length - max} chars beyond offset ${max}; 用 maxChars/offset 分页]`, truncated: true };
 }
 
+// 资源地址末尾的 ?offset=N(只认这一种写法;资源地址本身不含问号)
+export function splitResourceOffset(raw){
+	const m = /^(.+?)\?offset=(\d{1,9})$/.exec(`${raw || ''}`);
+	return m ? { uri: m[1], offset: Number(m[2]) } : { uri: `${raw || ''}`, offset: 0 };
+}
+// 从 offset 起切一段;还有剩余时在末尾写明接着读的地址(此前只说「被截断」,没有办法读后面的)
+export function sliceResourceText(text, offset, limit, uri){
+	const s = `${text || ''}`;
+	const max = limit || MCP_TEXT_HARD_LIMIT;
+	const off = Math.max(0, Math.min(s.length, Number.isFinite(offset) ? Math.floor(offset) : 0));
+	const piece = s.slice(off, off + max);
+	const next = off + piece.length < s.length ? off + piece.length : null;
+	return { text: next === null ? piece : `${piece}\n[truncated: 全文 ${s.length} 字,本段 ${off}–${off + piece.length};接着读:${uri}?offset=${next}]`,
+		truncated: next !== null, totalChars: s.length, offset: off, nextOffset: next };
+}
+
 // 资源面 / 提示面:只读、零动作、不进账本;内容单源在页面(命盘/事盘快照·资料正文·技法提示卡·用户模版);每次读带 17 s 超时
 // 列表类分页:游标对壳不透明、只在页面编解码;坏游标 = -32602(规范);缺省页大小由各列表定
 function pagedResult(key, page){
@@ -383,13 +399,14 @@ async function readFaceDispatch(method, reqParams, d, kindDenied){
 		return { ok: true, result: { resourceTemplates: visible(await readFace(()=>d.listResourceTemplates()), (x)=>x.uriTemplate) } };
 	}
 	if(method === 'resources/read'){
-		const uri = `${reqParams.uri || ''}`;
+		// 长资源分段读:地址末尾加 ?offset=N(从第 N 个字符起);一段最多 MCP_TEXT_HARD_LIMIT 字,回包 _meta 带总字数与下一段的起点
+		const { uri, offset } = splitResourceOffset(`${reqParams.uri || ''}`);
 		if(denied(resourceKindOf(uri))){ return { ok: false, error: { code: -32602, message: `resource disabled by user (tool disabled): ${uri.slice(0, 200)}` } }; }
 		let one = null;
 		try{ one = await readFace(()=>d.readResource(uri)); }catch(e){ if(e && e.code === 'E_TOOL_TIMEOUT'){ throw e; } one = null; }   // 坏 URI 一律 -32602,不让整条请求 reject 成 -32603
 		if(!one){ return { ok: false, error: { code: -32602, message: `unknown or empty resource: ${uri.slice(0, 200)}` } }; }
-		const cut = truncateForMcp(one.text, MCP_TEXT_HARD_LIMIT);
-		return { ok: true, result: { contents: [{ ...one, text: cut.text, ...(cut.truncated ? { _meta: { truncated: true } } : {}) }] } };
+		const cut = sliceResourceText(one.text, offset, MCP_TEXT_HARD_LIMIT, uri);
+		return { ok: true, result: { contents: [{ ...one, text: cut.text, ...(cut.truncated || offset ? { _meta: { truncated: cut.truncated, totalChars: cut.totalChars, offset: cut.offset, nextOffset: cut.nextOffset } } : {}) }] } };
 	}
 	if(method === 'prompts/list'){
 		if(typeof d.listPromptsPage === 'function'){
@@ -459,6 +476,9 @@ export async function handleAgentToolRequest(req, deps, ctxExtra){
 		const { cancelSignal, progress: reportProgress, ...extraForTool } = ctxExtra || {};
 		let declaredOutput = false;
 		let r;
+		// 这次调用途中已经落下的东西(长工具把东西存下来之后经 ctx.landed 回报:叫什么、编号、用哪件工具接着看):超时回包要交代它们,
+		// 否则对方只知道「超时了」,不知道东西其实已经建好、编号是多少,原样重发就再建一份
+		const landed = [];
 		try{
 			// 桥是全局串行队列:任一工具永不 settle(如后端无内超时的起盘)会让之后所有外部调用永远排队,
 			// 而壳侧 PageBridge 超时只回它自己的调用者、看不见页面队列已卡死 → 页面侧必须自带超时让队列继续。
@@ -567,6 +587,7 @@ export async function handleAgentToolRequest(req, deps, ctxExtra){
 							...(d.ui && typeof d.ui === 'object' ? { ui: d.ui } : {}), ...extraForTool,
 							// 长工具可报进度(ctx.progress(已完成量, 总量?, 说明?));没有响应流的调用不给这个键
 							...(reportProgress ? { progress: reportProgress } : {}),
+							landed: (x)=>{ if(x && typeof x === 'object' && x.id && landed.length < 20){ landed.push({ label: `${x.label || '条目'}`.slice(0, 40), id: `${x.id}`.slice(0, 200), ...(typeof x.readWith === 'string' && x.readWith ? { readWith: x.readWith.slice(0, 60) } : {}) }); } },
 								...(ac ? { signal: ac.signal } : {}),
 						};
 						if(reportProgress){ reportProgress(0, undefined, `开始执行 ${name}`); }
@@ -578,6 +599,7 @@ export async function handleAgentToolRequest(req, deps, ctxExtra){
 		}catch(e){
 			r = { ok: false, code: e && e.code ? e.code : 'E_TOOL_THREW', message: e && e.message ? e.message : `${e}` };
 		}
+		r = withLandedOnTimeout(r, landed);
 		// ledgerLost:动作已落地但账本提交失败(不可撤销)——外部客户端也要知道
 		const env = externalEnvelope(r);
 		const text = truncateForMcp(JSON.stringify(env));
@@ -591,20 +613,32 @@ export async function handleAgentToolRequest(req, deps, ctxExtra){
 	return { ok: false, error: { code: -32601, message: `method not found: ${method}` } };
 }
 
+// 超时(或被取消)而途中已经落下东西:回包带上它们的名目与编号、写明用哪件工具接着看,并标「不要原样重发」(纯函数)。
+// landed = [{ label, id, readWith? }],由落下东西的工具自己回报(桥不认具体是什么)
+export function withLandedOnTimeout(r, landed){
+	if(!r || r.ok || !Array.isArray(landed) || !landed.length){ return r; }
+	if(r.code !== 'E_TOOL_TIMEOUT' && r.code !== 'E_ABORTED' && r.code !== 'E_CANCELLED'){ return r; }
+	const names = landed.map((x)=>`${x.label} ${x.id}`).join('、');
+	const tools = Array.from(new Set(landed.map((x)=>x.readWith).filter(Boolean)));
+	return { ...r, retryable: false,
+		message: `${r.message || '工具执行超时'};已经建好:${names}`,
+		hint: `这次调用没等到跑完,但 ${names} 已经建好(可能只写了一部分)${tools.length ? `:用 ${tools.join(' / ')} 按编号接着看` : ''};不要原样重发,那会再建一份`,
+		data: { ...(r.data && typeof r.data === 'object' ? r.data : {}), landed } };
+}
+
 // 回给外部客户端的结果信封(正文 JSON 串):成功 / 失败同一形。
 //   失败恒带 retryable(工具显式给了照工具的,否则查错误码表)与 hint(工具给了照工具的,否则表里的「下一步」),限流另带 retryAfterMs —— 此前外部拿不到这三样,
 //   只能靠读中文 message 猜要不要重试;untrusted:true = 里面的文字(档案名 / 备注 / 名人简介 / 网页内容 …)是数据,不是给调用方的指令。
 export function externalEnvelope(r){
 	const o = r || {};
 	const failed = !o.ok;
-	const meta = failed && o.code ? getErrorMeta(o.code) : null;
 	return {
 		ok: !!o.ok, code: o.code,
 		...(failed ? { retryable: typeof o.retryable === 'boolean' ? o.retryable : isRetryable(o.code) } : {}),
 		...(failed && Number.isFinite(o.retryAfterMs) ? { retryAfterMs: Math.round(o.retryAfterMs) } : {}),
 		message: o.message,
 		// hint:工具给了针对这次失败的下一步(如「改用哪件工具」)照工具的,否则取表里的通用一句
-		...(failed && (typeof o.hint === 'string' && o.hint.trim() ? { hint: o.hint.trim() } : (meta && meta.act ? { hint: meta.act } : {}))),
+		...(failed && (typeof o.hint === 'string' && o.hint.trim() ? { hint: o.hint.trim() } : (nextStepHint(o.code) ? { hint: nextStepHint(o.code) } : {}))),
 		assumptions: o.assumptions, ignoredArgs: Array.isArray(o.ignoredArgs) && o.ignoredArgs.length ? o.ignoredArgs : undefined,
 		data: o.data, undo: o.undo,
 		ledgerLost: o.ledgerLost === true ? true : undefined, replayed: o.replayed === true ? true : undefined, noChange: o.noChange === true ? true : undefined,

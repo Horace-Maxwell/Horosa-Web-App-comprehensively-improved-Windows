@@ -155,8 +155,8 @@ export default function SystemOnePanel(){
 					<Input.Password size="small" addonBefore="密钥" data-systemone-apikey="1" value={form.apiKey} onChange={(e)=>setForm({ ...form, apiKey: e.target.value })} placeholder={profile ? '已存(留空=不改)' : '粘贴 TypeSafe API Key'} />
 					<div className={styles.inline}>
 						<Button size="small" type="primary" loading={busy === 'save'} disabled={!!busy && busy !== 'save'} data-systemone-save="1" onClick={save}>保存</Button>
-						<Button size="small" loading={busy === 'test'} disabled={!profile || formDirty || (!!busy && busy !== 'test')} title={!profile ? '先保存一份配置' : (formDirty ? '测试用的是已保存的配置:表单有未保存改动,请先保存' : '用已保存的配置发一次最小请求')} data-systemone-test="1" onClick={test}>测试连接</Button>
-						{profile && formDirty ? <span className={styles.soft} data-systemone-dirty="1">表单有未保存改动,测试前请先保存</span> : null}
+						<Button size="small" loading={busy === 'test'} disabled={!profile || formDirty || (!!busy && busy !== 'test')} title={!profile ? '先保存一份配置' : (formDirty ? '测试用的是已保存的配置：表单有未保存改动，请先保存' : '用已保存的配置发一次最小请求')} data-systemone-test="1" onClick={test}>测试连接</Button>
+						{profile && formDirty ? <span className={styles.soft} data-systemone-dirty="1">表单有未保存改动，测试前请先保存</span> : null}
 						{profile ? <Button size="small" danger data-systemone-delete="1" onClick={removeProfile}>删除配置</Button> : null}
 					</div>
 					{probe ? <div className={styles.soft} data-systemone-probe={probe.ok ? 'ok' : 'fail'}>{probe.ok ? `连接成功:模型 ${probe.model} · ${probe.latencyMs} ms · 输入 ${probe.usage ? probe.usage.inputTokens : 0} token` : `连接失败:${probe.reason}${probe.status ? ` · HTTP ${probe.status}` : ''}${probe.code ? ` · ${probe.code}` : ''}`}</div> : null}

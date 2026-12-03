@@ -30,6 +30,8 @@ export default function ConditionParamsForm({ type, params, onChange, types }){
 		}
 		const key = `${f.key}_${idx}`;
 		const wide = f.kind === 'multiselect' || f.kind === 'toggle';
+		// 读屏名:标签只是旁边的一段字,与控件没有关联 —— 每个控件自带读屏名(同标签文字)
+		const a11yName = f.label || f.key;
 		const label = (
 			<span key={`${key}_l`} title={f.hint || f.label || undefined}
 				style={{ fontSize: 12, opacity: 0.7, textAlign: 'right', whiteSpace: 'nowrap', display: 'inline-block', maxWidth: wide ? '16em' : '9em', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'middle' }}>
@@ -39,21 +41,21 @@ export default function ConditionParamsForm({ type, params, onChange, types }){
 		let control = null;
 		if(f.kind === 'body'){
 			control = (
-				<XQSelect size="small" style={{ width: '100%' }} value={params[f.key]}
+				<XQSelect size="small" style={{ width: '100%' }} value={params[f.key]} aria-label={a11yName}
 					onChange={(v) => patch(f.key, v)} dropdownMatchSelectWidth={false} getPopupContainer={popupInModal}>
 					{SCAN_BODIES.map((b) => (<Option key={b} value={b}>{AstroMsgCN[b] || b}</Option>))}
 				</XQSelect>
 			);
 		}else if(f.kind === 'select'){
 			control = (
-				<XQSelect size="small" style={{ width: '100%' }} value={params[f.key]}
+				<XQSelect size="small" style={{ width: '100%' }} value={params[f.key]} aria-label={a11yName}
 					onChange={(v) => patch(f.key, v)} dropdownMatchSelectWidth={false} getPopupContainer={popupInModal}>
 					{f.options.map((o) => (<Option key={`${o.value}`} value={o.value}>{o.label}</Option>))}
 				</XQSelect>
 			);
 		}else if(f.kind === 'multiselect'){
 			control = (
-				<XQSelect size="small" mode="multiple" style={{ width: '100%' }}
+				<XQSelect size="small" mode="multiple" style={{ width: '100%' }} aria-label={a11yName}
 					value={params[f.key] || []}
 					onChange={(v) => patch(f.key, v)}
 					maxTagCount={5}
@@ -71,7 +73,7 @@ export default function ConditionParamsForm({ type, params, onChange, types }){
 			const emptyNum = rawNum === '' || rawNum === null || rawNum === undefined || !Number.isFinite(Number(rawNum));
 			control = (
 				<div style={{ width: '100%' }}>
-					<XQInputNumber min={f.min} max={f.max} step={f.step || 1}
+					<XQInputNumber min={f.min} max={f.max} step={f.step || 1} aria-label={a11yName}
 						value={emptyNum ? null : Number(rawNum)}
 						status={emptyNum ? 'error' : undefined}
 						aria-invalid={emptyNum ? 'true' : undefined}
@@ -91,7 +93,7 @@ export default function ConditionParamsForm({ type, params, onChange, types }){
 			);
 		}else if(f.kind === 'time'){
 			control = (
-				<input type="time" className="horosa-native-date" value={params[f.key]}
+				<input type="time" className="horosa-native-date" value={params[f.key]} aria-label={a11yName}
 					style={{ width: '100%', boxSizing: 'border-box' }}
 					onChange={(e) => patch(f.key, e.target.value)} />
 			);

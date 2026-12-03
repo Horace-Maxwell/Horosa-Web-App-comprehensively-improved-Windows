@@ -258,54 +258,46 @@ class AspectsMixin:
 
         return res
 
-    def _getSameSignlonObj(self, planets, obj):
+    def _antisciaContacts(self, planets, obj, selfId):
+        """映点(或反映点)obj 与盘内诸星 / 四轴的接触:黄经角距 ≤ 容许度(闭区间,与前端择日映点、量化盘镜像同判),返回 [(接触者, 角距)]。
+        按黄经量,跨座界照算 —— 映点落双子 29° 与巨蟹 1° 的星只差 2°;旧写法只认同一星座里的对,这类全漏。"""
         res = []
+        def dist(cmpobj):
+            d = abs(cmpobj.lon - obj.lon) % 360.0
+            return min(d, 360.0 - d)
         for planet in planets:
-            if planet != obj.id:
+            if planet != selfId:
                 cmpobj = self.chart.getObject(planet)
-                if cmpobj.sign == obj.sign and (abs(cmpobj.signlon - obj.signlon) < self._antisciaOrb):
-                    res.append(cmpobj)
+                d = dist(cmpobj)
+                if d <= self._antisciaOrb:
+                    res.append((cmpobj, d))
         for angle in const.LIST_ANGLES:
             cmpobj = self.chart.getAngle(angle)
-            if cmpobj.sign == obj.sign and (abs(cmpobj.signlon - obj.signlon) < self._antisciaOrb):
-                res.append(cmpobj)
-        if len(res) > 0:
-            return res
-        return None
+            d = dist(cmpobj)
+            if d <= self._antisciaOrb:
+                res.append((cmpobj, d))
+        return res
 
     def getAntiscia(self):
+        """映点 / 反映点接触表:[[星, 接触者, 角距]]。
+        星与星之间的映点关系是对称的(甲的映点近乙 ⇔ 乙的映点近甲),同一对只记一次(先遍历到的一方在前);
+        旧去重是「这颗星在别人的对里出现过就跳过它整张表」,它与别的星、与四轴的接触随之丢失。"""
         ares = []
         cares = []
         planets = const.LIST_OBJECTS_TRADITIONAL
         if self.tradition == False:
             planets = self.objlists
 
+        seen = {'anti': set(), 'canti': set()}
         for item in planets:
             planet = self.chart.getObject(item)
-            obj = planet.antiscia()
-            cobj = planet.cantiscia()
-            anti = self._getSameSignlonObj(planets, obj)
-            canti = self._getSameSignlonObj(planets, cobj)
-            if anti != None:
-                flag = True
-                for tmp in ares:
-                    if item in tmp:
-                        flag = False
-                        break
-                if flag:
-                    for antiobj in anti:
-                        ares.append([item, antiobj.id, abs(antiobj.signlon - obj.signlon)])
-
-            if canti != None:
-                flag = True
-                for tmp in cares:
-                    if item in tmp:
-                        flag = False
-                        break
-                if flag:
-                    for cantiobj in canti:
-                        cares.append([item, cantiobj.id, abs(cantiobj.signlon - obj.signlon)])
-
+            for kind, ref, out in (('anti', planet.antiscia(), ares), ('canti', planet.cantiscia(), cares)):
+                for other, d in self._antisciaContacts(planets, ref, item):
+                    pair = frozenset((item, other.id))
+                    if pair in seen[kind]:
+                        continue
+                    seen[kind].add(pair)
+                    out.append([item, other.id, d])
 
         res = {
             'antiscia': ares,

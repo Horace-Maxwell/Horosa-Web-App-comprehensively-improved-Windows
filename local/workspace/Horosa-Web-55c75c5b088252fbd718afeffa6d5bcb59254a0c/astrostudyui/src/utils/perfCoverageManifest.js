@@ -146,6 +146,14 @@ const PAGES = {
 		netCache: 'existing', stepPrefetch: 'na:数据库检索页', stepSelect: 'na:同左', optionPrefetch: 'na:检索页',
 		dataPrewarm: 'na:检索按需', localMemo: 'na:非引擎页', scu: 'done', drawGuard: 'na:列表页', keepStale: 'existing',
 	} },
+	dianji: { kind: 'TOOL', axes: {
+		netCache: 'done', stepPrefetch: 'na:书库阅读页', stepSelect: 'na:同左', optionPrefetch: 'na:阅读页',
+		dataPrewarm: 'na:进页才取书目,正文按卷取', localMemo: 'na:非引擎页', scu: 'na:函数组件按视图渲染', drawGuard: 'na:无盘面', keepStale: 'na:书目与正文不变,按参数记住',
+	} },
+	verify: { kind: 'TOOL', axes: {
+		netCache: 'na:起盘走 AI 工具运行时(各技法自带缓存)', stepPrefetch: 'na:命题检验页', stepSelect: 'na:同左', optionPrefetch: 'na:检验页',
+		dataPrewarm: 'na:点运行才起盘', localMemo: 'na:非引擎页', scu: 'na:函数组件', drawGuard: 'na:无盘面', keepStale: 'na:结果存断语库,显式运行才更新',
+	} },
 	zeri: { kind: 'TOOL', axes: {
 		netCache: 'done:electionscan 走 cachedKentangFetch 三层(确定性扫描,按月段天然命中);奇门找局=纯本地引擎零 HTTP,无网络轴', stepPrefetch: 'existing:DivinationChartShell 本地预取器(fields 自持,同辅盘三盘)', stepSelect: 'existing:同左', optionPrefetch: 'na:征象扫描属重计算,投机预取判弊>利',
 		dataPrewarm: 'na:进页即可用,扫描按需触发', localMemo: 'na:网络型(奇门找局分块让主线程+命中/跨度双上限)', scu: 'existing:壳层 wrapperPropsEqual', drawGuard: 'existing', keepStale: 'na:扫描结果显式触发,无陈旧窗口',
@@ -167,6 +175,7 @@ const KENTANG_MODULES = {
 	shenyishu:       { page: 'cnyibu',   policy: 'deterministic', axes: { netCache: 'done', stepPrefetch: 'done' } },
 	geomancy:        { page: 'cnyibu',   policy: 'seedInBody',    axes: { netCache: 'done', stepPrefetch: 'na:随机成卦冻结,绝不预取' } },
 	xuanshi:         { page: 'xuanshi',  policy: 'browse',        axes: { netCache: 'done', stepPrefetch: 'na:浏览型无步进' } },
+	dianji:          { page: 'dianji',   policy: 'browse',        axes: { netCache: 'done', stepPrefetch: 'na:浏览型无步进' } },   // 典籍书库:书目 / 分卷正文按参数记住,检索每次现查
 	shaozi:          { page: 'shusuan',  policy: 'deterministic', axes: { netCache: 'done', stepPrefetch: 'done' } },
 	tieban:          { page: 'shusuan',  policy: 'deterministic', axes: { netCache: 'done', stepPrefetch: 'done' } },
 	fendjing:        { page: 'shusuan',  policy: 'deterministic', axes: { netCache: 'done', stepPrefetch: 'done' } },

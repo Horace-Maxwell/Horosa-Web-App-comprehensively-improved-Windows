@@ -5,18 +5,18 @@
 //   ③ 外圈坐标不进重算签名、快照缓存不按坐标校验 → 存档/导出的「星盘:」行停在旧坐标。
 import fs from 'fs';
 import path from 'path';
-import { qijuMethodOptionsFor, qijuMethodSelectValue, QIJU_METHOD_OPTIONS, QIJU_METHOD_NONSHI_OPTIONS } from '../../dunjia/DunJiaCalc';
+import { qijuMethodOptionsFor, qijuMethodSelectValue, QIJU_METHOD_OPTIONS, QIJU_METHOD_SHIJIA_OPTIONS, QIJU_METHOD_NONSHI_OPTIONS } from '../../dunjia/DunJiaCalc';
 const { readSource } = require('../../../utils/__tests__/helpers/sourceSet');   // 拆成子模块的门面按「子模块 + 门面」全集读(scripts/source-sets.json)
 
 const SANSHI = readSource(path.resolve(__dirname, '..', 'SanShiUnitedMain.js'));
 const DUNJIA = readSource(path.resolve(__dirname, '..', '..', 'dunjia', 'DunJiaMain.js'));
 
-describe('起局下拉单一真值源(时家/刻家 5 档,其余 2 档)', () => {
-	it('刻家(4)与时家(3)同给完整节气四法 + 阴盘', () => {
-		[3, 4].forEach((t) => {
-			expect(qijuMethodOptionsFor(t)).toBe(QIJU_METHOD_OPTIONS);
-			expect(qijuMethodOptionsFor(t).map((o) => o.value)).toEqual(['zhirun', 'chaibu', 'maoshan', 'wurun', 'shuzi']);
-		});
+describe('起局下拉单一真值源(时家 6 档 / 刻家 5 档,其余 2 档)', () => {
+	it('刻家(4)与时家(3)同给完整节气四法 + 阴盘·报数;时家另有阴盘·时间起局', () => {
+		expect(qijuMethodOptionsFor(4)).toBe(QIJU_METHOD_OPTIONS);
+		expect(qijuMethodOptionsFor(4).map((o) => o.value)).toEqual(['zhirun', 'chaibu', 'maoshan', 'wurun', 'shuzi']);
+		expect(qijuMethodOptionsFor(3)).toBe(QIJU_METHOD_SHIJIA_OPTIONS);
+		expect(qijuMethodOptionsFor(3).map((o) => o.value)).toEqual(['zhirun', 'chaibu', 'maoshan', 'wurun', 'shuzi', 'yinpan_time']);
 	});
 
 	it('年/月/日家与金函系只给「本家默认 / 阴盘」', () => {

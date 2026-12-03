@@ -131,3 +131,14 @@ describe('显隐按盘现状判(与剪枝同锚 effectiveMountBaseline)', ()=>{
 		expect(h[0].message).toContain('qiguaShu="xiantian"');
 	});
 });
+
+describe('显式 options 按「亲手改」套联动', ()=>{
+	it('奇门只给起局 = 阴盘·时间起局:下发的口径带上隐干等连带项(与页面左栏同一规则);显式给的盘式照给的', async ()=>{
+		const r = await runTool('cast_technique', { technique: 'qimen', source: { kind: 'timepoint', divTime: '2026-02-10 10:00' }, options: { qijuMethod: 'yinpan_time' } }, ctx());
+		expect([r.ok, r.code, r.message]).toEqual([true, undefined, undefined]);
+		expect(lastOpts().qimen).toMatchObject({ qijuMethod: 'yinpan_time', anGanMode: 'yinpan_yingan' });   // 寄宫 / 八神连带值本就是缺省,下发时剪掉
+		expect(r.data.ignoredOptions).toBeUndefined();   // 联动补进的键不算「显式」,不进没生效清单
+		await runTool('cast_technique', { technique: 'qimen', source: { kind: 'timepoint', divTime: '2026-02-10 10:00' }, options: { qijuMethod: 'yinpan_time', school: '飞盘' } }, ctx());
+		expect(lastOpts().qimen.school).toBe('飞盘');
+	});
+});

@@ -302,7 +302,7 @@ class PerChart(Su28Mixin, HousesMixin, PlanetsMixin, LotsMixin, AspectsMixin, Be
         _so = _optional_float(data.get('starOrb'))
         self._starOrb = _so if _so is not None else 1.0
         self._starOrbByMag = (data.get('starOrbMode') == 'byMagnitude')
-        # 映点接触容许度(同座 signlon 差,默认 1°=现状)。
+        # 映点接触容许度(映点与星 / 四轴的黄经角距,跨座界照算;默认 1°)。
         _ao = _optional_float(data.get('antisciaOrb'))
         self._antisciaOrb = _ao if _ao is not None else 1.0
         # 月亮空亡口径(六口径,默认 lilly=现实现「无入相/正合主相位即空」;前端 'classic'/'backend' 同义)。

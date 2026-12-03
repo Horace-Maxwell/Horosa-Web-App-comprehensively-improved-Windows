@@ -164,7 +164,9 @@ def test_cetian_solar_term_uses_civil_julian_date():
         chart = compute_cetian_ziwei_chart(y, m, d, 12, 0, 8.0, 30.0, 120.0, 'x', '男')
         jd = cc.civil_julday(y, m, d, 12.0 - 8.0)
         sun = swisseph.calc_ut(jd, swisseph.SUN)[0][0] % 360.0
-        best = min(CETIAN_SOLAR_TERMS.items(), key=lambda kv: min(abs(sun - kv[1]), 360 - abs(sun - kv[1])))[0]
+        # 所处的节气 = 最近一个已过的(太阳黄经到达该气度数即入,至下一气止),不是黄经最近的那一气
+        ordered = sorted(CETIAN_SOLAR_TERMS.items(), key=lambda kv: (kv[1] - 315.0) % 360.0)
+        best = ordered[int(((sun - 315.0) % 360.0) // 15.0) % 24][0]
         text = str(chart.get('solar_term_influence') if isinstance(chart, dict) else getattr(chart, 'solar_term_influence', ''))
         assert text.startswith(best), (y, m, d, text, best)
 

@@ -29,7 +29,7 @@ function quickRow(){ return host.querySelector('[data-quick-time-form="1"]'); }
 function quickInput(){ return quickRow().querySelector('input'); }
 
 describe('记录表单·快捷输入', ()=>{
-	it('添加星盘:行位于出生时间选择器之后、时区栏之前;初始空;输满回填 birth,时区不变,选择器年份跟着变,文本保留', ()=>{
+	it('添加命盘:行位于出生时间选择器之后、时区栏之前;初始空;输满回填 birth,时区不变,选择器年份跟着变,文本保留', ()=>{
 		const ref = React.createRef();
 		act(()=>{ ReactDOM.render(<ChartData ref={ref} fields={chartFields()} okTitle="提交" returnTitle="返回列表" onOk={()=>{}} onReturn={()=>{}} />, host); });
 		const row = quickRow(); expect(row).toBeTruthy();

@@ -22,6 +22,7 @@ import { pruneStaleClassicalParams } from '../../utils/classicalChartGlobals';
 import { ownedBoxSizeRef } from '../../utils/boxSizeVars';
 import { natalSourceKey, pickKeyedDerived } from '../../utils/derivedChartSource';
 import { markPanelReady } from '../../utils/perfMark';
+import { zrIsLoosingNode } from '../../utils/zodiacalReleasingLb';
 
 const zrBaseNarrowVars = (w)=>({ attrs: { 'data-zr-narrow': w < 160 } });
 
@@ -91,24 +92,13 @@ function markZRSpecialFlags(list, parentSignIdx){
 	if(!Array.isArray(list) || list.length === 0){
 		return [];
 	}
-	let oppositeCnt = 0;
-	return list.map((item)=>{
+	return list.map((item, idx)=>{
 		const sign = item && item.sign;
 		const level = item && item.level ? Number(item.level) : 0;
 		const sigIdx = AstroConst.LIST_SIGNS.indexOf(sign);
 
-		let isLB = false;
-		if(
-			level > 1 &&
-			parentSignIdx >= 0 &&
-			sigIdx >= 0 &&
-			((sigIdx + 6) % 12) === parentSignIdx
-		){
-			oppositeCnt += 1;
-			if(oppositeCnt === 2){
-				isLB = true;
-			}
-		}
+		// 解结那一段:与黄道星释页、AI 快照同一个判定(zrIsLoosingNode)
+		const isLB = level > 1 && parentSignIdx >= 0 && zrIsLoosingNode(list, idx);
 
 		const sublevel = item && Array.isArray(item.sublevel)
 			? markZRSpecialFlags(item.sublevel, sigIdx)
@@ -918,7 +908,7 @@ class AstroZR extends Component{
 						<div className={styles.scrollbar} style={style}>
 							<Row>
 								<Col span={24}>
-									<Divider>推运基点选择</Divider>
+									<Divider>起算点选择</Divider>
 									{condDom}
 									<Divider>AI输出选择</Divider>
 									{aiOutputDom}

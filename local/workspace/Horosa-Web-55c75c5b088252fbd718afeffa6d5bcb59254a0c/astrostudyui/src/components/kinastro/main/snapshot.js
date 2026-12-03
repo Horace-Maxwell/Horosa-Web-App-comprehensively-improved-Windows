@@ -7,6 +7,7 @@ import { parseYearFromDateStr } from '../../../utils/dateStrSafe';
 import { buildTiebanFramework, buildTiebanFrameworkSnapshot } from '../../../utils/tiebanFrameworkLocal';
 import { deriveLocalNongliAsync } from '../../../utils/divinationTimeDraft';
 import { buildYanqinYanfaSnapshot } from '../../yanqin/yanqinSnapshot';
+import { YANQIN_GEAR_KEYS, yanqinOverrideFromGear } from '../../yanqin/yanqinSchools';
 import { saveModuleAISnapshot } from '../../../utils/moduleAiSnapshot';
 
 // normBinaryGender / parseFieldsDateTime / computeKinFieldsResync 移至 utils/kinAstroFieldsSync
@@ -59,9 +60,12 @@ export async function buildKinAstroSnapshotForFields(fields, serviceKey, options
 	if(!payload){
 		return '';
 	}
+	// 演禽演法齿轮(流派 / 开关 / 宿曜 / 拆字)只给前端演法段,不进起盘请求
+	const yanqinGear = {};
 	if(optionsOverride && typeof optionsOverride === 'object'){
 		Object.keys(optionsOverride).forEach((k)=>{
 			const v = optionsOverride[k];
+			if(YANQIN_GEAR_KEYS.indexOf(k) >= 0){ yanqinGear[k] = v; return; }
 			if(v !== undefined && v !== null && v !== ''){ payload[k] = v; }
 		});
 	}
@@ -93,6 +97,8 @@ export async function buildKinAstroSnapshotForFields(fields, serviceKey, options
 					ke: ov.tiebanKe !== undefined && ov.tiebanKe !== null && ov.tiebanKe !== '' ? ov.tiebanKe : 1,
 					gender: ov.gender !== undefined ? ov.gender : '1',
 					birthYear,
+					twinFen: ov.tiebanTwinFen,
+					guofang: ov.tiebanGuofang,
 				});
 			};
 			const suffix = panForFramework ? (buildTiebanFrameworkSnapshot(fwOf(panForFramework)) || '') : '';
@@ -108,7 +114,7 @@ export async function buildKinAstroSnapshotForFields(fields, serviceKey, options
 				const nl = await deriveLocalNongliAsync(fields);
 				if(nl && nl.monthInt){ yanfaPayload.lunarMonth = nl.monthInt; }
 			}catch(e){ /* 桥失败 → snapshot 内域内 lunar-js/公历月兜底 */ }
-			const yanfa = buildYanqinYanfaSnapshot(yanfaPayload);
+			const yanfa = buildYanqinYanfaSnapshot(yanfaPayload, yanqinOverrideFromGear(yanqinGear));
 			if(yanfa){ text = text ? (text + '\n\n' + yanfa) : yanfa; }
 		}catch(e){ /* 演法失败不影响命盘快照 */ }
 	}

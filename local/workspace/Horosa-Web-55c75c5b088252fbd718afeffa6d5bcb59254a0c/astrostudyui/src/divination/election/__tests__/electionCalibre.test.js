@@ -9,6 +9,15 @@ import { triplicityRulers } from '../../data/dignities';
 import { mansionOf } from '../../data/lunarMansions';
 import { buildFacts } from '../../engine/chartFacts';
 import { buildMockResult } from './electionFixture';
+const OWN_ORB = { sun: 15, moon: 12, mercury: 7, venus: 8, mars: 8, jupiter: 9, saturn: 9 };
+// 按定义另算 kenodromia(不调被测函数):七政静止,月亮前方 30° 内有任一托勒密主相位精确点 → 不空
+function kenoVoid(facts){
+	const n = (x) => ((x % 360) + 360) % 360;
+	const m = facts.planets.moon;
+	return !['sun', 'mercury', 'venus', 'mars', 'jupiter', 'saturn'].some((k) => { const p = facts.planets[k]; if(!p) return false;
+		return [0, 60, 90, 120, 180].some((a) => [n(p.lon - a), n(p.lon + a)].some((pt) => { const x = n(pt - m.lon); return x > 1e-9 && x <= 30 + 1e-9; })); });
+}
+
 
 const sectionOf = (j, key) => j.sections.find((s) => s.key === key);
 
@@ -84,20 +93,22 @@ describe('⑤ 空亡口径随流派解算', () => {
 	//   classic —— 相位表里任一星与月成入相/正合托勒密相位即不空(表内含四轴/交点等非七政点);
 	//   kenodromia —— 只看对七政(±三王)的入相。
 	// 故判别盘 = 月只对「非七政点」有入相:classic 不空、kenodromia 空。
-	it('月只对非七政点入相时:kenodromia 判空出红线,classic(1647 全点集)不出', () => {
+	it('月只对非七政点(上升)入相时:1647 判空出红线(四轴不是解空者);kenodromia / 希腊化档按前方 30° 几何前推另判', () => {
 		const mk = () => {
 			const r = buildMockResult();
 			r.aspects.normalAsp.Moon.Applicative = [{ id: 'Asc', asp: 60, orb: 1.2 }];
 			r.aspects.normalAsp.Moon.Exact = [];
 			return r;
 		};
+		const { buildFacts } = require('../../engine/chartFacts');
+		const keno = kenoVoid(buildFacts(mk()));
 		const a = runElection(mk(), 'marriage');
 		const b = runElection(mk(), 'marriage', null, null, { electionParams: { vocMode: 'kenodromia' } });
-		expect(a.hard_flags.some((f) => f.id === 'moon_void_of_course')).toBe(false);
-		expect(b.hard_flags.some((f) => f.id === 'moon_void_of_course')).toBe(true);
-		// 希腊化档(vocMode=kenodromia 学理绑定)同样出
+		expect(a.hard_flags.some((f) => f.id === 'moon_void_of_course')).toBe(true);
+		expect(b.hard_flags.some((f) => f.id === 'moon_void_of_course')).toBe(keno);
+		// 希腊化档(vocMode=kenodromia 学理绑定)同样按几何前推
 		const hel = runElection(mk(), 'marriage', null, null, { westSchool: 'hellenistic' });
-		expect(hel.hard_flags.some((f) => f.id === 'moon_void_of_course')).toBe(true);
+		expect(hel.hard_flags.some((f) => f.id === 'moon_void_of_course')).toBe(keno);
 	});
 	it('月对任何星都无入相时:classic 自己也判空(此前读旗 → 旗 false 就不出,与 1647 相反)', () => {
 		const r = buildMockResult();

@@ -3,7 +3,7 @@
   "sets": {
     "components/aianalysis/AIAnalysisMain.js": {
       "dir": "components/aianalysis/main",
-      "files": ["providerForm.js", "chatHelpers.js", "templates.js", "sourceContext.js", "AssistantMarkdown.js", "pageConst.js", "chatFlow.js", "conversationActions.js", "materialActions.js", "templateProviderActions.js", "mountViews.js", "analysisView.js", "sideViews.js", "derivedState.js", "pageEffects.js", "dialogs.js", "conversationFlow.js", "workspaceActions.js"]
+      "files": ["providerForm.js", "chatHelpers.js", "templates.js", "sourceContext.js", "AssistantMarkdown.js", "pageConst.js", "chatFlow.js", "conversationActions.js", "materialActions.js", "templateProviderActions.js", "mountViews.js", "analysisView.js", "sideViews.js", "derivedState.js", "pageEffects.js", "dialogs.js", "conversationFlow.js", "workspaceActions.js", "useDianjiLink.js"]
     },
     "utils/aiExport.js": {
       "dir": "utils/aiExport",
@@ -160,6 +160,14 @@
     "utils/localRecordStore.js": {
       "dir": "utils/localRecordStore",
       "files": ["recordShape.js", "listSerialize.js", "trashLog.js", "backupIO.js", "trashOps.js", "recordOps.js"]
+    },
+    "utils/unifiedBackup.js": {
+      "dir": "utils/unifiedBackup",
+      "files": ["listMerge.js"]
+    },
+    "utils/baziLunarLocal.js": {
+      "dir": "utils/baziLunarLocal",
+      "files": ["timeFrame.js"]
     }
   },
   "pySets": {

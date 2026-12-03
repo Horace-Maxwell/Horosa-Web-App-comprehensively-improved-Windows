@@ -1,17 +1,17 @@
 diff --git a/astrostudyui/src/components/jingjue/JingJueMain.js b/astrostudyui/src/components/jingjue/JingJueMain.js
-index e46855df..1e8a35cb 100644
+index b793cedc..90520a56 100644
 --- a/astrostudyui/src/components/jingjue/JingJueMain.js
 +++ b/astrostudyui/src/components/jingjue/JingJueMain.js
-@@ -14,6 +14,8 @@ import { postKentang } from '../../services/kentangPost';   // 本机优先、
+@@ -15,6 +15,8 @@ import { postKentang } from '../../services/kentangPost';   // 本机优先、
  import { openKentangCaseDrawer, getKentangSavedCasePayload } from '../../utils/kentangCaseSave';
  import { formatHumanValue } from '../../utils/humanReadableFields';
  import { parseDateParts } from '../../utils/dateStrSafe';
 +import { markPanelReady } from '../../utils/perfMark';
 +import { FreezeSubTab } from '../comp/FreezeInactive';
+ import { castTimeSeed } from '../../utils/fieldsDateTime';
  
  import { notePendingTime, pendingTimePatch, clearPendingTimeOnFieldsChange } from '../../utils/pendingTimeDraft';
- import { ownedBoxSizeRef, narrowBoardVars } from '../../utils/boxSizeVars';
-@@ -53,6 +55,9 @@ function defaultSeed(){
+@@ -55,6 +57,9 @@ function defaultSeed(){
  	return newEntropySeed(CAST_ENTROPY_BYTES);
  }
  
@@ -21,7 +21,7 @@ index e46855df..1e8a35cb 100644
  function postJingJue(path, payload){ return postKentang('jingjue', path, payload); }
  
  function fmtValue(value){
-@@ -326,6 +331,8 @@ class JingJueMain extends Component{
+@@ -343,6 +348,8 @@ class JingJueMain extends Component{
  				return;
  			}
  			this.setState({ pan, panSig: castSig, loading: false }, ()=>{
@@ -30,7 +30,7 @@ index e46855df..1e8a35cb 100644
  				saveModuleAISnapshotLazy('jingjue', ()=>buildSnapshotText(pan));
  			});
  		}catch(e){
-@@ -522,17 +529,26 @@ class JingJueMain extends Component{
+@@ -540,17 +547,26 @@ class JingJueMain extends Component{
  		return (
  			<Tabs activeKey={activeKey} onChange={this.setRightPanelTab} defaultActiveKey="overview" tabPosition="top" className="horosa-huangji-tabs">
  				<TabPane tab="概览" key="overview">

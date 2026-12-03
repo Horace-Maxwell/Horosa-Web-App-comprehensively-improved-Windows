@@ -29,7 +29,8 @@ export function pressable(handler, opts = {}){
 		},
 	};
 	if(role){ props.role = role; }
-	if(opts.tabIndex !== false){ props.tabIndex = disabled ? -1 : 0; }
+	// tabIndex:缺省进 Tab 序列(0);false = 不给;-1 = 点得到、键盘从别处进(如典籍正文里的标注:键盘走段旁「⋯」菜单)
+	if(opts.tabIndex !== false){ props.tabIndex = disabled || opts.tabIndex === -1 ? -1 : 0; }
 	if(disabled){ props['aria-disabled'] = true; }
 	return props;
 }

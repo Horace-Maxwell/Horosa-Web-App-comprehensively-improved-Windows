@@ -284,7 +284,7 @@ class GuaZhanMain extends Component{
 							planetDisplay={this.props.planetDisplay}
 						/>
 						) : (
-							<XQStageEmpty hint="左栏「快捷起卦」或下方快捷功能都可以起卦">起卦后显示卦盘</XQStageEmpty>
+							<XQStageEmpty hint="左栏「快捷起卦」或下方的「时间卦」都可以起卦">起卦后显示卦盘</XQStageEmpty>
 						)}
 						</div>
 						</div>

@@ -23,20 +23,24 @@
 import { safeLocalStorageGet, safeLocalStorageSet, safeLocalStorageRemove } from './safeStorage';
 
 export const ZIWEI_SETTINGS_GEN_KEY = 'ziweiSettingsGen';
-export const ZIWEI_SETTINGS_GEN = 1;
+// 代次 2(天马缺省改按生年支、命主缺省改按命宫支,依《紫微斗数全书》卷二):代次 1 的记录缺这两个键 = 存盘时是旧出厂值
+// (月马 / 生年支),载入时按旧出厂值还原 —— 老盘照样显示存盘时的样子。每项的旧出厂值记在 prevDef。
+export const ZIWEI_SETTINGS_GEN = 2;
 export const ZIWEI_RECORD_SETTINGS_EVENT = 'horosa:ziwei-record-settings-applied';
 // 你亲手设的紫微排盘设置(新盘种子):{ 记录键: 值 } 全量快照
 export const ZIWEI_USER_SEED_KEY = 'ziweiUserSeed';
 // 载入盘带来的临时自定义表:{ cid, sihua, brightness }(两张都没有即删键)
 export const ZIWEI_SESSION_TABLES_KEY = 'ziweiSessionTables';
 const LATE_ZI_MIGRATED_KEY = 'ziweiLateZiMigrated';
+// 温启的代次升级记号:升级后第一次温启恢复时补一次旧出厂值(见 applyZiweiRecordSettings 的温启分支),此后不再动
+export const ZIWEI_BOOT_GEN_MIGRATED_KEY = 'ziweiSettingsGenBootMigrated';
 
 // key = 记录键;opt = 引擎单例键(缺省同 key;四化流派走 ZWSchool);ls = 本机偏好键;def = 出厂默认;kind 决定读写形态
 export const ZIWEI_RECORD_SETTINGS = [
 	{ key: 'sihuaSchool', opt: '@school', ls: 'ziweiSihuaSchool', def: 'beipai', kind: 'str' },
 	{ key: 'ziweiXiaoxianYinyang', opt: 'xiaoxianMode', ls: 'ziweiXiaoxianYinyang', def: '0', kind: 'str' },
 	{ key: 'daxianSpan', ls: 'ziweiDaxianSpan', def: 10, kind: 'span' },
-	{ key: 'tianmaBasis', ls: 'ziweiTianmaBasis', def: 'month', kind: 'str' },
+	{ key: 'tianmaBasis', ls: 'ziweiTianmaBasis', def: 'year', prevDef: { 1: 'month' }, kind: 'str' },
 	{ key: 'starSet', ls: 'ziweiStarSet', def: 'full', kind: 'str' },
 	{ key: 'sanPan', ls: 'ziweiSanPan', def: 'tian', kind: 'str' },
 	{ key: 'shangShi', ls: 'ziweiShangShi', def: 'fixed', kind: 'str' },
@@ -46,7 +50,7 @@ export const ZIWEI_RECORD_SETTINGS = [
 	{ key: 'huoling', ls: 'ziweiHuoling', def: 'sanhe', kind: 'str' },
 	{ key: 'kongNaming', ls: 'ziweiKongNaming', def: 'modern', kind: 'str' },
 	{ key: 'brightnessSource', ls: 'ziweiBrightnessSource', def: 'zi_jian', kind: 'str' },
-	{ key: 'lifeMasterBy', ls: 'ziweiLifeMasterBy', def: 'year_branch', kind: 'str' },
+	{ key: 'lifeMasterBy', ls: 'ziweiLifeMasterBy', def: 'ming_branch', prevDef: { 1: 'year_branch' }, kind: 'str' },
 	{ key: 'liuYueBasis', ls: 'ziweiLiuYueBasis', def: 'doujun', kind: 'str' },
 	{ key: 'liunianSihuaGan', ls: 'ziweiLiunianSihuaGan', def: 'year_gan', kind: 'str' },
 	{ key: 'changshengStart', ls: 'ziweiChangshengStart', def: 'shui_tu', kind: 'str' },
@@ -211,6 +215,12 @@ function captureZiweiSettingsFrom(cur, { preferSession = false } = {}){
 export function recordHasZiweiSettingsGen(record){
 	return !!(record && typeof record === 'object' && Number(record[ZIWEI_SETTINGS_GEN_KEY]) >= 1);
 }
+// 带代次标记的记录里缺某键时的取值:按记录自己的代次取当时的出厂值(代次 1 的记录 → 旧出厂值)
+function recordDefaultOf(spec, record){
+	const gen = Number(record && record[ZIWEI_SETTINGS_GEN_KEY]);
+	if(spec.prevDef && Number.isFinite(gen) && spec.prevDef[gen] !== undefined){ return spec.prevDef[gen]; }
+	return spec.kind === 'list' ? [] : spec.def;
+}
 
 // 带紫微代次标记的记录:缺的键 = 存盘时是出厂默认 → 补成出厂默认(AI 挂载等不经载入流程的读取方按盘取值用;
 // 不补的话缺键会回落当前全局设置,与载入该盘后的盘面不一致)。无标记的旧记录原样返回。
@@ -219,7 +229,7 @@ export function ziweiRecordWithDefaults(record){
 	const out = { ...record };
 	ZIWEI_RECORD_SETTINGS.forEach((spec)=>{
 		if(normalize(spec, out[spec.key]) === undefined){
-			out[spec.key] = spec.kind === 'list' ? [] : spec.def;
+			out[spec.key] = recordDefaultOf(spec, record);
 		}
 	});
 	return out;
@@ -236,6 +246,16 @@ function readSeed(){
 		return null;
 	}
 	if(!obj){ return null; }
+	// 「你自己的设置」是全键快照,存的时候是出厂值的键也写成了具体值:出厂值改了(代次升了)以后,
+	// 等于旧出厂值的那几项迁成新出厂值一次(与本机偏好缺键即新出厂值同一口径;亲手改成别的值的不动)
+	const seedGen = Number(obj[ZIWEI_SETTINGS_GEN_KEY]) || 1;
+	if(seedGen < ZIWEI_SETTINGS_GEN){
+		ZIWEI_RECORD_SETTINGS.forEach((spec)=>{
+			if(spec.prevDef && spec.prevDef[seedGen] !== undefined && obj[spec.key] === spec.prevDef[seedGen]){ obj[spec.key] = spec.def; }
+		});
+		obj[ZIWEI_SETTINGS_GEN_KEY] = ZIWEI_SETTINGS_GEN;
+		writeSeed(obj);
+	}
 	// 存下「你自己的设置」之后新增的紫微设置键:补成第一次读到时本机偏好的值并写回(此后载入记录改偏好也不影响它),
 	// 不在「新命盘」时直接打回出厂值(那会把你本来的设置冲掉)
 	const missing = ZIWEI_RECORD_SETTINGS.filter((spec)=>!Object.prototype.hasOwnProperty.call(obj, spec.key));
@@ -252,7 +272,7 @@ function writeSeed(seed){
 export function ensureZiweiUserSeed(){
 	const seed = readSeed();
 	if(seed){ return seed; }
-	const fresh = currentZiweiSettings();
+	const fresh = { ...currentZiweiSettings(), [ZIWEI_SETTINGS_GEN_KEY]: ZIWEI_SETTINGS_GEN };
 	writeSeed(fresh);
 	return fresh;
 }
@@ -320,6 +340,26 @@ function writeAll(values, cid){
 	return res;
 }
 
+// 温启恢复一张代次低于当前的记录(升级前载入的):那时载入把「等于旧出厂值」的项写成删键,升级后读回就成了新出厂值,
+// 首屏与载入 / 挂载不一致。只在升级后第一次温启做一次:记录没带、本机也没有显式值的项补成该记录代次的旧出厂值;
+// 之后在页面上改的设置照旧不被温启冲掉(记号已落)。
+function bootRestoreGenMigrate(record){
+	const done = `${safeLocalStorageGet(ZIWEI_BOOT_GEN_MIGRATED_KEY) || ''}` === `${ZIWEI_SETTINGS_GEN}`;
+	if(done){ return { applied: {}, changed: 0 }; }
+	safeLocalStorageSet(ZIWEI_BOOT_GEN_MIGRATED_KEY, `${ZIWEI_SETTINGS_GEN}`);
+	const gen = Number(record && record[ZIWEI_SETTINGS_GEN_KEY]);
+	if(!recordHasZiweiSettingsGen(record) || !(gen < ZIWEI_SETTINGS_GEN)){ return { applied: {}, changed: 0 }; }
+	const values = {};
+	ZIWEI_RECORD_SETTINGS.forEach((spec)=>{
+		if(!spec.prevDef || spec.prevDef[gen] === undefined){ return; }
+		if(normalize(spec, record[spec.key]) !== undefined){ return; }   // 记录自带 = 载入时已写过显式值
+		const raw = safeLocalStorageGet(spec.ls);
+		if(raw !== null && raw !== undefined && raw !== ''){ return; }   // 本机有显式值 = 你自己选的,不动
+		values[spec.key] = spec.prevDef[gen];
+	});
+	return Object.keys(values).length ? writeAll(values, record.cid) : { applied: {}, changed: 0 };
+}
+
 // 载入还原:返回 { applied: {记录键: 新值}, changed: 实际改了几项 };不该套用时 applied 为空
 export function applyZiweiRecordSettings(record, opts){
 	const o = opts || {};
@@ -328,7 +368,7 @@ export function applyZiweiRecordSettings(record, opts){
 	if((o.bootRestore || record.bootRestore) && !record.bootFromLibrary){
 		// 温启恢复:排盘设置不套用;记下的临时表只认同一张盘的(上次退出前别的盘留下的不沿用)
 		if(sessionTables.cid && `${record.cid || ''}` !== sessionTables.cid){ clearZiweiSessionTables(); }
-		return { applied: {}, changed: 0 };
+		return bootRestoreGenMigrate(record);
 	}
 	ensureZiweiUserSeed();   // 先存下你自己的设置(已存过则不动),「新命盘」时用回
 	const marked = recordHasZiweiSettingsGen(record);
@@ -338,7 +378,7 @@ export function applyZiweiRecordSettings(record, opts){
 		let next = normalize(spec, record[spec.key]);
 		if(next === undefined){
 			if(!marked){ return; }
-			next = spec.kind === 'list' ? [] : spec.def;
+			next = recordDefaultOf(spec, record);
 		}
 		values[spec.key] = next;
 	});

@@ -296,9 +296,8 @@ function digest(j){
 const GATED = {
 	partileDef: { accidentalMode: 'lilly' },
 	refranationIncludeSignChange: { refranationAsDestruction: true },
-	// vocIncludeOuter 仅作用于前端按目标星集解算的四模式(moon.js 档位注释成文);
-	// classic 档改为按整张相位表自算(不筛目标星集)后,它在该档依然不参与
-	// → 单独改它结构性无差异,仍须配 kenodromia 档才可达。
+	// vocIncludeOuter 六口径同一目标星集(1647 档也看它),但单改它只在盘上恰有「月亮只对三王星成相」时才有差,
+	// 矩阵这组盘未必碰到;配 kenodromia 档(前方 30° 窗,碰到三王星主相位点的机会大得多)让差异可达。
 	vocIncludeOuter: { vocMode: 'kenodromia' },
 };
 

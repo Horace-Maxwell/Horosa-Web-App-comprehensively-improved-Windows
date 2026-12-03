@@ -27,6 +27,7 @@ const BAZI_SCHOOL = {
 	categorySeed: ['四柱', '神煞', '纳音长生', '五行', '历法', '本命'],
 	defaultDraftType: 'shensha_has',
 	store: baziZeriSchemeStore,
+	reloadFromBoard: '用当前命盘的地点覆盖本面板的地点(时区按时间范围起始日求)',	// 「从主盘重载」只换地点(本家参数与命盘无关)
 	disclaimerSubject: '四柱盘面',
 	params: { layout: 'inline', fields: baziWorkbenchParamFields },
 	natal: { label: '用事人本命' },

@@ -1,6 +1,7 @@
 // 主页外壳(AstroIndex):导航、页签与各技法页的懒加载在这里;账户 / 命盘事盘 / 盘面设置等抽屉与首页弹窗的渲染树片段
 // 按职责拆在 ./components/astroIndex/ 下(accountDrawers · recordDrawers;目录名 components 不进约定式路由),
 // 本文件原位置换成调用它的表达式。读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
+import { registerNavPages } from '../utils/navCatalog';
 import React from 'react';
 import { connect  } from 'dva';
 
@@ -109,6 +110,8 @@ const AstrodataPage = lazyPreloadable(() => import('../components/astrodata/Astr
 // horosa_zeri_render_slice_v1(Windows-ahead,W3b-Z4):order 3→2 —— 择日是主导航技法页
 // (非重可视化;重引擎 3D/天文馆/数据库才配 3),v3.7.1 起含天星/奇门双分册更该早暖。
 const ZeriMain = lazyPreloadable(() => import('../components/zeri/ZeriMain'), { order: 2, navKey: 'zeri' });
+const DianJiMain = lazyPreloadable(() => import('../components/dianji/DianJiMain'), { order: 3, navKey: 'dianji' });
+const VerifyMain = lazyPreloadable(() => import('../components/verify/VerifyMain'), { order: 3, navKey: 'verify' });
 const CalendarMain = lazyPreloadable(() => import('../components/calendar/CalendarMain'), { order: 2, navKey: 'calendar' });
 const FengShuiMain = lazyPreloadable(() => import('../components/fengshui/FengShuiMain'), { order: 2, navKey: 'fengshui' });
 const SanShiUnitedMain = lazyPreloadable(() => import('../components/sanshi/SanShiUnitedMain'), { order: 2, navKey: 'sanshiunited' });
@@ -173,6 +176,8 @@ const mainTabIcons = {
     玄学史: <XQIcon name="other" />,
     数据库: <XQIcon name="database" />,
     择日: <XQIcon name="calendar" />,
+    典籍: <XQIcon name="classics" />,
+    验证: <XQIcon name="target" />,
     '3D星盘': <XQIcon name="sphere3d" />,
     辅助: <XQIcon name="support" />,
 };
@@ -207,7 +212,12 @@ const navigationPages = [
     { label: '3D星盘', key: 'astrochart3D', icon: 'sphere3d', group: '工具', keywords: '3D 星盘 三维 天球 立体 球面 星空 相位 映点 接纳 互容 围攻 夹宫 希腊点 3d' },
     { label: '数据库', key: 'astrodata', icon: 'database', group: '工具', keywords: '数据库 名人 命例 名人星盘 星盘库 案例库 出生数据 Rodden AstroDatabank 名人库 celebrity 星盘目录' },
     { label: '择日', key: 'zeri', icon: 'calendar', group: '工具', keywords: '择日 天星择日 电子择日 征象搜索 选时 时间区间 逻辑门 征象 择时 选日子' },
+    { label: '典籍', key: 'dianji', icon: 'classics', group: '工具', keywords: '典籍 古籍 书库 藏书 原文 全文检索 经典 三命通会 渊海子平 滴天髓 穷通宝鉴 葬书 撼龙经 青囊 增删卜易 卜筮正宗 梅花易数 皇极经世 果老星宗 紫微斗数全书 太乙 奇门 六壬 麻衣 柳庄 四库 图书集成 读书 摘句 引用' },
+    { label: '验证', key: 'verify', icon: 'target', group: '工具', keywords: '验证 断语 命题 检验 统计 反例 样本 名人库 显著性 相关 凭据 复核 预注册 证伪 实证 统计检验' },
 ];
+
+// 页目录登记给公共组件(本盘动作栏「自定义」列可放的页;它们不能反向 import pages)
+registerNavPages(navigationPages);
 
 // 悬停预取:鼠标掠过导航项即预载对应 lazy chunk(React.lazy 幂等,重复调用零成本;
 // 已预载/主包组件 = no-op)。「其他」在命/卜两组重名 → 两个 key 都取。
@@ -266,6 +276,8 @@ const fullHeightWorkspaceTabs = new Set([
     'cntradition',
     'xuanshi',
     'astrodata',
+    'dianji',
+    'verify',
 ]);
 
 function mainTab(label, group, options = {}){
@@ -812,6 +824,7 @@ function AstroIndex({dispatch, astro, app, user, rules, }){
 	                        hook={predictHook.direction}
 	                        dispatch={dispatch}
 	                        currentSubTab={currentSubTab}
+	                        quickDock
                     />
                   </FreezeInactive>
                 </TabPane>
@@ -824,6 +837,7 @@ function AstroIndex({dispatch, astro, app, user, rules, }){
                         baziCalibreOverride={baziCalibreOverride}
                         hook={predictHook.bazi}
                         dispatch={dispatch}
+                        quickDock
                     />
                   </FreezeInactive>
                 </TabPane>
@@ -1182,6 +1196,18 @@ function AstroIndex({dispatch, astro, app, user, rules, }){
                         dispatch={dispatch}
                         currentSubTab={currentSubTab}
                     />
+                  </FreezeInactive>
+                </TabPane>
+
+                <TabPane tab={mainTab('典籍', '工具')} key="dianji">
+                  <FreezeInactive active={activeMainTab === "dianji"}>
+                    <DianJiMain />
+                  </FreezeInactive>
+                </TabPane>
+
+                <TabPane tab={mainTab('验证', '工具')} key="verify">
+                  <FreezeInactive active={activeMainTab === "verify"}>
+                    <VerifyMain />
                   </FreezeInactive>
                 </TabPane>
 

@@ -349,7 +349,7 @@ def gangzhi(year, month, day, hour, minute):
         _sd = fromSolar(year, month, day)
         if _sd.hasJieQi() and jqmc[_sd.getJieQi()] in JIE_TERMS:
             _t = JD2DD(_sd.getJieQiJD())
-            _crossing = datetime(_t.Y, _t.M, _t.D, int(_t.h), round(_t.m))
+            _crossing = datetime(_t.Y, _t.M, _t.D, int(_t.h), round(_t.m), int(_t.s))
             if datetime(year, month, day, hour, minute) < _crossing:
                 _prev = _sd.before(1)
                 mTG1 = tiangan[_prev.getMonthGZ().tg] + dizhi[_prev.getMonthGZ().dz]

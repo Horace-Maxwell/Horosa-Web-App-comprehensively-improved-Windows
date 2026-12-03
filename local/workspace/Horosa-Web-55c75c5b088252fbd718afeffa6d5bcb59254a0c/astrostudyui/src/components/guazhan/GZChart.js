@@ -1,7 +1,7 @@
 import * as d3 from 'd3';
 import { leapPrefix } from '../../utils/lunarText';
+import DateTime from '../comp/DateTime';
 import * as AstroConst from '../../constants/AstroConst';
-import {formatDate} from '../../utils/helper';
 import { drawTextH, } from '../graph/GraphHelper';
 import Gua from '../gua/Gua';
 import TextTable from '../graph/TextTable';
@@ -426,10 +426,11 @@ class GZChart {
 			bztxt = nltxt + '； 八字：' + bz.year.ganzi + '年 ' + bz.month.ganzi + '月 '
 				+ bz.day.ganzi + '日 '+ bz.time.ganzi + '时';
 		}else{
-			let dt = new Date();
-			let h = dt.getHours();
-			let zi = HourZi[h];
-			txt = '起卦时间：' + formatDate(dt) + ' ' + zi + '时';
+			// 还没定卦(随机翻动中):按本盘时区的此刻显示(此前取本机钟面,不在东八区的电脑上与盘面时刻差几个小时)
+			const zone = this.fields && this.fields.zone ? this.fields.zone.value : undefined;
+			const nowDt = DateTime.nowForChart(zone);
+			let zi = HourZi[nowDt.hour];
+			txt = '起卦时间：' + nowDt.format('YYYY-MM-DD HH:mm') + ' ' + zi + '时';
 		}
 		
 		let marg = 2;

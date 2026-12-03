@@ -131,14 +131,22 @@ describe('WP2.3 空亡四模式', () => {
 		expect(moonReport(factsMoon([{ id: 'Saturn', asp: 120, orb: 11 }]), { vocMode: 'by_orb' }).voc).toBe(false);
 		expect(moonReport(factsMoon([]), { vocMode: 'by_orb' }).voc).toBe(true);
 	});
-	test('by_sign_perfect:精确点须落本座(剩余弧不足则空)', () => {
-		// 月在 27°,剩 3°;下一相位差 5° → 本座内无法完成 → 空
-		expect(moonReport(factsMoon([{ id: 'Saturn', asp: 60, orb: 5 }]), { vocMode: 'by_sign_perfect' }).voc).toBe(true);
-		expect(moonReport(factsMoon([{ id: 'Saturn', asp: 60, orb: 2 }]), { vocMode: 'by_sign_perfect' }).voc).toBe(false);
+	test('by_sign_perfect:精确点须落本座(按黄经前推;剩余弧不足则空)', () => {
+		// 月在本座 27°(剩 3°),盘上只留土星:它最近的主相位精确点在月亮前方 5° → 本座内完成不了 → 空;2° → 不空
+		const geo = (ahead) => { const f = factsMoon([]); const m = f.planets.moon; f.planets = { moon: m, saturn: { ...f.planets.saturn, lon: (m.lon + ahead) % 360 } }; return f; };
+		expect(moonReport(geo(5), { vocMode: 'by_sign_perfect' }).voc).toBe(true);
+		expect(moonReport(geo(2), { vocMode: 'by_sign_perfect' }).voc).toBe(false);
 	});
-	test('by_sign_orb:入容许度即不空;backend 别名=classic;外行星开关', () => {
-		expect(moonReport(factsMoon([{ id: 'Saturn', asp: 90, orb: 8 }]), { vocMode: 'by_sign_orb' }).voc).toBe(false);
-		expect(moonReport(factsMoon([]), { vocMode: 'backend' }).voc).toBe(true); // 后端 isVOC=true 原样
+	test('by_sign_orb:出座前逼近到容许度内即不空(按黄经前推,不需完成);backend 别名=classic;外行星开关', () => {
+		// 月在本座 27°(剩 3°),盘上只留土星。合相点在前方 10°:月 / 土自有轨取大者 12° → 已在容许度内 → 不空;
+		// 同盘 by_sign_perfect 要前推 10° 才完成、超过余度 3° → 空(两档可判别)。前方 20°:进容许度还要 8° > 3° → 空;
+		// 同盘 kenodromia(前方 30° 内可完成)→ 不空。
+		const geo = (ahead) => { const f = factsMoon([]); const m = f.planets.moon; f.planets = { moon: m, saturn: { ...f.planets.saturn, lon: (m.lon + ahead) % 360 } }; return f; };
+		expect(moonReport(geo(10), { vocMode: 'by_sign_orb' }).voc).toBe(false);
+		expect(moonReport(geo(10), { vocMode: 'by_sign_perfect' }).voc).toBe(true);
+		expect(moonReport(geo(20), { vocMode: 'by_sign_orb' }).voc).toBe(true);
+		expect(moonReport(geo(20), { vocMode: 'kenodromia' }).voc).toBe(false);
+		expect(moonReport(factsMoon([]), { vocMode: 'backend' }).voc).toBe(true); // backend = classic:相位表里月亮无入相 → 空
 		const fOuter = factsMoon([{ id: 'Pluto', asp: 120, orb: 3 }]);
 		expect(moonReport(fOuter, { vocMode: 'by_orb' }).voc).toBe(true);                          // 默认不计外行星
 		expect(moonReport(fOuter, { vocMode: 'by_orb', vocIncludeOuter: true }).voc).toBe(false);  // 开关后计入

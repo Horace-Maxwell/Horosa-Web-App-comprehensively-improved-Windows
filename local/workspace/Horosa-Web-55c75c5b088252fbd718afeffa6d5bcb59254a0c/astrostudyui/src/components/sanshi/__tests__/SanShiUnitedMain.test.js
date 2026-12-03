@@ -455,6 +455,40 @@ describe('SanShiUnitedMain · 六壬缓存键昼夜 / 快照课序 / 奇门本�
 		expect(text.indexOf('一课：')).toBeLessThan(text.indexOf('四课：'));
 	});
 
+	it('🔴 暗干 / 暗支:盘面画着、左栏可选,快照「概览」写出与奇门页同一份暗干行;不用暗干时不出', ()=>{
+		const { buildDunJiaSnapshotText, anGanLines } = require('../../dunjia/DunJiaCalc');
+		const raw = [['天空', '丑', '甲'], ['贵人', '未', '丑'], ['玄武', '戌', '亥'], ['太阴', '巳', '戌']];
+		const fields = buildFields('sanshi-angan', 'AnGan', '2026-05-24 15:30:00', '119e19', '26n04');
+		const mk = (extra)=>{
+			const dunjia = calcDunJia(fields, NONGLI, { ...QIMEN_OPTIONS, qijuMethod: 'chaibu', timeAlg: 1, ...extra }, { year: 2026 });
+			return { dunjia, text: buildSanShiUnitedSnapshotText({
+				fields, options: {}, nongli: NONGLI, dunjia, keData: { raw },
+				sanChuan: { cuang: ['子', '丑', '寅'], tianJiang: ['贵人', '螣蛇', '朱雀'] },
+				lrLayout: { yue: '巳', upZi: [], downZi: [], houseTianJiang: [] },
+			}) };
+		};
+		expect(mk({}).text).not.toMatch(/暗干/);
+		['zhishi_fei_yiqi', 'zhishi_fei_yiqi_quan', 'zhishi_fei_yiqi_tong', 'yinpan_yingan', 'zhishi_fei'].forEach((mode)=>{
+			[false, true].forEach((showAnZhi)=>{
+				const { dunjia, text } = mk({ anGanMode: mode, showAnZhi });
+				const lines = anGanLines(dunjia.anGan, dunjia.anZhi, dunjia.options.anGanModeLabel);
+				expect(lines.length).toBe(2);
+				// 每宫一干(按天盘干序转的那几档,寄干随宫可带两干),开暗支时干后跟支
+				const cells = lines[1].replace(/^暗干分布：/, '').split('、');
+				expect(cells.length).toBeGreaterThanOrEqual(8);
+				cells.forEach((c)=>expect(c).toMatch(/^[坎坤震巽中乾兑艮离][甲乙丙丁戊己庚辛壬癸]{1,2}[子丑寅卯辰巳午未申酉戌亥]?$/));
+				const at = text.indexOf('【概览】');
+				expect(at).toBeGreaterThanOrEqual(0);
+				const overview = text.slice(at, text.indexOf('【', at + 1));
+				lines.forEach((ln)=>{
+					expect(overview).toContain(ln);
+					expect(buildDunJiaSnapshotText(dunjia)).toContain(ln);   // 与奇门页逐字同一份
+				});
+				if(showAnZhi){ expect(lines[1]).toMatch(/[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/); }
+			});
+		});
+	});
+
 	it('🔴 农历退回主盘那份(恒真太阳时)而所选不是真太阳时:快照的「时间算法」如实注明;正常时不加', ()=>{
 		const raw = [['天空', '丑', '甲'], ['贵人', '未', '丑'], ['玄武', '戌', '亥'], ['太阴', '巳', '戌']];
 		const fields = buildFields('sanshi-fb', 'Fb', '2026-05-24 15:30:00', '119e19', '26n04');

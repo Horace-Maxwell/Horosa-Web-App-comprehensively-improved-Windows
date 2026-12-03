@@ -8,6 +8,8 @@ import { CHART_DETAIL_DEFAULTS, CHART_DETAIL_OPTIONS, CHART_DETAIL_TABLES } from
 import { loadTongshuSettings } from '../../components/calendar/tongshuStore';
 import { DEFAULT_PD_METHOD, DEFAULT_PD_TIME_KEY, SUPPORTED_PD_PROJECTIONS, PD_PROJECTION_LABELS, SUPPORTED_PD_FRAMES, PD_FRAME_LABELS, PD_SIGNIFICATOR_OPTIONS, PD_PROMISSOR_TYPE_OPTIONS, PD_EXTRA_SETTING_SPECS, pdGeometryApplies } from '../primaryDirectionSync';
 import { presetForSchool as uranianPresetForSchool } from '../../components/germany/UranianSchools';   // 量化盘换派套预设(与页面 changeSchool 同表)
+import { getStoredUranianDisplay } from '../../components/germany/UranianDialStyle';   // 空档随页面存的显示口径(差值表 / 校时事件)
+import { FACTOR_MEANINGS as URANIAN_FACTOR_MEANINGS, factorLabel as uranianFactorLabel } from '../../data/uranianMeanings';
 // 推运 builder 的官方选项常量 + 默认 opts（三分主星 / Balbillus / 关键点）——纯 util，无循环，直接复用。
 import { TRIPLICITY_DEFAULT_OPTS, TRIPLICITY_SYSTEMS, TRIPLICITY_DIVISIONS } from '../triplicityRulers';
 import { NEROMAN_DEFAULTS, NEROMAN_EQUATOR_OPTIONS, BEZZA_DEFAULTS, JAY_DEFAULTS, MICHON_DEFAULTS } from '../directedFigures';
@@ -116,14 +118,13 @@ export const ASTRO_CHART_FIELDS = [
 	{ name: 'underBeamsOrb', label: '日光束外界（偕日相束级恒逐星弧）', type: 'select', default: 17, globalCurrent: ()=>classicalGlobalValue('underBeamsOrb'), group: '古典口径', options: [
 		{ value: 17, label: '17°（1647·默认）' }, { value: 15, label: '15°（较古）' },
 	] },
-	{ name: 'vocMode', label: '空亡口径（全盘月亮空亡判定随之改）', type: 'select', default: 'classic', globalCurrent: ()=>classicalGlobalValue('vocMode'), group: '古典口径', options: [
+	{ name: 'vocMode', label: '空亡口径（盘面月亮状态随之改；卜卦 / 择日判读按所选流派）', type: 'select', default: 'classic', globalCurrent: ()=>classicalGlobalValue('vocMode'), group: '古典口径', options: [
 		{ value: 'classic', label: '无入相即空（1647 · 现行）' }, { value: 'by_orb', label: '容许度 12°30′' },   // 档名与星盘页同
-		{ value: 'by_sign_perfect', label: '本座内须完成（现代）' }, { value: 'by_sign_orb', label: '本座内入容许度（16c）' },
+		{ value: 'by_sign_perfect', label: '本座内须完成（现代）' }, { value: 'by_sign_orb', label: '出座前逼近容许度（16c）' },
 		{ value: 'kenodromia', label: '30° 法（希腊化）' }, { value: 'exempt4', label: '无入相＋四座豁免（中世纪）' },
 	] },
-	{ name: 'vocIncludeOuter', label: '空亡计三王星', type: 'switch', options: ON_OFF, default: 0, globalCurrent: ()=>classicalGlobalValue('vocIncludeOuter'), group: '古典口径',
-		// 与页面 classicalParamSpec enabledWhen 同判据:1647 口径与「四座豁免」档都按 1647 基判,不计三王星
-		showWhen: (d)=>d.vocMode !== undefined && d.vocMode !== 'classic' && d.vocMode !== 'exempt4' },
+	// 六种空亡口径同一目标星集:开 = 天王 / 海王 / 冥王也算解空者(此前 1647 / 四座豁免两档自有其点集、此项不显示)
+	{ name: 'vocIncludeOuter', label: '空亡计三王星（开 = 天王 / 海王 / 冥王也算解空者）', type: 'switch', options: ON_OFF, default: 0, globalCurrent: ()=>classicalGlobalValue('vocIncludeOuter'), group: '古典口径' },
 	{ name: 'fixedStarOrbMode', label: '恒星轨档（汇合恒星 · 恒星触发）', type: 'select', default: 'school', globalCurrent: ()=>classicalGlobalValue('fixedStarOrbMode'), group: '古典口径', options: [
 		{ value: 'school', label: '按流派平轨（默认）' }, { value: 'byMagnitude', label: '按星等' },
 	] },
@@ -244,8 +245,8 @@ const INDIA_DASHA_SEED_OPTIONS_M = [
 	{ value: 'mercury', label: '水星 Mercury' }, { value: 'jupiter', label: '木星 Jupiter' }, { value: 'venus', label: '金星 Venus' },
 	{ value: 'saturn', label: '土星 Saturn' }, { value: 'rahu', label: '罗睺 Rahu' }, { value: 'ketu', label: '计都 Ketu' },
 	{ value: 'asc', label: '上升 Lagna' }, { value: 'bhavaLagna', label: 'Bhava Lagna 命运上升' }, { value: 'horaLagna', label: 'Hora Lagna 时上升' },
-	{ value: 'ghatikaLagna', label: 'Ghati Lagna 漏刻上升' }, { value: 'sreeLagna', label: 'Sree Lagna 吉祥上升' }, { value: 'gulika', label: 'Gulika 土曜子' },
-	{ value: 'maandi', label: 'Maandi 摩底' }, { value: 'dhuma', label: 'Dhuma 烟' }, { value: 'vyatipata', label: 'Vyatipata' },
+	{ value: 'ghatikaLagna', label: 'Ghati Lagna 漏刻上升' }, { value: 'sreeLagna', label: 'Sree Lagna 吉祥上升' }, { value: 'gulika', label: 'Gulika 土曜子(土段中点)' },
+	{ value: 'maandi', label: 'Maandi 摩底(土段起点)' }, { value: 'dhuma', label: 'Dhuma 烟' }, { value: 'vyatipata', label: 'Vyatipata' },
 	{ value: 'parivesha', label: 'Parivesha 晕' }, { value: 'indrachapa', label: 'Indrachapa 虹' }, { value: 'upaketu', label: 'Upaketu' },
 ];
 
@@ -272,7 +273,7 @@ export const INDIA_CHART_FIELDS = [
 	{ name: 'indiaSthiraStart', label: '起座', type: 'select', options: INDIA_STHIRA_START_OPTIONS_M, default: 'lagna', group: '大运' },
 	// 大运起点 / 过运日期 / 年度盘年份:buildFieldObject 已读 record.india{DashaSeed,TransitDate,TajakaYear}、IndiaChart.fieldsToParams 已透传,
 	// 仅 mount schema 此前没暴露 → 用户调不到。默认 moon/空/空 经 prune 丢弃(后端回退 moon/今日/当前年)= 现状零回归;调整则 AI 大运/行运/年度盘快照与盘一致。
-	{ name: 'indiaDashaSeed', label: '起点', type: 'select', options: INDIA_DASHA_SEED_OPTIONS_M, default: 'moon', group: '大运' },
+	{ name: 'indiaDashaSeed', label: '起点（按宿起运的大运从此点所在的宿起;星座大运不取）', type: 'select', options: INDIA_DASHA_SEED_OPTIONS_M, default: 'moon', group: '大运' },
 	{ name: 'indiaTransitDate', label: '过运日期（空=今日）', type: 'date', default: '', group: '行运/年度' },
 	{ name: 'indiaTajakaYear', label: '年度盘年份（太阳回归；空=当前年）', type: 'number', default: '', group: '行运/年度' },
 	// G5/G13:年长与年盘口径进挂载齿轮(默认值经 prune 丢弃 = 现状零回归;改则 AI 快照与盘一致)。
@@ -421,6 +422,8 @@ export const QUERENT_FIELDS = [
 	{ name: 'querentGender', label: '问测人性别', type: 'select', default: 'male', group: '问测人', options: [{ value: 'male', label: '男' }, { value: 'female', label: '女' }], showWhen: (d)=>!!d.querentBirth },
 ];
 
+// 天星择日双轮段:显式出,或跟七政页(空)时都让各项可见(页面在双轮盘式时会出)
+const guolaoElectionWheelOn = (d)=>!!d && d.guolaoElectionWheel !== 0 && d.guolaoElectionWheel !== '0';
 export const GUOLAO_FIELDS = [
 	{ name: 'lifeMode', label: '命度', type: 'select', default: 'asc', group: '命度', storageKey: 'horosaGuolaoLifeMode', recordKey: 'guolaoLifeMode', options: [
 		...GUOLAO_LIFE_MODE_OPTIONS, ...GUOLAO_LIFE_CUSTOM_ZHI_OPTIONS,
@@ -482,6 +485,24 @@ export const GUOLAO_FIELDS = [
 	// 留空 = 此刻。没有存储键(不是本机偏好),只随这一次挂载 / 调用走 record 链
 	{ name: 'guolaoTransitDate', label: '流年日期(空=今日)', type: 'date', default: '', group: '流年', recordKey: 'guolaoTransitDate' },
 	{ name: 'guolaoTransitTime', label: '流年时刻(空=12:00)', type: 'time', default: '', group: '流年', recordKey: 'guolaoTransitTime', showWhen: (d)=>!!d.guolaoTransitDate },
+	// 天星择日双轮(七政页「天星择日」盘式右下双列表):择时时刻 = 上面的流年时刻(页面同一个时刻驱动双轮)。
+	// 空 = 跟七政页:页面停在双轮盘式才出 [天星择日双轮];各项空 = 跟七政页「天星择日」左栏的设置。只随这一次挂载 / 调用走 record 链
+	{ name: 'guolaoElectionWheel', label: '天星择日双轮段', type: 'select', default: '', group: '天星择日', recordKey: 'guolaoElectionWheel', options: [
+		{ value: '', label: '跟七政页盘式(默认)' }, { value: 1, label: '出' }, { value: 0, label: '不出' },
+	] },
+	{ name: 'guolaoEleDynMode', label: '动盘', type: 'select', default: '', group: '天星择日', recordKey: 'guolaoEleDynMode', showWhen: guolaoElectionWheelOn, options: [
+		{ value: '', label: '跟七政页(默认)' }, { value: 'horizon', label: '地平动盘' }, { value: 'quick', label: '黄道动盘' },
+	] },
+	{ name: 'guolaoEleZiZheng', label: '子正', type: 'select', default: '', group: '天星择日', recordKey: 'guolaoEleZiZheng', showWhen: guolaoElectionWheelOn, options: [
+		{ value: '', label: '跟七政页(默认)' }, { value: 'true', label: '正北' }, { value: 'magnetic', label: '磁北' },
+	] },
+	{ name: 'guolaoElePlate', label: '二十四山盘', type: 'select', default: '', group: '天星择日', recordKey: 'guolaoElePlate', showWhen: guolaoElectionWheelOn, options: [
+		{ value: '', label: '跟七政页(默认)' }, { value: 'tian', label: '天盘' }, { value: 'di', label: '地盘' }, { value: 'ren', label: '人盘' },
+	] },
+	{ name: 'guolaoEleLifeMode', label: '立命时刻', type: 'select', default: '', group: '天星择日', recordKey: 'guolaoEleLifeMode', showWhen: guolaoElectionWheelOn, options: [
+		{ value: '', label: '跟七政页(默认)' }, { value: 'sunrise', label: '日出立命' }, { value: 'noon', label: '正午立命' }, { value: 'sunset', label: '日落立命' },
+	] },
+	{ name: 'guolaoEleZuoShan', label: '座山度数(罗盘方位 0–360;空=跟七政页)', type: 'number', default: '', min: 0, max: 359.99, step: 0.5, group: '天星择日', recordKey: 'guolaoEleZuoShan', showWhen: guolaoElectionWheelOn },
 	// 大限年界(公历元旦 / 立春 / 冬至)改 [大限] 段每限的起讫年,快照逐字打印;与定童限同住七政显示偏好罐(per-key 机制盖不住)→ 走记录链。
 	// 档名照七政页左栏;空 = 随七政页的设置(无头重算以七政显示偏好为底)
 	{ name: 'guolaoLimitYearBoundary', label: '大限年界', type: 'select', default: '', group: '命度', recordKey: 'guolaoLimitYearBoundary',
@@ -517,7 +538,7 @@ export const GUOLAO_FIELDS = [
 // 旧注「TNP/中点/orb 是内部常量」已过时:builder 亲读 getStoredUranianDisplay() 的
 // school/orb/orbPersonal/strictFactors/showDeclination/frames/mpCoord → /germany/midpoint,故一并入齿轮
 // (''=随全局显示设置,prune 剪掉零回归;非空经 case 'germany' 组 dispOverride 覆盖)。
-// showDavison/showComposite 依赖 synastryPeople(合盘人名→fieldsAry 查档,内容型)不入齿轮,恒随全局。
+// showDavison/showComposite(组合盘 / 戴维森盘)要先在齿轮给叠盘对象(synastryPartnerId = 命盘档案 id)才显示、才有载体(showWhen)。
 // 量化盘流派预设 → 齿轮四键(值域与页面 changeSchool 同:容许度数值、六宫框 / 严格因子集 0/1)
 export const GERMANY_SCHOOL_PRESET_KEYS = ['orb', 'orbPersonal', 'showHouseFrames', 'strictFactors'];
 
@@ -528,7 +549,33 @@ export function germanySchoolPresetDraft(school){
 
 // 差值表开着(齿轮选「出」或全局显示仓开着)才显示目标年龄 / 太阳弧换算;盘基另在行运时刻给了时显示
 const uranianDiffListOn = (d)=>!!d && (d.showDiffList === 1 || d.showDiffList === '1' || d.showDiffList === true);
+// 「实际会不会出」:空档随页面存的显示口径(快照的合并规则同此 —— uranianGearOverride 只盖给了值的键,
+// 差值表空 = 页面开没开;校时事件空 = 页面「校时」页签存的那几条)。此前只看草稿,页面开着差值表 / 存着校时事件时
+// 齿轮上的「太阳弧换算」「盘基」「差值表目标年龄」被藏起来、随之被剪掉,可快照照样用它们。
+const uranianStoredDisp = ()=>{ try{ return getStoredUranianDisplay() || {}; }catch(_e){ return {}; } };
+const uranianDiffListShown = (d)=>{
+	const v = d ? d.showDiffList : undefined;
+	if(v === '' || v === undefined || v === null){ return !!uranianStoredDisp().showDiffList; }
+	return uranianDiffListOn(d);
+};
+const uranianRectifyShown = (d)=>(!!(d && `${d.rectifyEvents || ''}`.trim()) || (uranianStoredDisp().rectifyEvents || []).some((e)=>e && e.date));
 
+// 量化盘点集类显示开关(键 = 页面显示仓同名键;标签同页面「显示与读数」)。只收快照里有载体的:
+// TNP 关 = 中点表 / 中点相位 / 折叠盘 / 读数 / 各接触段剔除虚星;宿命点开 = 入点集(行星图 / 映点 / 中点列表 / 接触段都算上它)。
+// 映点 / 中点排序表 / 行星图三段正文恒出(AI 完整读盘,页面上的开关只管右栏卡片);和点 / 差距 / 十字指针是指针读数;
+// 扩展映点轴:快照的映点段随显示口径的盘基算、也照页面传扩展轴,但它只在盘基不整除 90° 时才与基本轴有别(uranianDial.extendedAxesDistinct),
+// 齿轮的盘基四档(90 / 45 / 22.5 / 11.25)都整除 90°(360° 等只能在页面上选)—— 放进齿轮拨了正文不变。这七个按「不放无效选项」撤下(techniqueMountSettings.test 锁住)。
+export const URANIAN_DISPLAY_SWITCHES = [
+	['showTnp', 'TNP 虚星'], ['showVertex', '宿命点(Vertex)'],
+];
+// 宇宙生物学流派不用 TNP(后端不算虚星),TNP 档在该派无效 → 收起(与页面「TNP 虚星(本派不用)」同一判据;齿轮流派留空时看页面存的流派)
+const uranianTnpApplies = (d)=>{
+	const s = d && d.school ? d.school : (uranianStoredDisp().school || 'classic');
+	return s !== 'cosmo';
+};
+const uranianPointSwitch = ([name, label], extra)=>({ name, label, type: 'select', default: '', group: '点集', options: [
+	{ value: '', label: '随全局(默认)' }, { value: 1, label: '开' }, { value: 0, label: '关' },
+], ...(extra || {}) });
 export const GERMANY_FIELDS = [
 	// 量化盘页叫「分宫制」(星盘页叫「宫制」),标签随各自的页
 	...ASTRO_CHART_FIELDS.filter((f)=>['hsys', 'zodiacal', 'siderealAyanamsa', 'virtualPointReceiveAsp'].includes(f.name)).map((f)=>(f.name === 'hsys' ? { ...f, label: '分宫制' } : f)),
@@ -550,9 +597,6 @@ export const GERMANY_FIELDS = [
 	{ name: 'showHouseFrames', label: '六宫框', type: 'select', default: '', group: '量化盘', options: [
 		{ value: '', label: '随流派 / 全局（默认）' }, { value: 1, label: '开' }, { value: 0, label: '关' },
 	] },
-	{ name: 'showEastPoint', label: '东点（六宫框关时才独立生效；开六宫框恒含东点）', type: 'select', default: '', group: '量化盘', options: [   /* AstroMidpoint frames = showHouseFrames!==false || showEastPoint */
-		{ value: '', label: '随全局（默认）' }, { value: 1, label: '开' }, { value: 0, label: '关' },
-	] },
 	// 中点坐标(同行星中点页下拉):赤经 / 赤纬才让后端另算坐标中点,快照多出「中点坐标」段;黄经 = 不下发 = 现状
 	{ name: 'mpCoord', label: '中点坐标', type: 'select', default: '', group: '量化盘', options: [
 		{ value: '', label: '随全局（默认）' }, { value: 'lon', label: '黄经' }, { value: 'ra', label: '赤经' }, { value: 'decl', label: '赤纬' },
@@ -565,15 +609,41 @@ export const GERMANY_FIELDS = [
 	{ name: 'showDiffList', label: '差值表(太阳弧到期)', type: 'select', default: '', group: '时间层', options: [
 		{ value: '', label: '随全局(默认)' }, { value: 1, label: '出' }, { value: 0, label: '不出' },
 	] },
-	{ name: 'diffTargetAge', label: '差值表目标年龄(岁;空=随全局)', type: 'number', default: '', min: 0, max: 120, step: 1, group: '时间层', showWhen: uranianDiffListOn },
-	{ name: 'saKey', label: '太阳弧换算', type: 'select', default: '', group: '时间层', showWhen: uranianDiffListOn, options: [
+	{ name: 'diffTargetAge', label: '差值表目标年龄(岁;空=随全局)', type: 'number', default: '', min: 0, max: 120, step: 1, group: '时间层', showWhen: uranianDiffListShown },
+	// 太阳弧速率两处消费:差值表的到期年龄、校时预览推进 MC / Asc(AstroMidpoint rectificationHits)—— 两者任一要出就得给这一项
+	{ name: 'saKey', label: '太阳弧换算', type: 'select', default: '', group: '时间层', showWhen: (d)=>uranianDiffListShown(d) || uranianRectifyShown(d), options: [
 		{ value: '', label: '随全局(默认均日弧)' }, { value: 'naibod', label: '均日弧(0°59′08″/年)' }, { value: 'oneDeg', label: '1°/年' }, { value: 'cardan', label: '59′12″/年' },
 	] },
 	// 图形星历:给了区间才出 [图形星历] 段(页面「图形星历」页签同一取数;行运折叠线与本命参考线的交点日)
 	{ name: 'ephemStart', label: '图形星历起(空=不出图形星历段)', type: 'date', default: '', blankFollowsBaseline: true, group: '时间层' },
 	{ name: 'ephemEnd', label: '图形星历止(与起点相隔 ≤366 天)', type: 'date', default: '', blankFollowsBaseline: true, group: '时间层', showWhen: (d)=>!!(d && `${d.ephemStart || ''}`.trim()) },
-	{ name: 'dialBase', label: '盘基', type: 'select', default: '', group: '时间层', showWhen: (d)=>uranianDiffListOn(d) || !!(d && `${d.transitAt || ''}`.trim()) || !!(d && `${d.ephemStart || ''}`.trim()), options: [
+	// 次限推运(一天 = 一年;与页面「次限推运」环 / 星运推运页同一出口):给了推至时刻才出 [次限推运接触] 段
+	{ name: 'progressedAt', label: '次限推运推至(空=不出次限推运段)', type: 'datetime', default: '', blankFollowsBaseline: true, group: '时间层' },
+	// 盘基:行星图 / 映点两段恒按它算(与页面右栏同),公式求解 / 差值表 / 校时 / 行运 / 推运 / 叠盘接触 / 图形星历也按它 —— 恒有载体,恒显示
+	// (此前只在时间层那几项给了值时才显示;快照钉死 90° 的那两段改随显示口径后,不给时间层也有作用)
+	{ name: 'dialBase', label: '盘基(行星图 / 映点 / 公式求解 / 时间层各段)', type: 'select', default: '', group: '量化盘', options: [
 		{ value: '', label: '随全局(默认 90°)' }, { value: 90, label: '90°' }, { value: 45, label: '45°' }, { value: 22.5, label: '22.5°' }, { value: 11.25, label: '11.25°' },
+	] },
+	// 点集(快照的点集随之增减;东点 / 宿命点开 = 入点集,黄经随六宫框回包取,六宫框关着也会去取):空 = 随全局显示口径
+	uranianPointSwitch(URANIAN_DISPLAY_SWITCHES[0], { showWhen: uranianTnpApplies }),
+	{ name: 'showEastPoint', label: '东点(赤道上升)', type: 'select', default: '', group: '点集', options: [
+		{ value: '', label: '随全局（默认）' }, { value: 1, label: '开' }, { value: 0, label: '关' },
+	] },
+	uranianPointSwitch(URANIAN_DISPLAY_SWITCHES[1]),
+	// 公式求解(页面「公式求解」卡):敏感点公式与聚焦因子;盘基 / 容许度同上
+	{ name: 'formula', label: '敏感点公式(如 日+月−火;空=不求解)', type: 'text', default: '', maxLength: 120, group: '公式求解' },
+	{ name: 'focusFactor', label: '聚焦因子(公式命中与行星图只留含它的项)', type: 'select', default: '', group: '公式求解', options: [
+		{ value: '', label: '不筛(默认)' }, ...Object.keys(URANIAN_FACTOR_MEANINGS).map((id)=>({ value: id, label: uranianFactorLabel(id) })),
+	] },
+	// 校时(页面「校时」页签的待校事件):每行「事件名@YYYY-MM-DD」或「事件名@YYYY-MM-DD@类别」(类别:婚姻 / 生育 / 事业 / 迁居 / 丧亲 / 意外 / 其他),分号或换行分隔
+	{ name: 'rectifyEvents', label: '校时事件(事件名@YYYY-MM-DD;分号分隔;空=随本页校时页签,页面也没有 = 不出)', type: 'text', default: '', maxLength: 600, group: '校时' },
+	// 合盘叠加(页面「叠盘」):对方取命盘库档案;组合盘 / 戴维森盘开了才进快照(快照段名 [组合盘] [戴维森盘],页面环同名)
+	{ name: 'synastryPartnerId', label: '叠盘对象(命盘档案 id;空=不叠)', type: 'text', default: '', maxLength: 80, group: '合盘叠加' },
+	{ name: 'showComposite', label: '组合盘', type: 'select', default: '', group: '合盘叠加', showWhen: (d)=>!!(d && `${d.synastryPartnerId || ''}`.trim()), options: [
+		{ value: '', label: '随全局(默认)' }, { value: 1, label: '开' }, { value: 0, label: '关' },
+	] },
+	{ name: 'showDavison', label: '戴维森盘', type: 'select', default: '', group: '合盘叠加', showWhen: (d)=>!!(d && `${d.synastryPartnerId || ''}`.trim()), options: [
+		{ value: '', label: '随全局(默认)' }, { value: 1, label: '开' }, { value: 0, label: '关' },
 	] },
 ];
 
@@ -587,7 +657,8 @@ export const TRIPLICITY_FIELDS = [
 		baselineRecordKey: 'triplicity',
 		globalCurrent: ()=>{ const v = classicalGlobalValue('triplicity'); return TRIPLICITY_SYSTEMS[v] ? v : undefined; },
 		options: Object.keys(TRIPLICITY_SYSTEMS).map((k)=>({ value: k, label: TRIPLICITY_SYSTEMS[k] })) },
-	{ name: 'division', label: '划分法', type: 'select', default: TRIPLICITY_DEFAULT_OPTS.division, group: '划分',
+	// 只有多罗特三主有三分 / 两分之别(托勒密二主无共主,恒两分):别的体系下不出这一项
+	{ name: 'division', label: '划分法', type: 'select', default: TRIPLICITY_DEFAULT_OPTS.division, group: '划分', when: { system: 'Dorothean' },
 		options: Object.keys(TRIPLICITY_DIVISIONS).map((k)=>({ value: k, label: TRIPLICITY_DIVISIONS[k] })) },
 	{ name: 'lifespan', label: '寿命基准（岁）', type: 'number', default: TRIPLICITY_DEFAULT_OPTS.lifespan, min: 30, max: 120, group: '划分' },
 ];
@@ -732,7 +803,7 @@ const AI_LEVEL_IDX_FIELDS = (l1Label)=>[
 ];
 
 export const ZODIAL_RELEASE_FIELDS = [
-	{ name: 'basePoint', label: '推运基点', type: 'select', default: ZR_BASE_POINTS[0], group: '基点',
+	{ name: 'basePoint', label: '起算点', type: 'select', default: ZR_BASE_POINTS[0], group: '起算点',
 		options: ZR_BASE_POINTS.map((p)=>({ value: p, label: AstroText.AstroTxtMsg[p] || p })) },   // 显示名与页面同(中文名,不露英文键)
 	{ name: 'aiMode', label: '输出范围', type: 'select', default: (ZR_AI_MODES[0] || {}).value, group: '输出', options: ZR_AI_MODES },
 	...AI_LEVEL_IDX_FIELDS('一级时段序号(第一段填 0;输出到二~四级时用来定位)'),
@@ -743,19 +814,19 @@ export const ZODIAL_RELEASE_FIELDS = [
 export const DECENNIALS_FIELDS = [
 	{ name: 'startMode', label: '起运主星', type: 'select', default: (DECENNIALS_START_MODES[0] || {}).value, group: '起运', options: DECENNIALS_START_MODES },
 	{ name: 'orderType', label: '分配次序', type: 'select', default: (DECENNIALS_ORDER_TYPES[0] || {}).value, group: '起运', options: DECENNIALS_ORDER_TYPES },
-	{ name: 'dayMethod', label: '日限体系', type: 'select', default: (DECENNIALS_DAY_METHODS[0] || {}).value, group: '起运', options: DECENNIALS_DAY_METHODS },
+	{ name: 'dayMethod', label: '日限体系（只改第 3 层日限;输出范围到第 3 层才看得出）', type: 'select', default: (DECENNIALS_DAY_METHODS[0] || {}).value, group: '起运', options: DECENNIALS_DAY_METHODS },
 	{ name: 'calendarType', label: '时间口径', type: 'select', default: (DECENNIALS_CALENDAR_TYPES[0] || {}).value, group: '起运', options: DECENNIALS_CALENDAR_TYPES },
 	{ name: 'aiMode', label: '输出范围', type: 'select', default: (DECENNIALS_AI_MODES[0] || {}).value, group: '输出', options: DECENNIALS_AI_MODES },
 	...AI_LEVEL_IDX_FIELDS('一级时段序号(第一段填 0)'),
 ];
 
 // 推运·行星弧（planetary arc）：弧源(7 星) + 目标时刻 + 容许度。
-// builder buildPlanetaryArcSnapshotText(chartObj,opts) 加 opts。默认 月亮/空(→today)/1 === 无头现状。
+// builder buildPlanetaryArcSnapshotText(chartObj,opts) 加 opts。默认 月亮 / 空(→ 明天此刻)/ 1 === 无头现状。
 export const PLANETARY_ARC_FIELDS = [
 	{ name: 'arcSource', label: '弧源天体（月亮弧 / 行星弧）', type: 'select', default: ARC_SOURCES[0], group: '弧源',
 		options: ARC_SOURCES.map((p)=>({ value: p, label: AstroText.AstroTxtMsg[p] || p })) },
-	// P4：目标时刻改 datetime picker（空显示「此刻/今日」但 default 恒 ''，不破 prune）。
-	{ name: 'targetDatetime', label: '目标时刻(空=今日)', type: 'datetime', default: '', group: '弧源' },
+	// 目标时刻改 datetime picker（default 恒 ''，不破 prune）。空 = 明天此刻:与行星弧页构造期缺省同律(regenChart 的 nowFallback)。
+	{ name: 'targetDatetime', label: '目标时刻(空=明天此刻,同页面缺省)', type: 'datetime', default: '', group: '弧源' },
 	// 档位与页面同一份(弧类:不列「双星容许度相加除以2」,与 1° 同结果)
 	{ name: 'asporb', label: '行运星与本命星交角容许度', type: 'select', default: 1, normalize: (v)=>Number(v), options: directionAsporbOptions(true), group: '弧源', globalCurrent: ()=>{ try{ return require('../../components/astro/AstroExtraCommon').transitOrbDefault(); }catch(e){ return 1; } } },   // 基线随全局 transitOrb
 	// 南北交逆移:页面有、Python 也读,此前挂载表达不了(缺省关=无头现状零回归)。
@@ -785,7 +856,7 @@ export const PERSIAN_DIRECTED_FIELDS = [
 // 推运·恒星推运（vedic）/ 赤纬推运（jayne）：目标日期 + 时刻。
 // builder buildVedicProgSnapshotText / buildJaynesProgSnapshotText 加 opts。默认 空(→today)/空(→12:00) === 无头现状。
 export const PROG_TARGET_FIELDS = [
-	// P4：目标日期/时刻改 date/time picker（空显示「今日/此刻」但 default 恒 ''，不破 prune）。
+	// 目标日期/时刻改 date/time picker（空显示「今日/此刻」但 default 恒 ''，不破 prune）。
 	{ name: 'targetDate', label: '目标日期(空=今日)', type: 'date', default: '', group: '目标' },
 	{ name: 'targetTime', label: '时间(空=12:00:00)', type: 'time', default: '', group: '目标' },
 	// 小推运月长(vedicprog/jaynesprog 共用):AstroVedic/JaynesProgressions:32 读 opts.minorVariant 进重算请求,改推运盘月长换算口径(引擎原值/朔望月/恒星月)。
@@ -802,7 +873,7 @@ export const PROG_TARGET_FIELDS = [
 // 目标时刻型 5 法（小限/太阳弧/太阳返照/月亮返照/流年）：共用 buildPredictivePeriodSnapshot(chartObj,key,opts)。
 // 默认 datetime 空(→此刻) / tmType 'y' / asporb 1 / nodeRetrograde 0 === builder 现状。returns 另加 异地 dirLat/dirLon。
 export const PREDICTIVE_PERIOD_BASE_FIELDS = [
-	// P4：目标时刻改 datetime picker（空显示「此刻」但 default 恒 ''，不破 prune）。
+	// 目标时刻改 datetime picker（空显示「此刻」但 default 恒 ''，不破 prune）。
 	{ name: 'datetime', label: '目标时刻(空=此刻)', type: 'datetime', default: '', group: '目标' },
 	// 「步进 tmType」已撤:页面/无头请求体恒送 'y',Java 不转发、Python 零消费,是全链死开关(不放无效选项)。
 	// 档位与页面同一份;太阳弧走弧类口径(不列「双星容许度相加除以2」),见 solararc 条目

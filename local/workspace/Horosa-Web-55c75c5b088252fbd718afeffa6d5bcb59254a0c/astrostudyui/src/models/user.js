@@ -1,8 +1,9 @@
 import { Modal, message } from 'antd';
 import * as service from '../services/user';
 import DateTime from '../components/comp/DateTime';
+import { parseDateTimeParts } from '../utils/dateTimeParse';
 import { DefLat, DefLon, DefGpsLat, DefGpsLon, } from '../utils/constants';
-import { getPagedLocalCharts, upsertLocalChart, removeLocalChart, listLocalCharts, getLocalChart } from '../utils/localcharts';
+import { getPagedLocalCharts, upsertLocalChart, removeLocalChart, listLocalCharts, getLocalChart, touchLocalChart } from '../utils/localcharts';
 import { recordChangeAffectsCast } from '../utils/localRecordStore';
 import { DAY_BOUNDARY_LOCKS_RELEASED } from '../utils/dayBoundaryLock';
 import { recordStorePersisted } from '../utils/recordStoreNotice';
@@ -10,7 +11,7 @@ import { recordStorePersisted } from '../utils/recordStoreNotice';
 import { captureNonDefaultTechniqueFields, markFieldsCaptured } from '../utils/recordFieldsRestore';
 import { captureZiweiRecordSettings } from '../utils/ziweiRecordSettings';
 import { withNewChartDefaults, captureNewChartDefaults } from '../utils/newChartCapture';
-import { getPagedLocalCases, upsertLocalCase, removeLocalCase, getCaseTypeMeta, getLocalCase } from '../utils/localcases';
+import { getPagedLocalCases, upsertLocalCase, removeLocalCase, getCaseTypeMeta, getLocalCase, touchLocalCase } from '../utils/localcases';
 import { caseRecordFieldsPatch, parseCaseRecordDivTime, parseCaseDivTimeInto, caseLoadNotices, casePlaceGroup } from '../utils/kentangCaseSave';
 import { warnIfSessionOnly, noticeDeleteResult, clearCurrentCaseIn, reloadCurrentCaseFromStore, detachCurrentChartIn } from './user/recordHelpers';
 import { newEmptyChartFields, newEmptyCaseFields } from './user/emptyFields';
@@ -42,6 +43,8 @@ export default {
 		// 显式载入的那条事盘的 cid(与 caseApplySeq 同一次写,只由 applyCase 写)。读档去重键只认它(kentangCaseSave.caseRestoreKey):
 		// 编辑 / 存为事盘 / 保存编辑也会换掉 currentCase,但那不是载入,各技法页不据此还原
 		appliedCaseCid: null,
+		// 删除时从工作区脱开的那张命盘的 cid(从回收站恢复它时据此重新接上;见 recordHelpers.detachCurrentChartIn)
+		detachedChartCid: null,
 		// 当前事盘的原样记录(setCurrentCase 派发进来的那条):表单字段形态的 currentCase 不带记录顶层的口径键(时间算法等),
 		// 补取 / 宿主覆盖层按它与载入事盘走同一份映射(kentangCaseSave.caseRecordFieldsPatch)
 		currentCaseRecord: null,
@@ -313,9 +316,14 @@ export default {
 					chart.group.value = null;
 				}
 			}
-			// 八个技法批注槽表单里看不见:只有「存为命盘」(把当前这张另存)才带上;「新增命盘」/ 列表「添加星盘」/
+			// 八个技法批注槽表单里看不见:只有「存为命盘」(把当前这张另存)才带上;「新增命盘」/ 列表「添加命盘」/
 			// 其它技法「保存为命盘」录的是另一个人或另一件事,此前也把刚载入那张盘的批注悄悄抄进新记录。
 			if(values && values.fromCurrent){
+				// 「存为命盘」= 把当前所见原样另存:性别 / 姓名 / 出生地 / 精确经纬也带上
+				// (此前只抄了时间与经纬串,表单里性别成了「未知」—— 原样存下去八字大运方向、紫微排法全跟着变)
+				['gender', 'name', 'pos', 'gpsLat', 'gpsLon'].forEach((k)=>{
+					if(fld[k] && fld[k].value !== undefined && fld[k].value !== null && chart[k]){ chart[k].value = fld[k].value; }
+				});
 				chart.memo74.value = fld.memo74.value;
 				chart.memoBaZi.value = fld.memoBaZi.value;
 				chart.memoZiWei.value = fld.memoZiWei.value;
@@ -398,7 +406,11 @@ export default {
 
 		},
 
-		*setCurrentChart({ payload: values }, { call, put }){
+		*setCurrentChart({ payload: values, opened }, { call, put }){
+			// 使用足迹(lastOpenedAt / openCount;不动 updateTime 与排序):底栏「当前盘 ▾」的最近打开按它排。
+			// 只记用户 / AI 明确的「打开这张盘」(派发时带 opened: true:列表点选、底栏换盘、外部 AI 载入);
+			// 存盘后回设、别的窗口改了档的同步重载都不记 —— 否则两个窗口互相触发写库、来回不停
+			if(opened === true && values && values.cid){ try{ touchLocalChart(`${values.cid}`); }catch(e){ /* 足迹丢了无害 */ } }
 			let tm = new DateTime();
 			tm.setZone(values.zone);
 			let chart = newEmptyChartFields();
@@ -671,7 +683,7 @@ export default {
 			});
 		},
 
-		*addCase({ payload: values }, { call, put }){
+		*addCase({ payload: values }, { call, put, select }){
 			const param = {
 				...values,
 			};
@@ -688,12 +700,12 @@ export default {
 					type: 'setCurrentCase',
 					payload: rec,
 				});
-				yield put({
-					type: 'astro/openDrawer',
-					payload: {
-						key: 'caselist',
-					},
-				});
+				// 从技法页「存为事盘」来的:存完关掉表单、留在盘面上(此前接着弹出事盘列表,把刚起的盘整个盖住),用一句提示说存到哪了;
+				// 从事盘列表里「添加起课」来的:存完回到列表
+				const returnTo = yield select((s)=>(s.astro ? s.astro.caseAddReturnTo : null));
+				if(returnTo === 'caselist'){ yield put({ type: 'astro/openDrawer', payload: { key: 'caselist' } }); }
+				else{ yield put({ type: 'astro/closeDrawer', payload: {} }); }
+				try{ if(recordStorePersisted('case')){ message.success(`已存为事盘${rec && rec.event ? `:「${rec.event}」` : ''}(底栏「当前这一课 ▾」或事盘列表里可回看)`); } }catch(e){ /* 无界面环境 */ }
 			}catch(e){
 				Modal.error({
 					title: '事盘保存失败',
@@ -765,6 +777,24 @@ export default {
 			}
 		},
 
+		// 回收站恢复:恢复的正是删除时脱开的当前命盘(同一个 cid,不是按副本恢复的)→ 重新接上(盘面就是它,不重排)
+		*reattachRestoredChart({ payload }, { put, select }){
+			const detached = yield select((s)=>(s.user ? s.user.detachedChartCid : null));
+			const cur = yield select((s)=>(s.user ? s.user.currentChart : null));
+			const rec = payload && payload.record;
+			if(!detached || !rec || `${rec.cid}` !== `${detached}`){ return; }
+			// 工作区还停在脱开的那张上(没存 cid、名字与出生时刻都对得上)才接;之后换过盘 / 新建过盘的不动
+			const v = (k)=>(cur && cur[k] && cur[k].value !== undefined && cur[k].value !== null ? cur[k].value : '');
+			const birthText = (b)=>{
+				if(b && typeof b.format === 'function'){ b = b.format('YYYY-MM-DD HH:mm'); }
+				const p = parseDateTimeParts(`${b || ''}`);
+				return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}` : '';
+			};
+			if(v('cid') || `${v('name')}` !== `${rec.name || ''}` || birthText(v('birth')) !== birthText(rec.birth)){ return; }
+			yield put({ type: 'save', payload: { detachedChartCid: null } });
+			yield put({ type: 'setCurrentChart', payload: { ...rec, skipFetchByChartData: true } });
+		},
+
 		*applyCase({ payload: values }, { call, put, select }){
 			// 🔴 先自增「显式载入代次」再设 currentCase:代次进 caseVersion(kentangCaseSave.js),
 			// 各技法的读档去重守卫据此认出「这是用户又点了一次记录」,从而必定重新还原 ——
@@ -772,6 +802,8 @@ export default {
 			// 载入的 cid 与代次同一次写(读档去重键 caseRestoreKey 只认这两项)
 			const prevSeq = yield select((s)=>(s.user && s.user.caseApplySeq) || 0);
 			const appliedCid = values && values.cid !== undefined && values.cid !== null && values.cid !== '' ? `${values.cid}` : null;
+			// 使用足迹(不动 updateTime 与排序):底栏「当前这一课 ▾」的最近打开按它排;所有载入事盘的路都经这里,只在这里记;写失败静默
+			if(appliedCid){ try{ touchLocalCase(appliedCid); }catch(e){ /* 足迹丢了无害 */ } }
 			yield put({
 				type: 'save',
 				payload: { caseApplySeq: prevSeq + 1, appliedCaseCid: appliedCid },
@@ -1007,7 +1039,7 @@ export default {
 		},
 
 		*addLocalChartQuiet({ payload: values }, { put }){
-			// 静默入库(名人库「加入命盘」等场景):不弹「星盘列表」抽屉、不导航,仅落库 + 刷新列表 state。
+			// 静默入库(名人库「加入命盘」等场景):不弹「命盘列表」抽屉、不导航,仅落库 + 刷新列表 state。
 			// addChart 面向保存表单(打开列表抽屉且birth 为 DateTime(带符号年,BC/五位年安全));此处 payload.birth 多为字符串
 			// ("YYYY-MM-DD HH:mm:ss"),upsertLocalChart/buildLocalChartRecord 本就容忍字符串,直接落库。
 			// 回值:'persisted' 已落盘 / 'session' 只在本次运行有效 / false 没写进(配额满)。

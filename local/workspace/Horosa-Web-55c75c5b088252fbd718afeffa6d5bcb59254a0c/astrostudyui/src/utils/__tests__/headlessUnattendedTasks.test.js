@@ -40,6 +40,20 @@ describe('① 工具面:只读 + 提议', ()=>{
 		const r = await reg.runTool('create_chart_record', { name: 'x', birth: '2000-01-01 12:00' }, { origin: 'scheduled' });
 		expect([r.ok, r.code, r.message]).toEqual([false, 'E_APPROVAL_DENIED', UNATTENDED_DENY_MESSAGE]);
 	});
+	it('🔴 按真实来源取目录(定时 / 目标):档案类提议与查提案都在、调得到;内容类提议(模版 / 技能包 / 个人口径 / 记忆)不在', async ()=>{
+		const reg = await unattendedRegistry();
+		for(const origin of ['scheduled', 'goal']){
+			const names = reg.exportToolManifest({ origin }).map((t)=>t.name);
+			expect(names).toEqual(expect.arrayContaining(['propose_record_edit', 'propose_record_archive', 'propose_record_unlink', 'propose_record_recover', 'list_proposals', 'list_records']));
+			['propose_template', 'propose_skill_pack', 'propose_persona_text', 'propose_memory', 'create_chart_record'].forEach((n)=>expect(names).not.toContain(n));
+			// 调得到:参数不对回的是参数 / 档案层面的错,不是「这件工具对这个来源不开放」
+			const r = await reg.runTool('propose_record_archive', { recordId: 'local-不存在' }, { origin });
+			expect(r.ok).toBe(false); expect(r.code).not.toBe('E_TOOL_DISABLED'); expect(r.code).not.toBe('E_APPROVAL_DENIED');
+			const c = await reg.runTool('propose_template', { title: 'x', content: 'y' }, { origin });
+			expect([c.ok, c.code]).toEqual([false, 'E_TOOL_DISABLED']);
+		}
+		expect(UNATTENDED_DENY_MESSAGE).toContain('propose_record_*');
+	});
 });
 
 describe('② 审批与 ③ 模型门', ()=>{

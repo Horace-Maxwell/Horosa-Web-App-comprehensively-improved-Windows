@@ -16,10 +16,10 @@ export const PROPOSALS_KEY = 'horosa.ai.agent.proposals.v1';
 export const PROPOSALS_MAX = 200;
 export const PROPOSALS_PENDING_MAX = 50;
 export const PROPOSAL_EVENT = 'horosa:agent-proposals-changed';
-export const PROPOSAL_KINDS = ['record-edit', 'record-archive', 'record-unlink', 'record-restore', 'template-new', 'skill-new', 'persona-text'];
+export const PROPOSAL_KINDS = ['record-edit', 'record-archive', 'record-unlink', 'record-restore', 'template-new', 'template-edit', 'skill-new', 'persona-text'];
 // 内容类提案:模版 / 技能包 / 个人口径是系统指令的一部分,外部写入一律过人;不挂在某张档案上(store:'ai')。
 // 采纳 / 撤销采纳要写 IndexedDB,返回承诺(档案类照旧同步)
-export const PROPOSAL_CONTENT_KINDS = ['template-new', 'skill-new', 'persona-text'];
+export const PROPOSAL_CONTENT_KINDS = ['template-new', 'template-edit', 'skill-new', 'persona-text'];
 const isContent = (k)=>PROPOSAL_CONTENT_KINDS.indexOf(k) >= 0;
 export const PROPOSAL_STATUSES = ['pending', 'accepted', 'rejected', 'conflict', 'reverted'];
 // 可提议修改的字段(命盘 / 事盘各一张白名单;身份、生命周期、内核与盘面载荷字段一律不在)
@@ -112,6 +112,8 @@ export function addProposal(p){
 		// 内容类:changes 原样带(工具层已规整),个人口径另记提议时的原文
 		Object.assign(changes, x.changes || {});
 		if(x.kind === 'persona-text'){ before.text = `${(x.before && x.before.text) || ''}`; }
+		// 改已有模版:记提议时的原样(名称 / 格式 / 正文 / 更新时间),采纳时据此判「提议后有没有被改过」,撤销采纳时据此还原
+		if(x.kind === 'template-edit'){ Object.assign(before, x.before || {}); }
 	}
 	const rec = {
 		id: `prop-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
@@ -173,8 +175,35 @@ async function acceptContentProposal(p){
 			writePersona({ text: p.changes.text });
 			return { ok: true, proposal: patch(p.id, { status: 'accepted', decidedAt: nowIso() }) };
 		}
+		if(p.kind === 'template-edit'){
+			const cur = await getStoreRecord(AI_ANALYSIS_STORES.templates, p.recordId);
+			if(!cur){ return { ok: false, code: 'E_RECORD_NOT_FOUND', message: '要改的模版已不在' }; }
+			if(`${cur.updatedAt || ''}` !== `${(p.before || {}).updatedAt || ''}`){
+				patch(p.id, { status: 'conflict', decidedAt: nowIso(), conflictFields: ['instructionText'] });
+				return { ok: false, code: 'E_PROPOSAL_CONFLICT', message: '模版在提议后已被改过,未采纳' };
+			}
+			const c = p.changes || {};
+			const format = c.format === 'json' ? 'json' : (c.format === 'text' ? 'text' : (cur.format || 'text'));
+			const next = { ...cur, name: c.name || cur.name, format,
+				instructionText: c.instructionText !== undefined ? `${c.instructionText}` : (cur.instructionText || ''),
+				jsonSchema: c.jsonSchema !== undefined ? `${c.jsonSchema}` : (cur.jsonSchema || ''),
+				exampleInput: c.exampleInput !== undefined ? `${c.exampleInput}` : (cur.exampleInput || ''),
+				exampleOutput: c.exampleOutput !== undefined ? `${c.exampleOutput}` : (cur.exampleOutput || ''),
+				activeVersionId: null, updatedAt: now };
+			next.content = format === 'text' ? next.instructionText : next.jsonSchema;
+			const saved = await putStoreRecord(AI_ANALYSIS_STORES.templates, next, 'template');
+			const { template, version } = await ensureTemplateVersion(saved);   // 改完留一个新版本(与页面里编辑保存一样)
+			return { ok: true, proposal: patch(p.id, { status: 'accepted', decidedAt: nowIso(), createdUpdatedAt: template.updatedAt, createdVersionId: version ? version.id : '', prevVersionId: cur.activeVersionId || '',
+				prevFull: { name: cur.name || '', format: cur.format || 'text', instructionText: cur.instructionText || '', jsonSchema: cur.jsonSchema || '', exampleInput: cur.exampleInput || '', exampleOutput: cur.exampleOutput || '', content: cur.content || '' } }) };
+		}
 		if(p.kind === 'template-new'){
 			const text = `${p.changes.instructionText || ''}`;
+			const c = p.changes || {};
+			if(c.format === 'json'){
+				const saved = await putStoreRecord(AI_ANALYSIS_STORES.templates, { name: c.name, format: 'json', instructionText: text, content: `${c.jsonSchema || ''}`, jsonSchema: `${c.jsonSchema || ''}`, exampleInput: `${c.exampleInput || ''}`, exampleOutput: `${c.exampleOutput || ''}`, createdBy: 'ai-proposal', createdAt: now, updatedAt: now }, 'template');
+				const { template } = await ensureTemplateVersion(saved);
+				return { ok: true, proposal: patch(p.id, { status: 'accepted', decidedAt: nowIso(), createdId: template.id, createdUpdatedAt: template.updatedAt }) };
+			}
 			const saved = await putStoreRecord(AI_ANALYSIS_STORES.templates, { name: p.changes.name, format: 'text', instructionText: text, content: text, jsonSchema: '', exampleInput: '', exampleOutput: '', createdBy: 'ai-proposal', createdAt: now, updatedAt: now }, 'template');
 			const { template } = await ensureTemplateVersion(saved);
 			return { ok: true, proposal: patch(p.id, { status: 'accepted', decidedAt: nowIso(), createdId: template.id, createdUpdatedAt: template.updatedAt }) };
@@ -189,6 +218,16 @@ async function revertContentProposal(p){
 		if(p.kind === 'persona-text'){
 			if(`${readPersona().text || ''}` !== `${p.changes.text || ''}`){ return { ok: false, code: 'E_UNDO_RECORD_CHANGED', message: '采纳后个人口径又被改过,不自动撤销' }; }
 			writePersona({ text: (p.before || {}).text || '' });
+			return { ok: true, proposal: patch(p.id, { status: 'reverted', revertedAt: nowIso() }) };
+		}
+		if(p.kind === 'template-edit'){
+			// 模版还是采纳时写成的样子才换回原样(连同采纳时新留的那个版本一起撤)
+			const cur = await getStoreRecord(AI_ANALYSIS_STORES.templates, p.recordId);
+			if(!cur){ return { ok: false, code: 'E_RECORD_NOT_FOUND', message: '这个模版已不在' }; }
+			if(`${cur.updatedAt || ''}` !== `${p.createdUpdatedAt || ''}`){ return { ok: false, code: 'E_UNDO_RECORD_CHANGED', message: '采纳后模版又被改过,不自动撤销' }; }
+			const back = p.prevFull || {};
+			await putStoreRecord(AI_ANALYSIS_STORES.templates, { ...cur, ...back, activeVersionId: p.prevVersionId || null, updatedAt: nowIso() }, 'template');
+			if(p.createdVersionId){ await deleteStoreRecord(AI_ANALYSIS_STORES.templateVersions, p.createdVersionId); }
 			return { ok: true, proposal: patch(p.id, { status: 'reverted', revertedAt: nowIso() }) };
 		}
 		const store = p.kind === 'template-new' ? AI_ANALYSIS_STORES.templates : AI_ANALYSIS_STORES.bundles;

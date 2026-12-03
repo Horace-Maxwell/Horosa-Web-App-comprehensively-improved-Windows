@@ -25,8 +25,8 @@ describe('拆成子模块的大文件 · 登记表合同', ()=>{
 			'components/guazhan/GuaZhanMain.js', 'components/guolao/GuoLaoChartMain.js', 'components/guolao/GuoLaoMoiraWheel.js', 'components/jieqi/JieQiChartsMain.js', 'components/jinkou/JinKouCalc.js',
 			'components/jinkou/JinKouMain.js', 'components/kinastro/KinAstroMain.js', 'components/lrzhan/LiuRengMain.js', 'components/mundane/MundaneMain.js', 'components/planetarium/PlanetariumBabylon.js',
 			'components/sanshi/SanShiUnitedMain.js', 'components/tarot/TarotMain.js', 'components/tongshefa/TongSheFaMain.js', 'components/xq-ui/styles.less', 'components/ziwei/ZiWeiMain.js',
-			'constants/AstroConst.js', 'layouts/app.less', 'models/astro.js', 'models/user.js', 'pages/index.js', 'utils/aiAnalysisContext.js', 'utils/aiAnalysisStore.js', 'utils/aiExport.js', 'utils/astroAiSnapshot.js', 'utils/localRecordStore.js',
-			'utils/techniqueMountSettings.js',
+			'constants/AstroConst.js', 'layouts/app.less', 'models/astro.js', 'models/user.js', 'pages/index.js', 'utils/aiAnalysisContext.js', 'utils/aiAnalysisStore.js', 'utils/aiExport.js', 'utils/astroAiSnapshot.js', 'utils/baziLunarLocal.js', 'utils/localRecordStore.js',
+			'utils/techniqueMountSettings.js', 'utils/unifiedBackup.js',
 		]);
 	});
 

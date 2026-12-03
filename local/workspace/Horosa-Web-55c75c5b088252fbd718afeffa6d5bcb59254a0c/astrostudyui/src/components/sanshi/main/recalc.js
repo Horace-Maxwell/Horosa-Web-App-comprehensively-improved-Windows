@@ -7,7 +7,7 @@ import { castSourceKey, castFailureKeeps } from '../../../utils/derivedChartSour
 import { castIsDiurnal } from '../../../utils/castDiurnal';
 import { needJieqiYearSeed, jieqiSeedYears, jieqiSeedSignature } from '../../dunjia/DunJiaCalc';
 import { getNongliLocalCache, setNongliLocalCache } from '../../../utils/localCalcCache';
-import { fetchPreciseNongli } from '../../../utils/preciseCalcBridge';
+import { fetchPreciseNongli, completeNongliLocalFields } from '../../../utils/preciseCalcBridge';
 import { normalizeTaiyiSchool } from '../../taiyi/core/taiyiSchool';
 import { buildLiuRengReferenceBundle } from '../../lrzhan/LiuRengMain';
 import { safe, getNongliKey } from '../../dunjia/qimenPageShared';
@@ -563,7 +563,8 @@ export const recalcMethods = {
 				const seedPromise = waitSeed ? Promise.all(seedYears.map((yy)=>this.ensureJieqiSeed(fields, yy))) : null;
 				const missingSeed = waitSeed && seedYears.some((yy)=>!this.jieqiYearSeeds[yy]);
 				const precisePromise = fetchPreciseNongli(params);
-				const cachedNongli = getNongliLocalCache(params);
+				// 本地缓存条目可能是旧版本落下的(缺随日界进位的农历月日):补上同一份本地历法字段再用,与奇门页同口径
+				const cachedNongli = completeNongliLocalFields(getNongliLocalCache(params), params);
 				let nongli = cachedNongli;
 				let usedFallback = false;
 				if(!nongli){
@@ -586,7 +587,7 @@ export const recalcMethods = {
 					}
 					if(!nongli){
 						usedFallback = true;
-						nongli = this.getChartNongliFallback(fields);
+						nongli = completeNongliLocalFields(this.getChartNongliFallback(fields), params);
 						// 主盘农历恒按真太阳时:所选不是真太阳时就打上标记,盘面与快照如实写
 						if(nongli && Number(params.timeAlg) !== 0){ nongli = { ...nongli, __trueSolarFallback: true }; }
 					}

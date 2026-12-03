@@ -7,6 +7,7 @@
 // 规模:输入流式读、结果逐行追加并定期 fsync,内存与命例数无关;断点续跑按键(id 列,没有就用行号)跳过已算完的;单例失败只落一行错误、不中断整批。
 // 退出码:0 全部成功 · 1 跑完但有失败行 · 2 用法错 · 3 本机计算服务没开 · 5 其它失败 · 130 Ctrl-C(已写的行都在,--resume 接着跑)。
 'use strict';
+const W = require('./wallClock');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -214,17 +215,16 @@ function zoneOffsetMs(epochMs, tz){
 function resolveClock(now, tz){
 	if(!now && !tz){ return null; }
 	const zone = tz || (now ? 'Asia/Shanghai' : null);
-	try{ new Intl.DateTimeFormat('en-US', { timeZone: zone }); }catch(e){ throw new BatchError(EXIT.USAGE, `--tz ${zone} 不是认得的时区名(写 IANA 名,如 Asia/Shanghai、America/New_York、UTC)`); }
+	if(!W.validTimeZone(zone)){ throw new BatchError(EXIT.USAGE, `--tz ${zone} 不是认得的时区名(写 IANA 名,如 Asia/Shanghai、America/New_York、UTC)`); }
 	if(!now){ return { ms: null, iso: null, tz: zone, given: null }; }
-	const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(now);   // 秒后可带毫秒(机器写出的 ISO 时刻),毫秒不计
-	if(!m){ throw new BatchError(EXIT.USAGE, `--now ${now} 看不懂(写 2030-06-01 12:00 或 2030-06-01T12:00:00+08:00)`); }
-	const [y, mo, d, h, mi, sec] = [m[1], m[2], m[3], m[4], m[5], m[6] || '0'].map(Number);
-	const wall = Date.UTC(y, mo - 1, d, h, mi, sec);
-	const back = new Date(wall);
-	if(back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || h > 23 || mi > 59 || sec > 59){ throw new BatchError(EXIT.USAGE, `--now ${now} 不是一个存在的时刻`); }
+	// 写法与命题文件检查同一份(wallClock.js)
+	const pw = W.parseWallClock(now);
+	if(pw.error === 'format'){ throw new BatchError(EXIT.USAGE, `--now ${now} 看不懂(写 2030-06-01 12:00 或 2030-06-01T12:00:00+08:00)`); }
+	if(pw.error){ throw new BatchError(EXIT.USAGE, `--now ${now} 不是一个存在的时刻`); }
+	const wall = Date.UTC(pw.y, pw.mo - 1, pw.d, pw.h, pw.mi, pw.sec);
 	let ms;
-	if(m[7]){
-		const z = m[7].toUpperCase();
+	if(pw.zone){
+		const z = pw.zone;
 		const off = z === 'Z' ? 0 : (z[0] === '-' ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.slice(-2))) * 60000;
 		ms = wall - off;
 	}else{
@@ -668,6 +668,32 @@ async function prepareOutput(file, o, techniques){
 	return { done, kept, dropped, truncated };
 }
 
+// 续跑前比对上次的运行参数(纯函数)。prev = 上次写下的汇总(没有 / 读不出 = null),cur = 这次的同名字段。
+// 只比「会改变结果内容」的那几项:命例种类、钉住的时刻与时区、带不带本机设置、正文上限、是否分段、
+// 两次都在跑的技法的设置覆盖与取段;技法增减、并行数、计算服务套数不比(续跑本来就允许)。
+// 上次的汇总里没有的字段(早先版本没记)不比。返回差异说明的数组,空 = 可以续跑。
+function resumeConflicts(prev, cur, techniques){
+	if(!prev || typeof prev !== 'object'){ return []; }
+	const canon = (v)=>JSON.stringify(v, (k, x)=>(x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((a, kk)=>{ a[kk] = x[kk]; return a; }, {}) : x));
+	const show = (v)=>{ const t = v === undefined || v === null ? '(没有)' : (typeof v === 'string' ? v : canon(v)); return t.length > 80 ? `${t.slice(0, 80)}…` : t; };
+	const out = [];
+	const cmp = (name, a, b)=>{ if(a !== undefined && canon(a === null ? null : a) !== canon(b === undefined || b === null ? null : b)){ out.push(`${name}:上次 ${show(a)},这次 ${show(b)}`); } };
+	cmp('命例种类 --kind', prev.kind, cur.kind);
+	if(prev.clock !== undefined){
+		cmp('钉住的时刻 --now', prev.clock ? prev.clock.now : null, cur.clock ? cur.clock.now : null);
+		cmp('时区 --tz', prev.clock ? prev.clock.tz : null, cur.clock ? cur.clock.tz : null);
+	}
+	if(prev.settingsFrom !== undefined){ cmp('带本机技法设置(--no-settings)', prev.settingsFrom ? '带' : '不带', cur.settingsFrom ? '带' : '不带'); }
+	cmp('正文上限 --max-chars', prev.maxChars, cur.maxChars);
+	cmp('分段 --split-sections', prev.splitSections, cur.splitSections);
+	const both = (techniques || []).filter((t)=>Array.isArray(prev.techniques) && prev.techniques.indexOf(t) >= 0);
+	both.forEach((t)=>{
+		if(prev.options !== undefined){ cmp(`设置覆盖 --options(${t})`, (prev.options || {})[t] || null, (cur.options || {})[t] || null); }
+		if(prev.sections !== undefined){ cmp(`取段 --sections(${t})`, (prev.sections || {})[t] || null, (cur.sections || {})[t] || null); }
+	});
+	return out;
+}
+
 function createWriter(file){
 	const fd = fs.openSync(file, 'a', 0o644);
 	let pending = 0; let lastSync = Date.now();
@@ -873,16 +899,31 @@ async function workerMain(){
 // 不少技法取数失败时不报错、照常出正文(少一层数据,页面上下次自愈)—— 批量里这意味着同一例在机器忙的时候结果会悄悄不同。
 // 所以:起盘回报成功、但途中有请求最终失败(连不上 / 超时被掐 / 5xx)的,这一格不采用(记 E_BACKEND_PARTIAL,可重算)。
 // 同一个请求(地址 + 正文相同)后来成功了 = 重试成功,不算。reset() 之后才发出的请求才计入本次(上一技法留下的迟到请求不算到这一技法头上)。
+// 「失败」也包括计算服务回了 HTTP 200、但带着非零的业务返回码(响应头或正文里的 ResultCode ≠ 0):正文要读完才知道,
+// 所以读正文的那一步记进 pending,取台账前先 settle() 等它们读完。
 function createBackendLedger(){
 	let epoch = 0;
 	const failed = new Map();
+	let pending = [];
 	return {
-		reset(){ epoch += 1; failed.clear(); },
+		reset(){ epoch += 1; failed.clear(); pending = []; },
 		begin(){ return epoch; },
 		fail(at, key, url, why){ if(at === epoch && failed.size < 200){ failed.set(key, { path: `${url}`.replace(/^https?:\/\/[^/]+/, '').split('?')[0], why: `${why}`.slice(0, 80) }); } },
 		ok(at, key){ if(at === epoch){ failed.delete(key); } },
+		wait(at, promise){ if(at === epoch){ pending.push(promise); } },
+		async settle(){ const list = pending; pending = []; await Promise.all(list.map((x)=>x.catch(()=>null))); },
 		unrecovered(){ return Array.from(failed.values()); },
 	};
+}
+// 响应里的业务返回码:先看响应头,再看正文开头 / 结尾各 400 字里的 "ResultCode": n(不把整份正文再解析一遍)。0 / 没有 = 0
+function resultCodeOfHeaders(resp){
+	try{ const v = resp && resp.headers && typeof resp.headers.get === 'function' ? resp.headers.get('ResultCode') : null; const n = v === null || v === undefined ? 0 : parseInt(v, 10); return Number.isFinite(n) ? n : 0; }catch(e){ return 0; }
+}
+function resultCodeOfBody(text){
+	const t = `${text || ''}`;
+	const re = /"ResultCode"\s*:\s*"?(-?\d+)/;
+	const m = re.exec(t.slice(0, 400)) || re.exec(t.slice(-400));
+	return m ? Number(m[1]) : 0;
 }
 // 回报成功但途中有请求失败 → 改记失败(纯函数)
 function guardPartial(r, failures){
@@ -901,7 +942,15 @@ function installFetchPolicy(rt, init, currentOf, usage, ledger){
 		if(!ledger){ return p; }
 		const at = ledger.begin();
 		const key = `${url}\n${opts && typeof opts.body === 'string' ? opts.body : ''}`;
-		p.then((resp)=>{ if(resp && resp.status >= 500){ ledger.fail(at, key, url, `HTTP ${resp.status}`); }else{ ledger.ok(at, key); } },
+		p.then((resp)=>{
+			if(resp && resp.status >= 500){ ledger.fail(at, key, url, `HTTP ${resp.status}`); return; }
+			const hc = resultCodeOfHeaders(resp);
+			if(hc){ ledger.fail(at, key, url, `返回码 ${hc}`); return; }
+			if(!resp || resp.status !== 200 || typeof resp.clone !== 'function'){ ledger.ok(at, key); return; }
+			let body;
+			try{ body = resp.clone().text(); }catch(e){ ledger.ok(at, key); return; }
+			ledger.wait(at, body.then((text)=>{ const bc = resultCodeOfBody(text); if(bc){ ledger.fail(at, key, url, `返回码 ${bc}`); }else{ ledger.ok(at, key); } }, ()=>{ ledger.ok(at, key); }));
+		},
 			(err)=>{ ledger.fail(at, key, url, (err && err.name === 'AbortError') ? '超时或被取消' : ((err && (err.cause && err.cause.code)) || (err && err.message) || '连接失败')); });
 		return p;
 	};
@@ -948,6 +997,8 @@ async function runCase(lib, task, init, setCurrent, clock, ledger){
 			r = { ok: false, code: 'E_TOOL_THREW', message: e && e.message ? e.message : `${e}` };
 		}finally{ clearTimeout(timer); }
 		if(ac.signal.aborted && !(r && r.ok)){ r = { ok: false, code: 'E_TOOL_TIMEOUT', message: `起盘超时(${Math.round(init.timeoutMs / 1000)} 秒)` }; }
+		// 取数不全(有请求失败又没补回来)的这一格不采用:等在途的回包判完,再按台账改判
+		if(ledger){ await ledger.settle(); }
 		if(ledger){ r = guardPartial(r, ledger.unrecovered()); }
 		results[tech] = shapeResult(r, init, lib);
 		if(!results[tech].ok){ allOk = false; }
@@ -1009,6 +1060,16 @@ async function backendsState(pairs){
 	return { pairs: out, envForSlot };
 }
 
+// Java 后端没开的那几套:有一套没开,这一批就只用 Python 排盘服务(开跑时自动进入;汇总里的 pythonOnly 记的是实际生效的这一值)。
+// 判据单源:runBatch 与 effectivePythonOnly(verify --reuse 判断能不能沿用上次的起盘结果)同一条
+const javaDownPairs = (be)=>be.pairs.filter((x)=>!x.java);
+// 照这几个批量参数跑,实际会不会只用 Python 排盘服务:给了 --python-only,或 Java 后端没开(按 --backends 逐套查)
+async function effectivePythonOnly(argv){
+	const o = parseBatchArgs([...(Array.isArray(argv) ? argv : []), '--list-techniques']);
+	if(o.pythonOnly){ return true; }
+	return javaDownPairs(await backendsState(o.backendPairs)).length > 0;
+}
+
 function fmtDuration(sec){
 	if(!Number.isFinite(sec) || sec < 0){ return '—'; }
 	const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = Math.floor(sec % 60);
@@ -1027,7 +1088,7 @@ async function runBatch(o, io){
 		throw new BatchError(EXIT.NOT_RUNNING, `本机 Python 排盘服务没开(:${pyDown.map((x)=>x.chart).join(' / :')})。起服务:./horosa start,或 bash scripts/linux/backends.sh start(只要 Python:加 --python-only)`);
 	}
 	let pythonOnly = o.pythonOnly;
-	const javaDown = be.pairs.filter((x)=>!x.java);
+	const javaDown = javaDownPairs(be);
 	if(javaDown.length && !pythonOnly){ pythonOnly = true; err(`[batch] Java 后端没开(:${javaDown.map((x)=>x.server).join(' / :')}):这一批只用 Python 排盘服务,要 Java 的技法会略过\n`); }
 	const concurrency = o.concurrency || 2 * be.pairs.length;
 	const out = o.out || `horosa-batch-${new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-')}.jsonl`;
@@ -1088,17 +1149,28 @@ async function runBatch(o, io){
 		}
 		init.techniques = techniques;
 		pool.workers.forEach((w)=>{ w.child.send({ type: 'init-update', init }); });
-		// 输出与续跑
+		// 输出与续跑。续跑先比对上次的运行参数:口径不同就停(否则一份输出里混着两种口径,汇总只记最后一次的)
+		const curParams = { kind: o.kind, clock: o.clock ? { now: o.clock.iso, tz: o.clock.tz } : null, settingsFrom: settingsFile, maxChars: o.maxChars, splitSections: !!o.splitSections, options: o.options, sections: o.sections };
+		if(o.resume && fs.existsSync(out) && fs.statSync(out).size > 0){
+			let prev = null;
+			try{ prev = JSON.parse(fs.readFileSync(summaryFile, 'utf8')); }catch(e){ prev = null; }
+			const conflicts = resumeConflicts(prev, curParams, techniques);
+			if(conflicts.length){
+				throw new BatchError(EXIT.USAGE, `续跑的参数与上次不同(一份输出里不能混两种口径):\n${conflicts.map((x)=>`  ${x}`).join('\n')}\n照上次的参数续跑;确实要换口径就换一个输出文件,或加 --overwrite 整份重算(上次的参数记在 ${summaryFile})`);
+			}
+		}
 		const prep = await prepareOutput(out, o, techniques);
 		if(o.resume && (prep.kept || prep.dropped)){ err(`[batch] 续跑:输出里已有 ${prep.kept} 例算完,${prep.dropped} 行要重算${prep.truncated ? `(末尾半行 ${prep.truncated} 字节已截掉)` : ''}\n`); }
 		writer = createWriter(out);
 		const { rows, total } = await openRawRows(o);
 		const showProgress = o.progress === null ? !!process.stderr.isTTY : o.progress;
 		const runInfo = { tool: TOOL, version: require('./server').appVersion(), startedAt: new Date(t0).toISOString(), input: o.celebrities ? { celebrities: true, rodden: o.rodden, withTime: o.withTime } : { file: o.input === '-' ? '(标准输入)' : path.resolve(o.input) },
-			kind: o.kind, env: { node: process.versions.node, platform: process.platform, arch: process.arch }, offset: o.offset, limit: o.limit, techniques, skippedTechniques: skipped, options: o.options, sections: o.sections, maxChars: o.maxChars, concurrency, pythonOnly,
+			kind: o.kind, env: { node: process.versions.node, platform: process.platform, arch: process.arch }, offset: o.offset, limit: o.limit, techniques, skippedTechniques: skipped, options: o.options, sections: o.sections, maxChars: o.maxChars, splitSections: !!o.splitSections, timeoutSec: o.timeoutSec, concurrency, pythonOnly,
 			clock: o.clock ? { now: o.clock.iso, given: o.clock.given, tz: o.clock.tz } : null,
 			backends: be.pairs.map((x)=>({ java: x.serverRoot, python: x.chartRoot })), settingsFrom: settingsFile, out: path.resolve(out) };
 		const stat = { done: 0, skipped: 0, failed: 0, inflight: 0, lastShow: 0 };
+		// 开跑就先落一份汇总(运行参数):很快被中断时续跑也有上次的参数可比
+		writeJsonAtomic(summaryFile, { ...runInfo, running: true, progress: { done: 0, skipped: 0, failed: 0, total } });
 		const show = (force)=>{
 			if(!showProgress){ return; }
 			const now = Date.now();
@@ -1266,7 +1338,7 @@ async function main(argv, ioIn){
 	}
 }
 
-module.exports = { main, usage, createPool, parseBatchArgs, createBackendLedger, guardPartial, resolveClock, installPinnedClock, zoneOffsetMs, clockHeaders, openRawRows, parseCoord, parseZone, parseGender, resolveColumns, rowToTask, csvRows, csvRecords, jsonlRows, taskStream, prepareOutput, summarize, shapeResult, runCase, FIELD_ALIASES, EXIT, MAX_CHARS_CAP, PROBE_CASE, BatchError };
+module.exports = { effectivePythonOnly, resumeConflicts, resultCodeOfHeaders, resultCodeOfBody, main, usage, createPool, parseBatchArgs, createBackendLedger, guardPartial, resolveClock, installPinnedClock, zoneOffsetMs, clockHeaders, openRawRows, parseCoord, parseZone, parseGender, resolveColumns, rowToTask, csvRows, csvRecords, jsonlRows, taskStream, prepareOutput, summarize, shapeResult, runCase, FIELD_ALIASES, EXIT, MAX_CHARS_CAP, PROBE_CASE, BatchError };
 
 if(require.main === module){
 	if(process.argv.includes('--batch-worker')){ workerMain(); }

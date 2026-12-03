@@ -13,7 +13,8 @@ export default function ZeriRowBadge({ text }){
 		<span style={{
 			display: 'inline-flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
 			columnGap: 6, rowGap: 1, padding: '2px 8px', borderRadius: 10, lineHeight: 1.5, maxWidth: '100%',
-			background: 'rgba(212,175,55,.12)', border: '1px solid rgba(212,175,55,.35)',
+			// 金色走主题变量(亮色主题是深一档的金,此前写死亮金,亮色下边框发黄、与工作台其余金色不协调)
+			background: 'rgba(var(--horosa-gold-rgb), .12)', border: '1px solid rgba(var(--horosa-gold-rgb), .35)',
 		}}>
 			{parts.map((p, i) => <span key={i} style={{ whiteSpace: 'nowrap' }}>{p}</span>)}
 		</span>

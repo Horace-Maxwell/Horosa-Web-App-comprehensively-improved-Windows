@@ -12,8 +12,8 @@ const ACCENT_SOFT = 'var(--horosa-accent-soft, rgba(184, 134, 11, 0.12))';
 const PANEL = 'var(--horosa-panel-soft, rgba(127, 127, 127, 0.06))';
 const TEXT = 'var(--horosa-text, inherit)';
 
-// 小节标题:左侧一道主题金竖条
-export const h = { fontWeight: 700, fontSize: 14.5, lineHeight: 1.4, color: TEXT, margin: '20px 0 9px', padding: '1px 0 1px 10px', borderLeft: `3px solid ${GOLD}` };
+// 小节标题:加粗 + 下面一道细分隔线(全站不用左侧彩色竖条作标记)
+export const h = { fontWeight: 700, fontSize: 14.5, lineHeight: 1.4, color: TEXT, margin: '20px 0 9px', padding: '0 0 5px', borderBottom: '1px solid var(--horosa-border, rgba(127, 127, 127, 0.25))' };
 export const p = { margin: '0 0 10px', lineHeight: 1.85, fontSize: 13.5, color: TEXT };
 export const ul = { margin: '0 0 12px', paddingLeft: 20 };
 export const li = { margin: '0 0 7px', lineHeight: 1.8, fontSize: 13.5, color: TEXT };
@@ -62,7 +62,7 @@ const TONES = {
 export function Tip({ tone = 'tip', label, children }){
 	const t = TONES[tone] || TONES.tip;
 	return (
-		<div className="horosa-help-tip" style={{ borderLeft: `3px solid ${t.border}`, background: t.bg, borderRadius: '0 8px 8px 0', padding: '9px 12px', margin: '4px 0 12px', fontSize: 13.5, lineHeight: 1.8, color: TEXT }}>
+		<div className="horosa-help-tip" style={{ background: t.bg, borderRadius: 8, padding: '9px 12px', margin: '4px 0 12px', fontSize: 13.5, lineHeight: 1.8, color: TEXT }}>
 			<span style={{ fontWeight: 700, marginRight: 8, color: tone === 'warn' ? t.border : ACCENT_STRONG }}>{label || t.label}</span>{children}
 		</div>
 	);

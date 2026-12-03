@@ -33,13 +33,15 @@ import { buildDirectedFigureSnapshotText, directedFigureOptsFromSettings } from 
 import { buildZodialReleaseSnapshotText } from '../../components/astro/AstroZR';
 import { buildDecennialsSnapshotText } from '../../components/astro/AstroDecennials';
 import { buildKinAstroSnapshotForFields } from '../../components/kinastro/KinAstroMain';
+import { normalizeGanzhiInput } from '../../components/kinastro/main/ziweiChart';
 import { buildHuangJiSnapshotForFields } from '../../components/huangji/HuangJiMain';
 import { buildGuolaoSnapshotForFields } from '../../components/guolao/GuoLaoChartMain';
 import { GUOLAO_DEFAULT_SU28_MODE } from '../../components/guolao/GuoLaoChartStyle';   // 覆盖作用域
 import { buildSuzhanSnapshotText } from '../../components/suzhan/SuZhanMain';
 import { SZChart as SZChartDefaults } from '../../components/suzhan/SZConst';
-import { buildGermanySnapshotForFields } from '../../components/germany/AstroMidpoint';
+import { buildGermanySnapshotForFields, uranianGearOverride } from '../../components/germany/AstroMidpoint';
 import { buildFieldObject, pickKin, kinDayBoundary, kinGenderOverride } from './recordFields';
+import { YANQIN_GEAR_KEYS } from '../../components/yanqin/yanqinSchools';
 import { buildEastAsiaSnapshotText, eastAsiaParamsFromFields } from '../eastAsiaSnapshot';
 import { zhufangParamsFromFields, localZhufangModel, zhufangSnapshotLines } from '../zhufangArts';
 import { fetchZhufangRemote } from '../zhufangRemote';
@@ -160,6 +162,14 @@ export function resolveGuolaoFields(record){
 		const tTime = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(`${(record && record.guolaoTransitTime) || ''}`.trim());
 		fields.moiraTransitAt = { value: { date: toSlashDate(formatSignedDate(tDate.year, tDate.month, tDate.day)), time: tTime ? `${p2(tTime[1])}:${tTime[2]}:${tTime[3] || '00'}` : '12:00:00' } };
 	}
+	// 天星择日双轮(择时时刻 = 上面的流年时刻):出不出 + 各项覆盖(空 = 跟七政页),交给七政快照构造器
+	const has = (v)=>v !== undefined && v !== null && `${v}` !== '';
+	const wheel = record && has(record.guolaoElectionWheel) ? (record.guolaoElectionWheel === 1 || record.guolaoElectionWheel === '1') : null;
+	const ov = {};
+	[['guolaoEleDynMode', 'dynMode'], ['guolaoEleZiZheng', 'ziZheng'], ['guolaoElePlate', 'plate']].forEach(([rk, k])=>{ if(record && has(record[rk])){ ov[k] = `${record[rk]}`; } });
+	if(record && has(record.guolaoEleZuoShan) && Number.isFinite(Number(record.guolaoEleZuoShan))){ ov.zuoShanDeg = Number(record.guolaoEleZuoShan); }
+	const life = record && has(record.guolaoEleLifeMode) ? `${record.guolaoEleLifeMode}` : '';
+	if(wheel !== null || Object.keys(ov).length || life){ fields.guolaoElection = { value: { wheel, overrides: ov, lifeMode: life } }; }
 	return fields;
 }
 
@@ -492,6 +502,8 @@ export async function regenerateChartTechniqueSnapshot(record, key, opts){
 			if([90, 45, 22.5, 11.25].indexOf(Number(record.dialBase)) >= 0 && record.dialBase !== '' && record.dialBase !== null){ gOv.dialBase = Number(record.dialBase); }
 			// 图形星历区间(起止都给才出段;合法性在构建器里判)
 			['ephemStart', 'ephemEnd'].forEach((k)=>{ if(record[k] !== undefined && record[k] !== null && `${record[k]}`.trim() !== ''){ gOv[k] = `${record[k]}`.trim(); } });
+			// 点集(TNP / 宿命点)/ 公式求解 / 校时 / 合盘叠加 / 次限推运(页面显示仓同名键;空 = 随全局显示口径)
+			Object.assign(gOv, uranianGearOverride(record));
 			return await buildGermanySnapshotForFields(buildFieldObject(record), Object.keys(gOv).length ? gOv : undefined);
 		}
 		case 'babylon': {
@@ -570,8 +582,9 @@ export async function regenerateChartTechniqueSnapshot(record, key, opts){
 			});
 		case 'xianqin':
 			// 演禽（禽星）：经 ken 后端按出生数据起盘;入式历法/农历锚点齿轮与页面 buildPayload 同键。
+			// 演法齿轮(流派 / 开关 / 宿曜 / 拆字)只给前端演法段,不进起盘请求(buildKinAstroSnapshotForFields 按 YANQIN_GEAR_KEYS 摘出)
 			return await buildKinAstroSnapshotForFields(buildFieldObject(record), 'xianqin',
-				{ ...kinGenderOverride(record), ...pickKin(record, ['calendarMode', 'lunarYear', 'lunarMonth', 'lunarDay']) });
+				{ ...kinGenderOverride(record), ...pickKin(record, ['calendarMode', 'lunarYear', 'lunarMonth', 'lunarDay', ...YANQIN_GEAR_KEYS]) });
 		case 'cetian':
 			// 策天飞星：经 ken 后端按出生数据起盘。schema 是 payload 类但键登记在
 			// ANALYSIS_CHART_TECHNIQUES(A 类分派) → 8 个排盘选项经 record.* 落到这里,
@@ -621,9 +634,16 @@ export async function regenerateChartTechniqueSnapshot(record, key, opts){
 		case 'shaozi':
 			return await buildKinAstroSnapshotForFields(buildFieldObject(record), 'shaozi',
 				{ ...kinGenderOverride(record), ...kinDayBoundary(record), ...pickKin(record, ['ke', 'useKey']) });
-		case 'tieban':
+		case 'tieban': {
+			// 四柱覆写只在「手动覆写」时下发四柱(与页面同:只收合法干支,其余按出生时间换算)
+			const override = record && (record.pillarOverride === 1 || record.pillarOverride === '1');
+			const gzKeys = ['yearGz', 'monthGz', 'dayGz', 'hourGz'];
+			const gz = {};
+			if(override){ gzKeys.forEach((k)=>{ const v = normalizeGanzhiInput(record[k]); if(v){ gz[k] = v; } }); }
 			return await buildKinAstroSnapshotForFields(buildFieldObject(record), 'tieban',
-				{ ...kinGenderOverride(record), ...kinDayBoundary(record), ...pickKin(record, ['method', 'startAge', 'dayunSteps', 'ke', 'useKey', 'tiebanSchool', 'tiebanKeSystem', 'tiebanKe']) });
+				{ ...kinGenderOverride(record), ...kinDayBoundary(record), ...pickKin(record, ['method', 'startAge', 'dayunSteps', 'ke', 'useKey', 'tiebanSchool', 'tiebanKeSystem', 'tiebanKe',
+					'fatherBirthYear', 'fatherDeathYear', 'motherBirthYear', 'motherDeathYear', 'siblingsInfo', 'maritalStatus', 'childrenInfo', 'tiebanTwinFen', 'tiebanGuofang']), ...gz });
+		}
 		case 'fendjing':
 			return await buildKinAstroSnapshotForFields(buildFieldObject(record), 'fendjing',
 				{ ...kinGenderOverride(record), ...kinDayBoundary(record), ...pickKin(record, ['stemOverride', 'yearStem', 'hourStem']) });

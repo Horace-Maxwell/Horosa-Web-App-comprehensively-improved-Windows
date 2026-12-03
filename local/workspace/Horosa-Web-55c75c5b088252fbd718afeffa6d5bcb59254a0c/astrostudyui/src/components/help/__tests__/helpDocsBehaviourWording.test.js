@@ -96,19 +96,21 @@ describe('三式 / 奇门 / 六壬 / 太乙手册', ()=>{
 		expect(doc).toContain('<b>昼夜阳阴归属</b>');
 		expect(doc).toContain('暗支(随暗干)');
 	});
-	test('三式:时间算法不动外圈;历法服务不可用时按真太阳时并注明;阴盘不记住', ()=>{
+	test('三式:时间算法不动外圈;历法服务不可用时按真太阳时并注明;阴盘·报数不记住、阴盘·时间起局记住', ()=>{
 		const doc = H('SanshiHelpDoc');
 		expect(doc).not.toContain('地点、时间算法、性别、黄道坐标：');
 		expect(doc).toContain('时间算法改后三式即时重排，外圈不变');
 		expect(doc).toContain('(历法服务暂不可用,本次农历按真太阳时)');
-		expect(doc).toContain('起局选「阴盘」即报数定局时照用但不记住');
+		expect(doc).toContain('起局选「阴盘·报数」时照用但不记住');
+		expect(doc).toContain('「阴盘·时间起局」会记住');
 		expect(doc).toContain('黄道 / 宫制按你在任一页上次亲手设的值起始新盘');
 	});
-	test('奇门手册标签与界面同名;阴盘不记住', ()=>{
+	test('奇门手册标签与界面同名;阴盘·报数不记住、阴盘·时间起局记住', ()=>{
 		const doc = H('DunjiaHelpDoc');
 		expect(doc).toContain('月家起局（仅排盘＝月家奇门时可用）');
 		expect(doc).toContain("kv('暗支(随暗干)'");
-		expect(doc).toContain('起局选「阴盘」照用但不记住');
+		expect(doc).toContain('起局选「阴盘·报数」照用但不记住');
+		expect(doc).toContain('（「阴盘·时间起局」会记住）');
 		expect(doc).toContain('盘类、性别、报数、相关人员、移星、封局每盘单设，不记住');
 	});
 	test('六壬与三式对齐要十项(含时间算法);改时间算法会重新起课', ()=>{

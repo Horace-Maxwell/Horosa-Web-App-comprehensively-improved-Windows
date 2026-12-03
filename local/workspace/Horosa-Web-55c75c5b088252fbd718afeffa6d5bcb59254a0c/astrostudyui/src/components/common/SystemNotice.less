@@ -60,7 +60,11 @@
 	column-gap: 0;
 	// 句末全角标点允许悬在行尾:WebKit 量「单行宽」时把句末的「。」按收窄算、排版时又按全宽算,短句会折出「复。」
 	> :first-child { grid-column: 1; hanging-punctuation: allow-end; }
+	// 按钮从第 3 列起一个一列:只钉第 2 个的话,第 3 个按钮会被自动排进第 2 列(那条空白弹性列,宽近 0),挤成一字一行、压住前一个按钮
 	> :nth-child(2) { grid-column-start: 3; }
+	> :nth-child(3) { grid-column-start: 4; }
+	> :nth-child(4) { grid-column-start: 5; }
+	> :nth-child(5) { grid-column-start: 6; }
 }
 .horosa-notice-btn {
 	margin-left: var(--horosa-space-3);
@@ -75,4 +79,16 @@
 	color: var(--horosa-text);
 	&:hover:not(:disabled) { border-color: var(--horosa-accent); color: var(--horosa-accent-strong); }
 	&:disabled { cursor: default; color: var(--horosa-text-secondary); }
+}
+// 全站通用的「看不见、读屏念得到」(状态区 / 载入提示的读屏文字)
+.horosa-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
 }

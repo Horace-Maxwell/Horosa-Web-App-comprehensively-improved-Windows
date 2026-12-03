@@ -41,13 +41,13 @@ export const searchRiziTool = {
 	undoKind: 'none',
 	origins: ['in-app', 'mcp'],
 	timeoutMs: 60000,
-	description: `日子馆个性化择日:按事项(婚嫁 / 入宅 / 开市 …)在某一年的通书吉日里,结合各当事人八字(年命、日主、喜用忌神)逐日评分排序;冲任一当事人本命年的日子淘汰。当事人给已存命盘 recordId 或临时 birth;本人 + 配偶时另给合婚一行。与黄历页「日子馆」同一引擎。${GUIDE}:用户要为具体的人挑某件事的好日子时调用。`,
+	description: `日子馆个性化择日:按事项(婚嫁 / 入宅 / 开市 …)在某一年的通书吉日里,结合各当事人八字(年命、日主、喜用忌神)逐日评分排序;冲任一当事人本命年的日子淘汰。不给当事人时只出这一年这件事的通书吉日榜(不看个人八字)。当事人给已存命盘 recordId 或临时 birth;本人 + 配偶时另给合婚一行。与黄历页「日子馆」同一引擎。${GUIDE}:用户要为具体的人挑某件事的好日子时调用。`,
 	inputSchema: {
-		type: 'object', additionalProperties: false, required: ['event', 'year', 'persons'],
+		type: 'object', additionalProperties: false, required: ['event', 'year'],
 		properties: {
 			event: { type: 'string', enum: RIZI_EVENTS, description: EVENT_CATEGORIES.map((c)=>`${c.key}=${c.label}`).join(' / ') },
 			year: { type: 'integer', minimum: 1, maximum: 9999 },
-			persons: { type: 'array', minItems: 1, maxItems: 6, items: {
+			persons: { type: 'array', minItems: 0, maxItems: 6, description: '当事人;不给(或空)= 不结合任何人的八字,只出这一年这件事的通书吉日榜(与黄历页「年度黄道吉日榜」同)', items: {
 				type: 'object', additionalProperties: false,
 				properties: {
 					role: { type: 'string', enum: RIZI_ROLES, description: 'self 本人 / spouse 配偶 / family 家人(缺省:第一位本人,其余家人)' },
@@ -65,6 +65,19 @@ export const searchRiziTool = {
 	},
 	outputSchema: { type: 'object', required: ['content', 'count'], properties: { content: { type: 'string' }, count: { type: 'integer' }, dates: { type: 'array', items: { type: 'object' } } } },
 	async run(args){
+		// 不给当事人:年度黄道吉日榜(通书逐日评分,不看任何人的八字;与黄历页那张榜同一函数)
+		if(!Array.isArray(args.persons) || !args.persons.length){
+			const { buildYearAuspicious } = await import('../../../components/calendar/yearAuspicious');
+			const topN = args.topN || 15;
+			const bucket = (buildYearAuspicious(args.year, { events: [args.event], topN }) || {})[args.event];
+			const list = ((bucket && bucket.list) || []).filter((d)=>!args.strongOnly || d.score >= 8);
+			const label = (bucket && bucket.label) || args.event;
+			const lines = [`[年度黄道吉日榜] ${args.year} 年 · ${label}(不结合个人八字)`, '| 公历 | 星期 | 农历 | 日干支 | 建除 | 值宿 | 黄黑道 | 评分 | 依据 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+				.concat(list.map((d)=>`| ${d.ymd} | ${d.week || ''} | ${d.lunar || ''} | ${d.ganzhi || ''} | ${d.jianchu || ''} | ${d.xiu || ''} | ${d.huangdao || ''} | ${d.score} | ${(d.reasons || []).map((r)=>(r && typeof r === 'object' ? `${r.text || ''}` : `${r || ''}`)).filter(Boolean).join(';')} |`));
+			if(!list.length){ lines.push('(这一年这件事没有评上榜的日子)'); }
+			return { ok: true, data: { content: lines.join('\n'), count: list.length, dates: list.map((d)=>({ ymd: d.ymd, score: d.score, lunar: d.lunar, ganzhi: d.ganzhi })) }, summary: `年度吉日榜 ${label} ${args.year} 年 ${list.length} 日`,
+				assumptions: ['没有结合当事人八字;要看对某个人合不合,给 persons'] };
+		}
 		const persons = [];
 		for(let i = 0; i < args.persons.length; i += 1){
 			const spec = args.persons[i] || {};

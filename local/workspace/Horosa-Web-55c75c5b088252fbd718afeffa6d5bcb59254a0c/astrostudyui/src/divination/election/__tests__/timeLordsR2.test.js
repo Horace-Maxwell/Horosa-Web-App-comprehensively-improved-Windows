@@ -2,7 +2,7 @@
 import {
 	gregorianJdn, jdnOfYmd, fractionalAge, profectionMD,
 	FIRDARIA_DAY, FIRDARIA_NIGHT, FIRDARIA_NIGHT_NODES_END, firdariaSubAt, firdariaAt, firdariaSeq,
-	ZR_YEARS, zrL2At, SOLAR_RETURN_DAYS, LUNAR_RETURN_DAYS,
+	ZR_YEARS, zrL2At, zrYearsAt, zrYearsToAge, SOLAR_RETURN_DAYS, LUNAR_RETURN_DAYS,
 } from '../../engine/timeLords';
 import { ELECTION_PARAM_SPEC } from '../electionParams';
 import { runElection } from '../electionEngine';
@@ -96,12 +96,67 @@ describe('ZR L2/解结/峰期(摩羯27·水瓶30)', () => {
 		expect(z2.l2Peak).toBe(false);
 		expect(z2.loosedBond).toBe(false);
 	});
+	it('二级期边界按整日:自白羊释放第 5640 日(= 金牛 L1 起 + 8 个 30 日)正是双子 L2 起点 —— 不因 (日/360−起)×12 差一个浮点末位落回金牛', () => {
+		const z = zrL2At('aries', 5640 / 360);
+		expect([z.l1.sign, z.l2.sign, z.l2.fromMonths]).toEqual(['taurus', 'gemini', 8]);
+		expect(zrL2At('aries', 5639 / 360).l2.sign).toBe('taurus');   // 前一日仍在金牛
+		// 全表扫:每个 L1 内每个二级期起点(整 30 日)都落在新子期
+		Object.keys(ZR_YEARS).forEach((st)=>{
+			let from = 0; let z1 = zrL2At(st, 0);
+			for(let i = 0; i < 6; i++){
+				z1 = zrL2At(st, from + 1e-6);
+				let prev = z1.l2.sign; let acc = z1.l2.toMonths;
+				while(acc < (z1.l1.to - z1.l1.from) * 12){
+					const at = zrL2At(st, (from * 360 + 30 * acc) / 360);
+					expect(`${st}/${z1.l1.sign}@${acc}:${at.l2.fromMonths}`).toBe(`${st}/${z1.l1.sign}@${acc}:${acc}`);
+					prev = at.l2.sign; acc = at.l2.toMonths;
+				}
+				expect(prev).toBeTruthy();
+				from = z1.l1.to;
+			}
+		});
+	});
+	it('子期在 L1 期满处截断:白羊 L1 180 月,水瓶 L2 自第 169 月起本该 30 月,止于第 180 月并标 truncated', () => {
+		const z = zrL2At('aries', 175 / 12);
+		expect([z.l2.sign, z.l2.fromMonths, z.l2.toMonths, z.l2.truncated]).toEqual(['aquarius', 169, 180, true]);
+		expect(zrL2At('aries', 0.5).l2.truncated).toBe(false);
+	});
 	it('解结:巨蟹 L1 长 25 年=300 月 > 全轮 211 月 → 跑满一周跳对座摩羯', () => {
 		// 全轮月数 = Σ ZR_YEARS = 211;巨蟹起,acc 到 211 月时将回巨蟹 → 跳摩羯
 		const z = zrL2At('cancer', (211 + 1) / 12);   // 第 212 个月
 		expect(z.l1.sign).toBe('cancer');
 		expect(z.loosedBond).toBe(true);
 		expect(z.l2.sign).toBe('capricorn');
+	});
+	it('解结每级只跳一次:摩羯 L1 27 年=324 月,211 月跳巨蟹、巨蟹→射手 99 月后照序回摩羯本座(不再跳)', () => {
+		const z = zrL2At('capricorn', (211 + 99 + 0.5) / 12);
+		expect(z.l1.sign).toBe('capricorn');
+		expect(z.loosedBond).toBe(true);
+		expect(z.l2.sign).toBe('capricorn');
+		const zq = zrL2At('aquarius', (211 + 101 + 0.5) / 12);   // 水瓶 30 年:211 月跳狮子,狮子→摩羯 101 月后回水瓶
+		expect(zq.l2.sign).toBe('aquarius');
+	});
+	it('从精神点释放时峰期按福点量:精神点狮子 / 福点白羊,L2 狮子距福点第 5 座 → 非峰;不给参照时按释放点自身 → 峰', () => {
+		const z = zrL2At('leo', 0.5, 'aries');
+		expect(z.l2.sign).toBe('leo');
+		expect(z.l2Peak).toBe(false);
+		expect(z.l1Peak).toBe(false);
+		const zSelf = zrL2At('leo', 0.5);
+		expect(zSelf.l2Peak).toBe(true);
+		const zCancer = zrL2At('leo', 19 + 0.5, 'aries');   // 狮子 L1 19 年后入处女 L1;处女距白羊第 6 座
+		expect(zCancer.l1.sign).toBe('virgo');
+		expect(zCancer.l1Peak).toBe(false);
+		expect(zrL2At('capricorn', 0.5, 'aries').l2Peak).toBe(true);   // 摩羯距白羊第 10 座 = 角
+	});
+	it('释放年 = 360 日(与后端 zreleasing / 黄道星释页同一口径):福点巨蟹、2000-01-01 生,2040-01-01(40 周岁)→ L1 狮子、L2 巨蟹', () => {
+		// 按定义另算:14610 日 ÷ 360 = 40.583 释放年;巨蟹 L1 25 年后入狮子,狮子内第 (40.583−25)×12 = 187 个月,
+		// 狮子起逐座累计 19/39/47/62/74/101/131/143/158/166/186 → 第 187 月入巨蟹。按回归年(40.0)算会落双子 —— 此前的错法
+		expect(zrYearsAt('2000-01-01', '2040-01-01')).toBeCloseTo(14610 / 360, 9);
+		const z = zrL2At('cancer', zrYearsAt('2000-01-01', '2040-01-01'));
+		expect(z.l1.sign).toBe('leo');
+		expect(z.l2.sign).toBe('cancer');
+		expect(zrL2At('cancer', 40.0).l2.sign).toBe('gemini');   // 对照:回归年口径落在别的期
+		expect(zrYearsToAge(25)).toBeCloseTo(25 * 360 / 365.2425, 9);
 	});
 	it('回归常数:日返 365.25/月返 27.32(恒星月,非 29.5)', () => {
 		expect(SOLAR_RETURN_DAYS).toBe(365.25);
@@ -117,7 +172,7 @@ describe('合参段接线', () => {
 		const texts = j.natal.notes.map((n) => n.text).join('|');
 		expect(texts).toContain('月限');
 		expect(texts).toContain('法达子运');
-		expect(texts).toContain('ZR 自幸运点 L2');
+		expect(texts).toContain('ZR 自福点 L2');
 		const tl = j.natal.notes.filter((n) => n.kind === 'timelord');
 		expect(tl.length).toBeGreaterThanOrEqual(6);
 		expect(j.natal.notes.some((n) => n.kind === 'transit')).toBe(true);

@@ -24,7 +24,7 @@ describe.each([
 
 	test('批量删除确认框写明超出回收站上限的去向', ()=>{
 		const want = `batchRemoveConfirmTitle(this.state.selectedKeys.length, this.state.batchRemoveTrashLive, LOCAL_${plural.toUpperCase()}_TRASH_CAP, this.state.batchRemoveLogCount, DELETED_LOG_CAP)`;
-		const pops = jsxNodes(src, 'Popconfirm').filter((e)=>e.attrs.title === want);
+		const pops = jsxNodes(src, 'XQPopconfirm').filter((e)=>e.attrs.title === want);
 		expect(pops.length).toBe(1);
 		expect(pops[0].attrs.onOpenChange).toBeTruthy();   // 打开时取回收站现有条数
 		expect(src).toContain(`countLocal${plural}LiveTrash()`);

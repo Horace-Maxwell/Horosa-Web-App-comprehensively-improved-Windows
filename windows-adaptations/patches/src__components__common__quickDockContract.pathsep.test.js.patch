@@ -1,8 +1,8 @@
 diff --git a/astrostudyui/src/components/common/__tests__/quickDockContract.test.js b/astrostudyui/src/components/common/__tests__/quickDockContract.test.js
-index 05ae66f8..64c991a1 100644
+index 66b47362..c0bef376 100644
 --- a/astrostudyui/src/components/common/__tests__/quickDockContract.test.js
 +++ b/astrostudyui/src/components/common/__tests__/quickDockContract.test.js
-@@ -98,12 +98,16 @@ describe('QuickDockBar 组件契约', () => {
+@@ -186,12 +186,16 @@ describe('QuickDockBar 组件契约(本盘动作栏:全站三组同序)', () =>
  describe('全站快捷栏静态契约(源码扫描)', () => {
  	const files = listMainFiles();
  	const read = (f)=>readSource(f);
@@ -12,15 +12,15 @@ index 05ae66f8..64c991a1 100644
 +	const relPosix = (f)=>path.relative(COMPONENTS_DIR, f).split(path.sep).join('/');
  
  	test('裸 dock 标记只允许出现在保形白名单(其余页必须走 QuickDockBar)', () => {
- 		// kinastro/astro 为用户认可的保形页(动态数据门控)
- 		const WHITELIST = ['common/QuickDockBar.js', 'astro/AstroChartMain.js', 'kinastro/KinAstroMain.js'];
- 		const offenders = files.filter((f)=>!isSourceSetPart(f) && read(f).includes('horosa-bottom-quick-title'))   // 子模块折回门面:门面按全集读
+ 		// 全站只有 QuickDockBar 画底栏(各类页此前各画一条,已收回单源)
+ 		const WHITELIST = ['common/QuickDockBar.js'];
+ 		const offenders = files.filter((f)=>!isSourceSetPart(f) && (read(f).includes('horosa-bottom-quick-title') || read(f).includes('className="horosa-bottom-quick-dock')))   // 子模块折回门面:门面按全集读
 -			.map((f)=>path.relative(COMPONENTS_DIR, f))
 +			.map((f)=>relPosix(f))
  			.filter((rel)=>!WHITELIST.includes(rel));
  		expect(offenders).toEqual([]);
  	});
-@@ -126,7 +130,7 @@ describe('全站快捷栏静态契约(源码扫描)', () => {
+@@ -214,7 +218,7 @@ describe('全站快捷栏静态契约(源码扫描)', () => {
  		};
  		const hits = [];
  		files.forEach((f)=>{
@@ -29,7 +29,7 @@ index 05ae66f8..64c991a1 100644
  			if(EXEMPT.includes(rel)){ return; }
  			dockSpans(read(f)).forEach((span)=>{
  				FORBIDDEN.forEach((label)=>{
-@@ -145,7 +149,7 @@ describe('全站快捷栏静态契约(源码扫描)', () => {
+@@ -233,7 +237,7 @@ describe('全站快捷栏静态契约(源码扫描)', () => {
  		const offenders = files.filter((f)=>{
  			const src = read(f);
  			return src.includes('QuickDockBar') && (/\blookup=\{/.test(src) || /\blookup:\s*\{/.test(src));
@@ -38,7 +38,7 @@ index 05ae66f8..64c991a1 100644
  		expect(offenders).toEqual([]);
  	});
  
-@@ -185,6 +189,20 @@ describe('全站快捷栏静态契约(源码扫描)', () => {
+@@ -273,6 +277,20 @@ describe('全站快捷栏静态契约(源码扫描)', () => {
  		expect(container).toContain('getQuickDockConfig');
  		expect(container).not.toContain('TarotMain');
  		expect(container).not.toContain('runChildAction');

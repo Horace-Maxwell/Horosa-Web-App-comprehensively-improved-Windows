@@ -22,6 +22,7 @@
 		--jade: #4d7560;
 		--jade-soft: rgba(77, 117, 96, .10);
 		--gold: #b48a3c;
+		--gold-ink: #7a5a1c;   /* 字用的金:纸底 / 金淡底上 ≥ 4.5:1(--gold 只有 2.5–2.8:1,留给边线与底色) */
 		--gold-soft: rgba(180, 138, 60, .10);
 		--xs-shadow-sm: 0 1px 2px rgba(28, 22, 17, .04), 0 1px 1px rgba(28, 22, 17, .03);
 		--xs-shadow: 0 8px 24px -10px rgba(28, 22, 17, .18), 0 2px 6px -2px rgba(28, 22, 17, .08);
@@ -60,7 +61,6 @@
 					background: var(--vermilion-soft);
 					color: var(--vermilion);
 					font-weight: 600;
-					box-shadow: inset 2px 0 0 var(--vermilion);
 				}
 			}
 		}
@@ -92,6 +92,7 @@
 		--jade: #7eaf94;
 		--jade-soft: rgba(126, 175, 148, .14);
 		--gold: #d4ad5e;
+		--gold-ink: #d4ad5e;
 		--gold-soft: rgba(212, 173, 94, .14);
 		--xs-shadow-sm: 0 1px 2px rgba(0, 0, 0, .30);
 		--xs-shadow: 0 10px 28px -10px rgba(0, 0, 0, .55), 0 2px 6px -2px rgba(0, 0, 0, .30);
@@ -140,14 +141,14 @@
 	}
 	.xuanshi-chip.is-vermilion { color: var(--vermilion); border-color: var(--vermilion); background: var(--vermilion-soft); }
 	.xuanshi-chip.is-jade { color: var(--jade); border-color: var(--jade); background: var(--jade-soft); }
-	.xuanshi-chip.is-gold { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
+	.xuanshi-chip.is-gold { color: var(--gold-ink); border-color: var(--gold); background: var(--gold-soft); }
 	.xuanshi-chip.is-ink { color: var(--ink-soft); border-color: var(--line); background: var(--paper-soft); }
 
 	.xuanshi-stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 	.xuanshi-stat { text-align: center; padding: 4px 0; }
 	.xuanshi-stat-num { font-family: var(--xs-serif); font-size: 30px; font-weight: 600; color: var(--ink); line-height: 1.05; font-variant-numeric: tabular-nums; }
 	.xuanshi-stat-label { margin-top: 5px; font-size: var(--horosa-fs-small); letter-spacing: .14em; color: var(--ink-muted); }
-	.xuanshi-stat-sub { margin-top: 3px; font-size: var(--horosa-fs-caption); color: var(--ink-muted); opacity: .8; }
+	.xuanshi-stat-sub { margin-top: 3px; font-size: var(--horosa-fs-caption); color: var(--ink-muted); }   /* 不再叠 0.8 透明度(亮色下只剩 3.42:1) */
 
 	.xuanshi-btn {
 		display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px;
@@ -249,7 +250,7 @@
 			display: inline-block; font-size: var(--horosa-fs-caption); letter-spacing: .12em;
 			border-radius: 4px; padding: 1px 7px; margin-right: .5rem; vertical-align: .1em;
 		}
-		.xuanshi-hook-tag.is-dianjing { color: var(--gold); border: 1px solid rgba(180, 138, 60, .5); }
+		.xuanshi-hook-tag.is-dianjing { color: var(--gold-ink); border: 1px solid rgba(180, 138, 60, .5); }
 		.xuanshi-hook-tag.is-mifa { color: var(--jade); border: 1px solid rgba(60, 120, 90, .5); }
 		.xuanshi-hook-text { font-size: var(--horosa-fs-subtitle); line-height: 1.85; color: var(--ink); }
 	}
@@ -588,7 +589,7 @@
 		.chip-vermilion { color: var(--vermilion); border-color: var(--vermilion); background: var(--vermilion-soft); }
 		.chip-jade { color: var(--jade); border-color: var(--jade); background: var(--jade-soft); }
 		.chip-ink { color: var(--ink); border-color: var(--ink-soft); background: var(--paper-soft); }
-		.chip-gold { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
+		.chip-gold { color: var(--gold-ink); border-color: var(--gold); background: var(--gold-soft); }
 		.chip-dyn { border-width: 1px; font-variant-numeric: tabular-nums; }
 		.chip-dyn-pre { color: var(--dyn-pre); border-color: var(--dyn-pre); background: rgba(74, 64, 54, .08); }
 		.chip-dyn-han { color: var(--dyn-han); border-color: var(--dyn-han); background: rgba(166, 61, 42, .08); }
@@ -642,7 +643,7 @@
 		font-size: var(--horosa-fs-title); line-height: 1; color: var(--ink-muted);
 		border: 1px solid var(--line); background: var(--paper-card);
 		transition: color .12s, border-color .12s, background .12s;
-		&:hover { color: var(--gold); border-color: var(--gold); }
+		&:hover { color: var(--gold-ink); border-color: var(--gold); }
 	}
-	.xuanshi-star.is-on { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
+	.xuanshi-star.is-on { color: var(--gold-ink); border-color: var(--gold); background: var(--gold-soft); }
 }

@@ -473,14 +473,10 @@ export const panelMethods = {
 				page="guazhan"
 				className="horosa-guazhan-quick-dock"
 				hasResult={this.isGuaComplete()}
-				primary={[
-					{ key: 'timeGua', label: '时间卦', onClick: ()=>this.clickTimeGua() },
-					{ key: 'redoGua', label: `${this.state.btnGenGua || ''}`.indexOf('停止') === 0 ? '停止随机' : '再摇一卦', icon: 'quickFirdaria', onClick: this.genGua },
-					{ key: 'numGua', label: '数字卦', icon: 'quickProfection', onClick: this.clickNumGua },
-					{ key: 'custGua', label: '自定义', icon: 'quickReturn', onClick: this.clickCustGua },
-				]}
+				// 「起」= 按此刻起卦;数字卦 / 自定义 / 蓍草起卦在左栏(不进栏重复)
+				cast={{ key: 'timeGua', label: '时间卦', onClick: ()=>this.clickTimeGua() }}
 				extras={[
-					{ key: 'yarrowGua', label: '蓍草起卦', icon: 'quickTransit', needsResult: false, onClick: this.clickYarrowGua },
+					{ key: 'redoGua', label: `${this.state.btnGenGua || ''}`.indexOf('停止') === 0 ? '停止随机' : '再摇一卦', icon: 'quickFirdaria', needsResult: false, onClick: this.genGua },
 				]}
 				save={this.clickSaveCase}
 				dispatch={this.props.dispatch}

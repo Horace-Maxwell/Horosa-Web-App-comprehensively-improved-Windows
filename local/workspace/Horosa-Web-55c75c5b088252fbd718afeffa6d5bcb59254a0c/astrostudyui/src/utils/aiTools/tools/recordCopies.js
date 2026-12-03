@@ -28,7 +28,7 @@ export const listRecordRevisionsTool = {
 	category: 'query',
 	undoKind: 'none',
 	origins: ['in-app', 'mcp'],
-	description: `列一张命盘 / 事盘的历史版本(每次修改自动留存最近 10 版,新在前):每版的时间、当时的标题与时间字段、与当前相比改了哪些字段。要恢复某一版就用 copy_record 带 revisionAt(恢复为副本,不覆盖原档)。${GUIDE}:用户问「之前改过什么 / 能不能找回原来那版」时调用。`,
+	description: `列一张命盘 / 事盘的历史版本(每次修改自动留存最近 10 版,新在前):每版的时间、当时的标题与时间字段、与当前相比改了哪些字段(应用自己改写前留的那版带 reason,如「自动整理前」)。要恢复某一版就用 copy_record 带 revisionAt(恢复为副本,不覆盖原档)。${GUIDE}:用户问「之前改过什么 / 能不能找回原来那版」时调用。`,
 	inputSchema: { type: 'object', additionalProperties: false, required: ['recordId'], properties: { recordId: { ...RECORD_ID, description: '命盘 / 事盘 id' } } },
 	outputSchema: { type: 'object', required: ['revisions'], properties: { revisions: { type: 'array', items: { type: 'object', required: ['at'] } }, store: { type: 'string' } } },
 	async run(args){
@@ -37,7 +37,7 @@ export const listRecordRevisionsTool = {
 		const list = (await listRecordRevisions(hit.store, hit.rec.cid)) || [];
 		const tf = hit.store === 'chart' ? 'birth' : 'divTime';
 		const revisions = list.slice(0, 10).map((r)=>({ at: Number(r.at) || 0, atText: new Date(Number(r.at) || 0).toISOString(), title: `${(r.record && r.record[hit.titleKey]) || ''}`,
-			time: `${(r.record && r.record[tf]) || ''}`, changedFromCurrent: changedKeys(r.record, hit.rec) }));
+			time: `${(r.record && r.record[tf]) || ''}`, changedFromCurrent: changedKeys(r.record, hit.rec), ...(r.reason ? { reason: `${r.reason}` } : {}) }));
 		return { ok: true, data: { store: hit.store, revisions }, summary: `历史版本 ${revisions.length} 版` };
 	},
 };

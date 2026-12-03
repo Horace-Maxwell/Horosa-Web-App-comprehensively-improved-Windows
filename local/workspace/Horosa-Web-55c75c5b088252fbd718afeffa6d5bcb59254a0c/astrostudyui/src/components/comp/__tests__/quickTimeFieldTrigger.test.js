@@ -84,3 +84,41 @@ describe('TimeFieldTrigger', ()=>{
 		expect(spy.mock.calls[0][0].zone).toBe('+09:00');
 	});
 });
+
+describe('TimeFieldTrigger · 时间编辑弹层的键盘', ()=>{
+	const click = ()=>act(()=>{ trigger().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
+	const esc = ()=>{ const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); act(()=>{ window.dispatchEvent(e); }); return e; };
+	const popVisible = ()=>{ const el = document.body.querySelector('.horosa-time-adjust-popover'); return !!el && !el.classList.contains('ant-popover-hidden'); };
+	it('打开把焦点放到弹层第一个控件;Tab 在弹层里转;Esc 关掉并把焦点交回时间按钮', async ()=>{
+		act(()=>{ ReactDOM.render(<TimeFieldTrigger value={base()} timeText="t" popoverContent={<div><button type="button" data-a="1">甲</button><button type="button" data-b="1">乙</button></div>} />, host); });
+		trigger().getClientRects = ()=>[{ width: 1 }];   // jsdom 无布局:时间按钮是 Esc 层的根,标成看得见
+		click(); await flush();
+		expect(popVisible()).toBe(true);
+		expect(trigger().getAttribute('aria-expanded')).toBe('true');
+		expect(document.activeElement && document.activeElement.getAttribute('data-a')).toBe('1');
+		// 末项上按 Tab → 回到第一项
+		document.body.querySelector('[data-b="1"]').focus();
+		const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+		act(()=>{ document.activeElement.dispatchEvent(tab); });
+		expect(tab.defaultPrevented).toBe(true);
+		expect(document.activeElement.getAttribute('data-a')).toBe('1');
+		const e = esc(); await flush();
+		expect(e.defaultPrevented).toBe(true);
+		expect(popVisible()).toBe(false);
+		expect(trigger().getAttribute('aria-expanded')).toBe('false');
+		expect(document.activeElement).toBe(trigger());
+	});
+	it('所在页签切走(时间按钮没有盒子)时,开着的弹层不吞别页的 Esc', async ()=>{
+		act(()=>{ ReactDOM.render(<TimeFieldTrigger value={base()} timeText="t" popoverContent={<div><button type="button">甲</button></div>} />, host); });
+		trigger().getClientRects = ()=>[{ width: 1 }];
+		click(); await flush();
+		trigger().getClientRects = ()=>[];
+		const e = esc();
+		expect(e.defaultPrevented).toBe(false);
+	});
+	it('没打开时 Esc 不拦(交给外层弹窗)', ()=>{
+		mount();
+		const e = esc();
+		expect(e.defaultPrevented).toBe(false);
+	});
+});

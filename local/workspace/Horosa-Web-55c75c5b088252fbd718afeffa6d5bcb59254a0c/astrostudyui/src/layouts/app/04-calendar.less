@@ -146,12 +146,10 @@
 
     .horosa-workspace-shell .horosa-cntradition-page > .ant-tabs-right > .ant-tabs-nav .ant-tabs-tab-active {
         background: var(--horosa-accent-soft);
-        box-shadow: inset -3px 0 0 var(--horosa-accent);
     }
 
     .horosa-workspace-shell .horosa-cnyibu-page > .ant-tabs-right > .ant-tabs-nav .ant-tabs-tab-active {
         background: var(--horosa-accent-soft);
-        box-shadow: inset -3px 0 0 var(--horosa-accent);
     }
 
     .horosa-workspace-shell .horosa-calendar-page {
@@ -234,7 +232,7 @@
         background:
             linear-gradient(135deg, var(--horosa-accent-soft), transparent),
             var(--horosa-accent-soft);
-        box-shadow: inset 3px 0 0 var(--horosa-accent), 0 4px 14px -6px var(--horosa-accent);
+        box-shadow: 0 4px 14px -6px var(--horosa-accent);
     }
     .horosa-workspace-shell .horosa-calendar-page .horosa-calendar-tabs.ant-tabs-right .ant-tabs-tab-active .ant-tabs-tab-btn {
         color: var(--horosa-accent-strong) !important;
@@ -537,10 +535,11 @@
         box-shadow: inset 0 0 0 1px var(--horosa-border-strong);
     }
 
-    /* 非本月格淡化:整格一层透明度,格内任何一层都不再叠乘(旧 .58 × 农历信息行 .4 = .23,五行字 1.4:1)。
-       0.8 = 信息字语义色(≥ 4.5:1)乘它之后仍 ≥ 3:1 的取值;合同 themeContrastContract.test.js 按 WCAG 公式锁住叠乘结果。 */
+    /* 非本月格:不再靠整格透明度淡化(格里的宜忌、值宿、建除是要读的字,叠透明后只有 3.3~3.7:1,不到正文 4.5:1),
+       改用透明底 + 虚线框标出「不是这个月」,字保持本色。合同 themeContrastContract.test.js 锁住:非本月格的叠乘结果仍 ≥ 4.5:1。 */
     .horosa-workspace-shell .horosa-lunar-date-card.is-other {
-        opacity: 0.8;
+        background: transparent;
+        border-style: dashed;
     }
 
     /* ── 老黄历：网格格内富信息（日干支五行色 + 建除 + 黄黑道 + 值宿 + 乌兔九星）── */

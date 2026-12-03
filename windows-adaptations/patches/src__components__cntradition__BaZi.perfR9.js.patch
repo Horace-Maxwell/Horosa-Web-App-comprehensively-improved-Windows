@@ -1,113 +1,41 @@
 diff --git a/astrostudyui/src/components/cntradition/BaZi.js b/astrostudyui/src/components/cntradition/BaZi.js
-index db1c7803..8b55effd 100644
+index dc6a0548..65c94632 100644
 --- a/astrostudyui/src/components/cntradition/BaZi.js
 +++ b/astrostudyui/src/components/cntradition/BaZi.js
-@@ -1,4 +1,4 @@
--import { Component } from 'react';
-+import { Component, memo } from 'react';
- import { responseCacheable } from '../../utils/resultEnvelope';
- import { leapPrefix } from '../../utils/lunarText';
- import { splitBaziCalibrePatch, applyBaziCalibreOverride } from '../../utils/baziCalibreScope';
-@@ -6,6 +6,7 @@ import { recordNewChartSeeds } from '../../utils/newChartSeeds';
+@@ -6,6 +6,8 @@ import { recordNewChartSeeds } from '../../utils/newChartSeeds';
  import { sendScopedFields } from '../../utils/scopedFieldsSink';
  import { buildTimeBasisLine } from '../../utils/timeBasisLine';
  import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 +import { markPanelReady } from '../../utils/perfMark';
++import { MemoCnTraditionInput, MemoBaZiLuckFlowPanel, EMPTY_BAZI, EMPTY_PARAMS, memoBaziParams, memoChartBazi } from './baziPerfMemo';
  import { safeLocalStorageSet } from '../../utils/safeStorage';
- import { XQTabs as Tabs } from '../xq-ui';
+ import { XQTabs as Tabs, XQState } from '../xq-ui';
  import CnTraditionInput from './CnTraditionInput';
-@@ -35,6 +36,17 @@ import { registerProcessCache } from '../../utils/processCacheRegistry';
- 
- const TabPane = Tabs.TabPane;
- 
-+// horosa_bazi_child_memo_v1（PERF-R9 Ship 6·八字族）：左栏输入面板与行运面板【不消费】flowSelection，
-+// 但它们是本页最重的两块 DOM(行运面板 = 大运×流年×流月×流日 四轴网格)。点一次大运格 → 顶层
-+// setState({flowSelection}) → 整树重渲 → 这两块白跑。memo 默认浅比:props 引用全同才跳过,
-+// 任一 props 变(fields/baziOpt/directResult/loading/error/jieqiParams…)照常重渲 → 零陈旧、零降级。
-+// 前提(已满足):传给它们的回调都是构造函数里 bind 的稳定引用;jieqiParams 由 memoBaziParams 稳定化。
-+const MemoCnTraditionInput = memo(CnTraditionInput);
-+const MemoBaZiLuckFlowPanel = memo(BaZiLuckFlowPanel);
-+// render 期的稳定空对象：原先每次 render 写字面量 {} 会让下游 memo/sCU 的引用比恒不等。
-+const EMPTY_BAZI = {};
-+const EMPTY_PARAMS = {};
-+
- const BaZiOptKey = BAZI_OPT_STORAGE_KEY;   // 键名单源(挂载重算回落页面保存值读同一把键)
- // 本页「年龄」档(虚岁 nominal / 周岁 real),供其他模块换算岁数时同口径;读不到按虚岁(缺省)。
- export function loadBaziAgeStyle(){
-@@ -1067,9 +1079,18 @@ class BaZi extends Component{
+@@ -1130,10 +1132,11 @@ class BaZi extends Component{
  		});
  	}
  
 -	onFlowSelectionChange(flowSelection){
-+	// horosa_panel_ready_v1(复核补接):行运条点格 = 中栏细盘高亮 + 右栏神煞两块同帧改写。
-+	// 起点由 BaZiLuckFlowPanel.renderAxis 的点击处打(markInteractionStart('bazi')),终点即本次
-+	// setState 落定 —— 这一次 setState 之后,PaiBaZi/BaZiFineChart 与 BaZiFlowGodsSection 都已拿到
-+	// 新 flowSelection。userInitiated 为假(= resetSelection 在数据到位后自发的那次 emit)时不打点,
-+	// 否则会抢走 requestBazi 那条真样本、把「改时间→出盘」量成一个偏小的假数。
++	// horosa_panel_ready_v1:行运条点格的终点(起点在 BaZiLuckFlowPanel.renderAxis 的 pick);数据到位后自发的那次 emit(userInitiated 假)不打点。
 +	onFlowSelectionChange(flowSelection, userInitiated){
  		this.setState({
  			flowSelection,
-+		}, ()=>{
-+			if(userInitiated){
-+				markPanelReady('bazi');
-+			}
- 		});
+-		});
++		}, ()=>{ if(userInitiated){ markPanelReady('bazi'); } });
  	}
  
-@@ -1106,6 +1127,36 @@ class BaZi extends Component{
- 		return params;
- 	}
- 
-+	// horosa_bazi_param_memo_v1：render 期的 genParams 结果稳定化。
-+	// genParams 的全部输入 = fields（引用）+ this.state.baziOpt（引用）；两者同引用 ⇒ 输出逐字段相同，
-+	// 直接复用旧对象。旧码每次 render 新建对象 → 作为 jieqiParams 传下去会让行运面板的 memo 恒失效。
-+	// genParams 的日界 / 晚子时经 chartDayBoundary 取(本盘缺键时读全局现值)→ 两键解析值一并进键,
-+	// 全局改了而 fields 引用未变时不复用旧对象。
-+	memoBaziParams(fields){
-+		const opt = this.state.baziOpt;
-+		const db = chartDayBoundary(fields);
-+		const cache = this._paramsCache;
-+		if(cache && cache.fields === fields && cache.opt === opt
-+			&& cache.a23 === db.after23NewDay && cache.lz === db.lateZiHourUseNextDay){
-+			return cache.out;
-+		}
-+		const out = this.genParams(fields);
-+		this._paramsCache = { fields, opt, a23: db.after23NewDay, lz: db.lateZiHourUseNextDay, out };
-+		return out;
-+	}
-+
-+	// horosa_bazi_chartbazi_memo_v1：resolveChartBazi 在「core 无 direction」分支返回新对象字面量，
-+	// 每次 render 都换引用 → 下游任何以 value 引用比的 sCU/memo 恒失效。输入两引用不变即复用旧输出。
-+	memoChartBazi(coreBazi, directBazi){
-+		const cache = this._chartBaziCache;
-+		if(cache && cache.core === coreBazi && cache.direct === directBazi){
-+			return cache.out;
-+		}
-+		const out = resolveChartBazi(coreBazi, directBazi);
-+		this._chartBaziCache = { core: coreBazi, direct: directBazi, out };
-+		return out;
-+	}
-+
- 	async prefetchBazi(fields){
- 		if(fields === undefined || fields === null){
- 			return;
-@@ -1143,7 +1194,14 @@ class BaZi extends Component{
+ 	genParams(fields){
+@@ -1213,7 +1216,8 @@ class BaZi extends Component{
  			flowSelection: this.state.currentBaziKey === currentBaziKey ? this.state.flowSelection : null,
  		};
  
 -		this.setState(st);
-+		// horosa_panel_ready_v1：这一次 setState 就是「中栏(细盘+行运)+右栏(信息面板)」的数据落定点
-+		// ——result 一到位，PaiBaZi / BaZiLuckFlowPanel / BaZiAppInfoPanel 三者同一帧全部拿到新数据。
-+		// markPanelReady 内部按 generation 去重 + 双 rAF 逼近「本帧已绘」。
-+		// 「改时间/改选项 → 出盘」这条路径的终点唯此一处；另一条独立路径(行运条点格)的终点在
-+		// onFlowSelectionChange，两者各自配自己的 markInteractionStart，互不抢样本。
-+		this.setState(st, ()=>{
-+			markPanelReady('bazi');
-+		});
++		// horosa_panel_ready_v1:「改时间 / 改选项 → 出盘」的终点(中栏 + 右栏同一帧拿到新数据;行运条点格的终点在 onFlowSelectionChange)。
++		this.setState(st, ()=>{ markPanelReady('bazi'); });
  		this.saveBaziSnapshot(params, result);
  	}
  
-@@ -1307,11 +1365,11 @@ class BaZi extends Component{
+@@ -1382,11 +1386,11 @@ class BaZi extends Component{
  		}
  		let tabHeight = height - 20;
  
@@ -117,12 +45,12 @@ index db1c7803..8b55effd 100644
  		// 细盘大运/流年列补源(BC/域外年 core 无 direction 时合入 /bazi/direct 结果);可靠年零回归。详见 resolveChartBazi。
 -		const chartBazi = resolveChartBazi(bazi, directBazi);
 -		const baziParams = this.props.fields ? this.genParams(this.effFields()) : {};
-+		const chartBazi = this.memoChartBazi(bazi, directBazi);
-+		const baziParams = this.props.fields ? this.memoBaziParams(this.effFields()) : EMPTY_PARAMS;
++		const chartBazi = memoChartBazi(this, bazi, directBazi, resolveChartBazi);
++		const baziParams = this.props.fields ? memoBaziParams(this, this.effFields()) : EMPTY_PARAMS;
  		const isFineChart = this.state.chartStyle === 'fine' || this.state.chartStyle === 'ancient';
  		const isLegacyUi = this.state.baziOpt && this.state.baziOpt.uiMode === 'legacy';
  		// 盘槽高度只由主栈的网格行决定(样式单源),盘的滚动盒一律 100% 贴槽 —— 此前 JS 另按「工作区高 × 0.62」给滚动盒 px 高,
-@@ -1326,7 +1384,7 @@ class BaZi extends Component{
+@@ -1401,7 +1405,7 @@ class BaZi extends Component{
  						<div className="horosa-astro-context-panel horosa-astro-input-panel horosa-bazi-input-panel">
  							{/* [择日宿主] 左栏插槽:择日入口板块(主八字页不传=零渲染) */}
  							{typeof this.props.renderLeftExtra === 'function' ? this.props.renderLeftExtra() : null}
@@ -131,12 +59,12 @@ index db1c7803..8b55effd 100644
  								fields={this.effFields()}
  								baziOpt={this.state.baziOpt}
  								chartStyle={this.state.chartStyle}   /* 左栏据此判「古法盘下这项不画」 */
-@@ -1352,7 +1410,7 @@ class BaZi extends Component{
+@@ -1431,7 +1435,7 @@ class BaZi extends Component{
  										/>
  									</div>
  									<div className="horosa-bazi-main-flow-slot">
 -										<BaZiLuckFlowPanel
 +										<MemoBaZiLuckFlowPanel
+ 											ref={this.flowRef}
  											coreValue={bazi}
  											fullValue={directBazi}
- 											height={flowHeight}

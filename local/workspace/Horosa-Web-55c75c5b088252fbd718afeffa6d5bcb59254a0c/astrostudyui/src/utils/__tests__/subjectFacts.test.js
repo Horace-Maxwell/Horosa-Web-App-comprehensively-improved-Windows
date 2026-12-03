@@ -8,7 +8,7 @@ import fs from 'fs';
 import path from 'path';
 import { upsertLocalChart } from '../localcharts';
 import { upsertLocalCase } from '../localcases';
-import { buildDefaultFateEvents, saveLocalFateEvents, readLocalFateValues, FATE_EVENTS_CHANGED_EVENT, FATE_EVENT_GROUPS } from '../localdeeplearn';
+import { buildDefaultFateEvents, saveLocalFateEvents, readLocalFateValues, readFateAnswers, loadLocalFateEvents, FATE_EVENTS_CHANGED_EVENT, FATE_EVENT_GROUPS } from '../localdeeplearn';
 import {
 	buildSubjectFacts, subjectFactsLayer, subjectFactsPreview, subjectFactsCid, isSubjectFactsEnabled, setSubjectFactsEnabled, readSubjectFactsPrefs,
 	subscribeSubjectFacts, clipText, SUBJECT_FACTS_KEY, SUBJECT_FACTS_LAYER_KEY, SUBJECT_FACTS_PRIORITY, SUBJECT_FACTS_INTRO, SUBJECT_FACTS_JOURNAL_MAX,
@@ -73,27 +73,45 @@ describe('问卷口径与拼装', ()=>{
 		expect(subjectFactsCid(sourceOf(rec))).toBe(rec.cid);
 		expect(subjectFactsCid({ id: 'x', sourceType: 'chart', record: { birth: '1990-05-18' } })).toBe('');
 	});
-	it('🔴 是 / 否题只发「是」;数值题只发 ≠ 缺省;年龄类缺省 100 = 未发生不发;四组按页签顺序;数值串照认', ()=>{
+	it('🔴 三态存法:明确答过的(是 / 否 / 数值)都发,「不详」不发;四组按页签顺序;数值串照认', ()=>{
 		const rec = newChart();
 		answer(rec.cid, {
-			10000: { 10001: 0, 10003: 1, 10005: 2, 10013: 0 },
-			20000: { 20001: 45, 20002: 100, 20004: '3', 20009: 1 },
+			10000: { 10001: 0, 10003: 1, 10005: 2 },
+			20000: { 20001: 45, 20004: '3', 20009: 1 },
 			40000: { 40006: 1 },
 		});
 		const f = buildSubjectFacts(rec);
 		expect(f.items.map((g)=>g.title)).toEqual(['六亲', '富贵程度', '死亡方式']);
 		expect(FATE_EVENT_GROUPS.map((g)=>g.title)).toEqual(['六亲', '富贵程度', '职业', '死亡方式']);
-		expect(f.count).toBe(6);
+		expect(f.count).toBe(7);
 		expect(f.text.split('\n')[0]).toBe(SUBJECT_FACTS_INTRO);
-		expect(f.text).toContain('[命主实况·六亲]\n父亲寿元超七十：是\n配偶数量(同居超过半年就算配偶)：2');
+		expect(f.text).toContain('[命主实况·六亲]\n父亲寿元未满五十五：否\n父亲寿元超七十：是\n配偶数量(同居超过半年就算配偶)：2');
 		expect(f.text).toContain('命主残疾年龄(周岁，包括植物人)：45');
 		expect(f.text).toContain('命主牢狱次数：3');
 		expect(f.text).toContain('本科或硕士学历：是');
 		expect(f.text).toContain('[命主实况·死亡方式]\n病死：是');
-		expect(f.text).not.toContain('父亲寿元未满五十五');   // 答「否」不发
-		expect(f.text).not.toContain('命主死亡年龄');           // 100 = 缺省 = 未发生
-		expect(f.text).not.toContain('女儿数量');               // 0 = 缺省
+		expect(f.text).not.toContain('命主死亡年龄');           // 没答 = 不详,不发
+		expect(f.text).not.toContain('女儿数量');
 		expect(f.text).not.toContain('[命主实况·职业]');        // 没答的组不出
+		// 存下来的不详题不落键
+		expect(Object.keys(readLocalFateValues(rec.cid).Val10000).sort()).toEqual(['10001', '10003', '10005']);
+	});
+
+	it('🔴 旧存法(没有版本号,每题都带缺省值):「否」与没填分不出 → 是非题只认「是」、数值题只认不等于缺省的', ()=>{
+		const rec = newChart();
+		const old = { [rec.cid]: { Val10000: { 10001: 0, 10003: 1, 10005: 2, 10013: 0 }, Val20000: { 20001: 45, 20002: 100, 20004: '3' }, Val30000: {}, Val40000: { 40006: 0 } } };
+		window.localStorage.setItem('HorosaLocalDeepLearn', JSON.stringify(old));
+		const f = buildSubjectFacts(rec);
+		expect(f.text).toContain('父亲寿元超七十：是');
+		expect(f.text).not.toContain('父亲寿元未满五十五');   // 旧存法的 0 = 缺省,当不详
+		expect(f.text).not.toContain('命主死亡年龄');           // 100 = 缺省
+		expect(f.text).not.toContain('病死');
+		expect(f.text).toContain('命主牢狱次数：3');
+		expect(readFateAnswers(rec.cid)['10000']).toEqual({ 10003: 1, 10005: 2 });
+		// 打开问卷:旧的缺省值显示成「不详」(null)
+		const dl = loadLocalFateEvents(rec.cid);
+		expect(dl.Val10000['10001']).toBe(null);
+		expect(dl.Val10000['10003']).toBe(1);
 	});
 	it('🔴 断事日志新在前、条数与每条字数封顶(截断口径与外部读档案同一份);总长封顶', ()=>{
 		const long = '验'.repeat(SUBJECT_FACTS_JOURNAL_CHARS + 50);
@@ -329,7 +347,8 @@ describe('AI 导出「附命主实况」', ()=>{
 		expect(sf).toBeGreaterThan(at);
 		expect(lg).toBeGreaterThan(sf);
 		expect(src).toContain('const p = await buildPayload({ omitSubjectFacts: true });');
-		const hdr = read('components/homepage/PageHeader.js');
+		// AI导出设置弹窗已从页头拆成懒加载件(不进首屏)
+		const hdr = read('components/homepage/AIExportSettingsModal.js');
 		expect(hdr).toContain('data-ai-export-subject-facts="1"');
 		expect(hdr).toContain('onAISettingPrefChange({ subjectFacts: !(aiSettingData && aiSettingData.prefs && aiSettingData.prefs.subjectFacts === true) })');
 	});

@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/sanshi/main/recalc.js b/astrostudyui/src/components/sanshi/main/recalc.js
-index a6035048..ea7e34c4 100644
+index 2da5afd2..f26563bb 100644
 --- a/astrostudyui/src/components/sanshi/main/recalc.js
 +++ b/astrostudyui/src/components/sanshi/main/recalc.js
 @@ -16,6 +16,7 @@ import { normalizeTimeAlg, timeoutResolve, getFieldKey, getQimenOptionsKey, getC
@@ -41,16 +41,16 @@ index a6035048..ea7e34c4 100644
  			this.scheduleSnapshotSave(snapshotPayload, snapshotMeta);
  		});
  		return true;
-@@ -555,7 +564,7 @@ export const recalcMethods = {
- 				const missingSeed = waitSeed && seedYears.some((yy)=>!this.jieqiYearSeeds[yy]);
+@@ -556,7 +565,7 @@ export const recalcMethods = {
  				const precisePromise = fetchPreciseNongli(params);
- 				const cachedNongli = getNongliLocalCache(params);
+ 				// 本地缓存条目可能是旧版本落下的(缺随日界进位的农历月日):补上同一份本地历法字段再用,与奇门页同口径
+ 				const cachedNongli = completeNongliLocalFields(getNongliLocalCache(params), params);
 -								let nongli = cachedNongli;
 +				let nongli = cachedNongli;
  				let usedFallback = false;
  				if(!nongli){
  					if((missingSeed || force) && !this.state.loading){
-@@ -639,8 +648,19 @@ export const recalcMethods = {
+@@ -640,8 +649,19 @@ export const recalcMethods = {
  									this.setState({ displaySolarTime: nextDisplaySolarTime });
  								}
  							}).catch(()=>null);

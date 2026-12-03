@@ -16,7 +16,7 @@ const REPO = path.resolve(WEB, '..');
 const EXIT = { OK: 0, USAGE: 2, FAILED: 5 };
 
 // 包内只带这几件无头脚本(批量入口 + 运行时 + 端口单源 + 版本号读取链);其余(MCP / REST 服务、终端命令)批量用不到
-const HEADLESS_FILES = ['batch.js', 'verify.js', 'verifyKernel.js', 'runtime.js', 'ports.js', 'build.js', 'server.js', 'protocol.js', 'rest.js', 'exit.js'];
+const HEADLESS_FILES = ['batch.js', 'verify.js', 'verifyKernel.js', 'verifyClaimFile.js', 'wallClock.js', 'runtime.js', 'ports.js', 'build.js', 'server.js', 'protocol.js', 'rest.js', 'exit.js'];
 // 命题验证的示例(命题文件 + 合成的命例),随包放在 examples/verify/
 const VERIFY_EXAMPLES = ['claim-sample.json', 'cases-sample.csv'];
 // 不进包的通用项:字节码 / 测试;任何一级以「.」开头的目录与文件(本机结果缓存 .horosa-cache、测试缓存、编辑器与托管平台配置)、

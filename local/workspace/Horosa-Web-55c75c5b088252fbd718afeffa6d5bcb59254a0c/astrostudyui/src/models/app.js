@@ -3,7 +3,7 @@ import { pickGlobalSetupPatch, mergeGlobalSetupWrite, subscribeGlobalSetupStorag
 // 主限法 方法 / 时间钥匙:新盘种子是唯一来源;app 状态里的两项只跟随种子(启动按种子回填,不再反写 fields)。
 // 亲手改的入口(推运页 applyPrimaryDirectionConfig、主限盘栏「计算」)都记种子。
 import { newChartSeedValue } from '../utils/newChartSeeds';
-import { Modal,  } from 'antd';
+import { Modal } from 'antd';
 import {getStore, } from '../utils/storageutil';
 import * as Constants from '../utils/constants';
 import { waitForBackendBoot } from '../utils/backendBootGate';
@@ -829,6 +829,11 @@ export default {
                     // eslint-disable-next-line global-require
                     const { measureLayoutViewport, resolveWorkspaceHeight } = require('../utils/zoomDomain');
                     const el = document.getElementById('mainContent');
+                    // 页面按工作区外层的「可滚视口」高排:横向滚动条常显时(系统设置「显示滚动条:始终」、接了鼠标;放大档 / 窄窗出横滚)
+                    // 它占掉一截高 —— 按容器高排的话,页面最后一行(底栏)多出的那截被压在滚动条下、又被工作区内层 overflow:hidden 裁掉,滚不出来。
+                    // 外层的 clientHeight 同样是布局域值(与容器同一口径),没出横滚时两者相等。
+                    const outer = document.querySelector('[data-horosa-workspace-outer]');
+                    const scrollportH = outer && outer.clientHeight > 0 ? outer.clientHeight : null;
                     const vp = measureLayoutViewport();
                     let floorExtra = 0;
                     try{
@@ -836,7 +841,7 @@ export default {
                         floorExtra = require('../utils/chartTextFloor').getChartFloorExtra().height || 0;
                     }catch(e2){ floorExtra = 0; }
                     return dispatchWorkspaceHeight(resolveWorkspaceHeight({
-                        containerHeight: el ? el.clientHeight : null,
+                        containerHeight: scrollportH !== null ? scrollportH : (el ? el.clientHeight : null),
                         chartFloorExtra: floorExtra,
                         layoutViewportHeight: vp ? vp.height : null,
                         physicalClientHeight: document.documentElement.clientHeight,
@@ -913,6 +918,9 @@ export default {
                         }catch(e){ /* 登记表异常时退回延帧,不影响工作区高 */ }
                     });
                     workspaceRO.observe(el);
+                    // 外层可滚视口:横向滚动条出现 / 消失时它的内容盒变高变矮(容器本身不变),页面要跟着重排
+                    const outerEl = document.querySelector('[data-horosa-workspace-outer]');
+                    if(outerEl){ workspaceRO.observe(outerEl); }
                 }catch(e){ workspaceRO = null; }
             };
             // 换档帧判定的 resize 监听开机即挂(第一次换档前必须已在);盘面最小字视觉下限(被缩小的盘按最小字号反推最小渲染宽,中栏不够时工作区横向加宽)
@@ -921,6 +929,12 @@ export default {
                 require('../utils/zoomSyncRemeasure').installZoomChangeWatch();
                 // eslint-disable-next-line global-require
                 require('../utils/chartTextFloor').installChartTextFloor();
+            }catch(e){ /* ignore */ }
+            // 早先 AI 建的事盘补整形成技法页存档形状(一次性,打记号后不再碰;只动建档后没改过的,改前留一版历史;
+            // 世俗盘事件时刻等要本机计算服务的那一步取不到就下次开机再试)—— 开机稍后在后台跑,不占首屏
+            try{
+                // 整理与提示都在懒加载模块里(runLegacyAiCaseMigration;首屏入口只留这一行触发,不占首屏字节)
+                setTimeout(()=>{ import('../utils/aiCaseShapeMigration').then((m)=>m.runLegacyAiCaseMigration()).catch(()=>{}); }, 20000);
             }catch(e){ /* ignore */ }
             // 容器由 React 稍后挂载,首帧未必在;短暂重试到挂上为止(上限内,失败也只是退回 resize 兜底)
             attachWorkspaceObserver();

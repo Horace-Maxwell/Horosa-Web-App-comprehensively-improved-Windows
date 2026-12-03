@@ -13,6 +13,7 @@ import {
 import { fetchTaiyiPan, buildTaiyiSnapshotText } from '../../components/taiyi/TaiYiCalc';
 import { applyTaiyiSchool, isDefaultSchool, DEFAULT_TAIYI_SCHOOL } from '../../components/taiyi/core/taiyiSchool';
 import { buildJinKouData } from '../../components/jinkou/JinKouCalc';
+import { stampLessonZone } from '../../components/jinkou/calc/basics';   // 直取实现模块:六壬 / 金口诀共用的取数入口不随金口诀门面被替身
 import { resolveJinKouDiFen } from '../../components/jinkou/JinKouState';
 import { buildLiuRengSnapshotText } from '../../components/lrzhan/LiuRengMain';
 import {
@@ -89,6 +90,7 @@ async function requestLiurengGods(record, options){
 	if(!result || !result.liureng){
 		return null;
 	}
+	stampLessonZone(result, params.zone);
 	return {
 		params,
 		liureng: result.liureng,

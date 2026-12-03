@@ -161,13 +161,13 @@ describe('宫干+四化(分歧点7)', () => {
 		expect(sihuaOf('壬', 'tongxing')).toEqual({ 禄: '天梁', 权: '紫微', 科: '左辅', 忌: '武曲' });
 		expect(sihuaOf('甲', 'tongxing')).toEqual({ 禄: '廉贞', 权: '破军', 科: '武曲', 忌: '太阳' });
 	});
-	test('庚干四派两两不同', () => {
+	test('庚干:通行与《全书》同(日武阴同),中州天府科、北派天相忌', () => {
 		const g = {}; ['tongxing', 'quanshu', 'zhongzhou', 'beipai'].forEach((s) => { g[s] = sihuaTable(s)['庚'].join(','); });
 		expect(g.tongxing).toBe('太阳,武曲,太阴,天同');
-		expect(g.quanshu).toBe('太阳,武曲,天同,太阴');
+		expect(g.quanshu).toBe('太阳,武曲,太阴,天同');   // 《全书》卷二「庚日武阴同为首」
 		expect(g.zhongzhou).toBe('太阳,武曲,天府,天同');
 		expect(g.beipai).toBe('太阳,武曲,天同,天相');   // 北派 天相忌独有
-		expect(new Set(Object.values(g)).size).toBe(4);
+		expect(new Set(Object.values(g)).size).toBe(3);
 	});
 	test('壬戊化科各派', () => {
 		expect(sihuaTable('tongxing')['壬'][2]).toBe('左辅');

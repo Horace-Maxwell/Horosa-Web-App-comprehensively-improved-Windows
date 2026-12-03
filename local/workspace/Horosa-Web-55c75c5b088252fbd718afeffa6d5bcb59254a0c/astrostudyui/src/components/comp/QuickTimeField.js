@@ -1,13 +1,14 @@
 // 快捷数字时间录入·共享件(单源):
-//   TimeFieldTrigger —— 左栏「时间与地点」字段:单击=原样弹时间编辑器(antd Popover 不受控,响应逐字不变);
+//   TimeFieldTrigger —— 左栏「时间与地点」字段:单击=弹时间编辑器(TimeEditPopover:打开把焦点放进去、Tab 在里面转、
+//                       Esc 关、关掉焦点回到时间按钮;点外面照旧关);
 //                       双击=同一字段变成键入框,连续输入 14 位数字(年月日时分秒),输满/回车即换算提交,Esc 取消。
 //   QuickTimeText    —— 任意「单行显示时间」的元素(天文馆时间行等):单击照旧走宿主 onClick,双击同上键入;
 //                       宿主自带样式/ref(innerRef)全保留,键入态只把文字换成输入框。
-//   QuickTimeInput   —— 「添加星盘 / 添加起课 / 修改参数」表单里的「快捷输入」行:默认空白,输满/回车/失焦即回填上方时间。
+//   QuickTimeInput   —— 「添加命盘 / 添加起课 / 修改参数」表单里的「快捷输入」行:默认空白,输满/回车/失焦即回填上方时间。
 // 解析规则见 utils/quickDateTimeDigits.js;提交一律经宿主既有的时间处理器(onQuickCommit / onCommit),时区沿用当前值。
 import React, { Component } from 'react';
-import { Popover, Row, Col } from 'antd';
-import { XQInput, pickerInvalid as defaultInvalid } from '../xq-ui';   // 键入无效的统一提示(与日期框快输同一份)
+import { Row, Col } from 'antd';
+import { XQInput, XQPopover, pickerInvalid as defaultInvalid } from '../xq-ui';   // 键入无效的统一提示(与日期框快输同一份)
 import XQIcon from '../xq-icons';
 import { applyQuickDigits, normalizeQuickDigits, formatQuickDigits, QUICK_DIGITS_LEN } from '../../utils/quickDateTimeDigits';
 import './QuickTimeField.less';
@@ -136,6 +137,21 @@ class QuickTimeEditable extends Component{
 	}
 }
 
+// 时间编辑弹层(键盘与读屏用得了;依据 WCAG 2.2 SC 2.1.1 键盘 / SC 2.4.3 焦点次序、WAI-ARIA APG 对话框模式):
+//   ① 打开后焦点放到弹层里第一个控件(此前 Tab 直接跳到弹层后面的左栏控件,弹层里的东西键盘够不着);
+//   ② 焦点在弹层里时 Tab / Shift+Tab 只在弹层里转;
+//   ③ Esc 关弹层(登记进全站 Esc 层栈:antd 4 的 Popover 自己不认 Esc;鼠标点开时 WebKit 不把焦点给按钮,所以不看焦点在哪);
+//      弹层里某个下拉正展开时,这一下 Esc 只收起那个下拉;
+//   ④ 关掉后焦点若在弹层里或丢了,交回时间按钮;焦点已被用户放到别处的不动。点外面关的行为照旧(antd 判)
+export function TimeEditPopover({ content, placement, overlayClassName, children }){
+	// 键盘可达的点击浮层单一实现(XQPopover:打开焦点进去、Tab 在里面转、Esc 关、关后焦点回按钮)
+	return (
+		<XQPopover content={content} ariaLabel="编辑时间" placement={placement || 'rightTop'} overlayClassName={overlayClassName || 'horosa-time-adjust-popover'}>
+			{children}
+		</XQPopover>
+	);
+}
+
 /** 左栏时间字段:Popover+按钮(单击弹窗)⇄ 键入态(双击) */
 export class TimeFieldTrigger extends QuickTimeEditable{
 	render(){
@@ -151,12 +167,12 @@ export class TimeFieldTrigger extends QuickTimeEditable{
 			);
 		}
 		return (
-			<Popover content={popoverContent} trigger="click" placement={placement || 'rightTop'} overlayClassName={overlayClassName || 'horosa-time-adjust-popover'}>
+			<TimeEditPopover content={popoverContent} placement={placement} overlayClassName={overlayClassName}>
 				<button type="button" className={cls} style={style} title={title || QUICK_TIME_TITLE} onDoubleClick={this.startEdit} data-quick-time-trigger="1">
 					{icon}
 					<span>{timeText}</span>
 				</button>
-			</Popover>
+			</TimeEditPopover>
 		);
 	}
 }

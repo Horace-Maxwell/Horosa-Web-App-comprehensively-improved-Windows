@@ -321,19 +321,42 @@ function hasSeedTerms(seed, terms){
 // 联机路径也要有「正月初一口径年干支」:后端 /nongli/time 不产 yearGZByLunar,六爻「定年界线=正月初一」在联机时
 // 恒回落立春(死开关),只有离线回落才生效。缺键时按同一份本地历法补上(与离线回落同源、同口径),其余字段一字不动;
 // 本地历法域外(极端年份)补不出就保持原样。已带该键的结果(离线回落 / 新后端)不碰。
+// 同一次本地历法顺带补 dayBoundaryLunar:随日界进位后的农历月日(「23 点算第二天」时 23 点后取次日;后端结果没有 ziwei* 键)。
+//   只给按「农历年月日 + 时支」起数、且要与本地择日扫描同口径的技法读(奇门阴盘·时间起局);别的技法照旧读后端字段,结果不变。
 function ensureYearGZByLunar(result, reqParams){
-	if(!result || typeof result !== 'object' || result.yearGZByLunar){
+	if(!result || typeof result !== 'object'){
+		return result;
+	}
+	const needYear = !result.yearGZByLunar;
+	const needRoll = (result.ziweiDayNum === undefined || result.ziweiDayNum === null) && !result.dayBoundaryLunar;
+	if(!needYear && !needRoll){
 		return result;
 	}
 	try{
 		const local = buildLocalNongliFallback(reqParams);
-		if(local && local.yearGZByLunar){
-			return { ...result, yearGZByLunar: local.yearGZByLunar };
+		const add = {};
+		if(local && needYear && local.yearGZByLunar){ add.yearGZByLunar = local.yearGZByLunar; }
+		if(local && needRoll && local.ziweiDayNum !== undefined && local.ziweiDayNum !== null){
+			add.dayBoundaryLunar = {
+				monthNum: local.ziweiMonthNum,
+				dayNum: local.ziweiDayNum,
+				leap: !!local.ziweiLeap,
+			};
+		}
+		if(Object.keys(add).length){
+			return { ...result, ...add };
 		}
 	}catch(e){
 		// 本地历法失败 → 不补,行为与此前一致
 	}
 	return result;
+}
+
+// 别处拿到的农历(Java /chart 随盘下发的 nongli、旧版本落下的本地缓存条目)补上同一份本地历法字段后再用:
+// 奇门阴盘·时间起局读的 dayBoundaryLunar(随日界进位后的农历月日)只在这条桥上补,绕过它的取法在「23 点算第二天」
+// 的那一小时会少一天(三式择日概览浮窗、三式页读旧缓存 / 主盘兜底都踩过)。已带键的结果原样返回
+export function completeNongliLocalFields(result, params){
+	return ensureYearGZByLunar(result, normalizeNongliParams(params));
 }
 
 export async function fetchPreciseNongli(params){

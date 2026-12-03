@@ -4,7 +4,7 @@
 import { sideSectionIcon } from '../../../constants/sideSectionIcons';
 import { XQButton as Button, XQSelect as Select, XQSideSection, XQInputNumber } from '../../xq-ui';
 import * as LRConst from '../../liureng/LRConst';
-import { ZSList, ZhangSheng } from '../../liureng/LRZhangSheng';
+import { ZSList, zhangShengBranchOf, ZHANGSHENG_GANS, zhangShengKeyShort } from '../../liureng/LRZhangSheng';
 import { ZHANDUAN_CATEGORIES } from '../../liureng/LRZhanDuanDoc';
 import LiuRengInput from '../LiuRengInput';
 import LiuRengBirthInput from '../LiuRengBirthInput';
@@ -17,12 +17,25 @@ import React, { Component } from 'react'; // horosa_liureng_render_slice_v1:模�
 import { wrapperPropsEqual } from '../../../utils/chartUpdateGuard';
 const {Option} = Select;
 
-// horosa_liureng_render_slice_v1(L1):十二长生选项 12 个 <Option> 只依赖常量表 LRConst.WuXing,
+// horosa_liureng_render_slice_v1(L1):十二长生下拉的选项只依赖常量表(LRConst.WuXing / ZHANGSHENG_GANS),
 // 与任何 props/state 无关,原 genWuXingDoms() 每次 render 都从头重建一遍(纯白跑)。提为模块级
 // 冻结常量:引用恒稳 → 左栏子面板 sCU 浅比恒等;Select 只读消费列表,零语义差。
-const WUXING_OPTION_DOMS = Object.freeze(LRConst.WuXing.map((item, idx)=>(
-	<Option key={idx} value={item.elem} label={`${item.elem}（${item.ganzi}）`}>十二长生：{item.elem}--{item.ganzi}</Option>
-)));
+// 十二长生下拉显示值:手选过 = 那一行五行 / 天干;没手选(随日干)= 「自动」档(五行或十干两种)
+const wuxingSelectValue = (wuxing, userSet, autoGan)=>(userSet ? wuxing : (autoGan ? 'auto_gan' : 'auto'));
+// 首项「自动」= 页面真实缺省(随日干五行);档名与写法同金口诀页「十二长生五行」(同一组五行,同一个「自动」档):
+// 此前下拉里没有「自动」,手选过就回不去,AI 按起课时间建的「自动」档载回后只能显示成一个像手选的五行。
+// 收起时不带当下取到的五行(还没起课时根本没有日干;当下用哪一行看右栏十二长生表),免得窄栏里把要紧的字截掉
+const WUXING_OPTION_DOMS = Object.freeze([
+	// 收起时只显示「自动」(label;窄栏 / 放大档里「自动（随日干…」被截成两行半),下拉项里照写全称
+	<Option key="wx_auto" value="auto" label="自动" title="自动（随日干五行）">自动（随日干五行）</Option>,
+].concat(LRConst.WuXing.map((item, idx)=>(
+	<Option key={idx} value={item.elem} label={`${item.elem}·${item.ganzi}`}>{item.elem}·{item.ganzi}</Option>
+)), [
+	// 十干长生(《三命通会》阳干顺行、阴干逆行;戊随丙生寅、己随丁生酉):随日干一档 + 十干逐一
+	<Option key="wx_auto_gan" value="auto_gan" label="自动·十干" title="自动（随日干·十干长生）">自动（随日干·十干长生）</Option>,
+], ZHANGSHENG_GANS.map((g, i)=>(
+	<Option key={`wx_gan_${g}`} value={g} label={`十干·${g}`}>{`十干·${g}（${i % 2 === 0 ? '阳顺' : '阴逆'}）`}</Option>
+))));
 
 // horosa_liureng_render_slice_v1(L3):左栏「六壬设置」输入面板(时间地点/出生时间/14 项起课选项,
 // 内含十几个 antd Select 重组件)原内联在宿主 render 里 —— 宿主任意 setState(收课盘结果、切右栏
@@ -73,7 +86,7 @@ class LiuRengInputPanel extends Component{
 					<div className="horosa-liureng-select-grid">
 							<label className="horosa-liureng-select-field">
 								<span>十二长生</span>
-								<Select value={p.wuxing} optionLabelProp="label" onChange={p.onWuXingChange} dropdownMatchSelectWidth={false}>
+								<Select value={wuxingSelectValue(p.wuxing, p.wuxingUserSet, p.wuxingAutoGan)} onChange={p.onWuXingChange} dropdownMatchSelectWidth={false} optionLabelProp="label">
 									{WUXING_OPTION_DOMS}
 								</Select>
 							</label>
@@ -204,6 +217,11 @@ class LiuRengInputPanel extends Component{
 }
 
 export const inputPanelMethods = {
+	// 选项表本身是模块级冻结常量(L1);保留上游的取表入口,外部调用方与上游用例照旧可用
+	genWuXingDoms(){
+		return WUXING_OPTION_DOMS;
+	},
+
 	// horosa_liureng_render_slice_v1(L3):面板本体已抽为同文件子组件 LiuRengInputPanel(sCU 见类上注释),
 	// 此处只把其消费的 state 标量/引用与回调铺成 props —— 比较由 wrapperPropsEqual 机械全覆盖,零手抄清单。
 	renderInputPanel(){
@@ -219,6 +237,8 @@ export const inputPanelMethods = {
 				birth={this.state.birth}
 				onBirthChange={this.onBirthChange}
 				wuxing={this.state.wuxing}
+				wuxingUserSet={this.state.wuxingUserSet}
+				wuxingAutoGan={this.state.wuxingAutoGan}
 				guireng={this.state.guireng}
 				timeAlg={this.state.timeAlg}
 				onTimeAlgChange={this.onTimeAlgChange}
@@ -273,7 +293,7 @@ export const inputPanelMethods = {
 		}
 		const zhangsheng = ZSList.map((item)=>({
 			key: item,
-			value: ZhangSheng.wxphase[`${this.state.wuxing}_${item}`],
+			value: zhangShengBranchOf(this.state.wuxing, item),
 		}));
 		return [{
 			title: '行年',
@@ -321,7 +341,7 @@ export const inputPanelMethods = {
 			title: '年煞',
 			rows: yearGods,
 		}, {
-			title: `${this.state.wuxing}十二长生`,
+			title: `${zhangShengKeyShort(this.state.wuxing)}十二长生`,
 			rows: zhangsheng,
 		}];
 	},

@@ -27,7 +27,7 @@ describe('WP-7 时主推运纯函数', () => {
 		expect(firdariaAt(34, false).lord).toBe('mars'); // 夜:月9+土11+木12=32,34−32=2 落火星期(7年)
 	});
 
-	it('ZR L1:自幸运点座顺行连续期(摩羯27/水瓶30 表)', () => {
+	it('ZR L1:自福点座顺行连续期(摩羯27/水瓶30 表)', () => {
 		expect(zrL1At('cancer', 0)).toEqual({ sign: 'cancer', lord: 'moon', from: 0, to: 25 });
 		expect(zrL1At('cancer', 25)).toEqual({ sign: 'leo', lord: 'sun', from: 25, to: 44 });
 		expect(zrL1At('capricorn', 26).lord).toBe('saturn'); // 摩羯 27 年
@@ -39,7 +39,7 @@ describe('WP-7 时主推运纯函数', () => {
 		const texts = j.natal.notes.map((n) => n.text).join('\n');
 		expect(texts).toContain('小限（Profection）:0 岁行第 1 宫');
 		expect(texts).toContain('法达（Firdaria）大运:太阳（0–10 岁');
-		expect(texts).toContain('黄道释放（ZR）自幸运点 L1:巨蟹 期（0–25 岁');
+		expect(texts).toContain('黄道释放（ZR）自福点 L1:巨蟹 期（0.0–24.6 岁');   // 巨蟹 25 个释放年(360 日)= 24.6 岁
 	});
 
 	it('🔴 裸 Result(无 houseMap 懒建缓存)自建宫位表:小限年主不落空', () => {

@@ -4,7 +4,7 @@
 import { lockDayBoundary } from '../../../utils/dayBoundaryLock';
 import * as Constants from '../../../utils/constants';
 import request from '../../../utils/request';
-import * as LRConst from '../../liureng/LRConst';
+import { resolveZhangShengKey } from '../../liureng/LRZhangSheng';
 import DateTime from '../../comp/DateTime';
 import { buildJinKouData, fetchJinKouPan, normalizeKinjinkouData } from '../JinKouCalc';
 import { resolveJinKouDiFen, normalizeZiFromText } from '../JinKouState';
@@ -122,6 +122,7 @@ export const inputMethods = {
 					yueJiang: this.state.yueJiang,
 					zhanShi: this.state.zhanShi,
 					timeBasis: this.state.timeBasis,
+					schoolYueJiang: this.state.schoolYueJiang,
 				});
 			}).catch(()=>null);
 		}catch(e){ /* 预取失败无害 */ }
@@ -180,10 +181,11 @@ export const inputMethods = {
 		// （原先改一下地分/月将/占时/时间基准就把用户选的「木」静默打回日干的「金」）。
 		// 选「自动」即回到缺省档:置 wuxingAuto=true 并按当前课的日干立刻回算,
 		// 此前一旦手选过就再也回不去自动(下拉里根本没有这一项)。
-		if(val === 'auto'){
+		// 「自动·十干」= 随日干本身取十干长生(wuxingAuto 记作 'gan';!== false 的判断照旧视作自动档)
+		if(val === 'auto' || val === 'auto_gan'){
 			const dayGanZi = (this.state.liureng && this.state.liureng.nongli && this.state.liureng.nongli.dayGanZi) || '';
-			const autoWx = LRConst.GanZiWuXing[dayGanZi.substr(0, 1)] || this.state.wuxing;
-			this.setState({ wuxing: autoWx, wuxingAuto: true }, ()=>{
+			const autoWx = resolveZhangShengKey(val, dayGanZi.substr(0, 1), this.state.wuxing);
+			this.setState({ wuxing: autoWx, wuxingAuto: val === 'auto_gan' ? 'gan' : true }, ()=>{
 				this.saveJinKouSnapshot(null, this.state.liureng, this.state.runyear, autoWx, this.state.guireng, this.state.diFen);
 			});
 			return;
@@ -260,8 +262,11 @@ export const inputMethods = {
 		// 收口只堵文本参不堵此处=旬法/本命/虚岁三键绕道);缺省(render 路径)沿用 state。
 		const effRunYear = runYearOverride !== undefined ? runYearOverride : this.state.runyear;
 		const guardOn = chartDrawGuardEnabled();
+		// 起课时区:取数时记在这一课农历上的优先;更早存的事盘载回时农历不带时区 → 用页面当前的时区
+		const pageFields = this.props.fields;
+		const castZone = pageFields && pageFields.date && pageFields.date.value ? pageFields.date.value.zone : '';
 		const sigArr = [
-			liureng, backendPan,
+			liureng, backendPan, castZone,
 			this.state.diFen, this.state.guireng, this.state.calcIsDiurnal,
 			this.state.yueJiang, this.state.zhanShi,
 			this.state.schoolYueJiang, this.state.schoolGuiTable, this.state.schoolGuiPan,
@@ -284,6 +289,7 @@ export const inputMethods = {
 		}else{
 			const appliedBirthForCalc = getAppliedBirth(this.state);
 			const local = buildJinKouData(liureng, {
+				zone: castZone,
 				diFen: this.state.diFen,
 				guirengType: this.state.guireng,
 				isDiurnal: this.state.calcIsDiurnal,

@@ -468,7 +468,7 @@ _CHARA_DUAL_CLASSIC = {
 }
 
 
-def _chara_lord(sign, planet_signs, planet_lons=None):
+def _chara_lord(sign, planet_signs, planet_lons=None, strength_order='standard'):
     """Chara 某宫之主。
 
     单主宫直接返回。双主宫(Sc/Aq)按变体取主：
@@ -478,7 +478,7 @@ def _chara_lord(sign, planet_signs, planet_lons=None):
     if sign not in _CHARA_DUAL_CLASSIC:
         return SIGN_LORDS[sign]
     if CHARA_VARIANT == 'stronger':
-        return _stronger_lord(sign, planet_signs, planet_lons=planet_lons)
+        return _stronger_lord(sign, planet_signs, planet_lons=planet_lons, order=strength_order)
     node, trad = _CHARA_DUAL_CLASSIC[sign]
     # classic：节点占该座(罗/计落在本宫)→ 取节点，否则取传统主。
     if planet_signs.get(node) == sign:
@@ -486,8 +486,31 @@ def _chara_lord(sign, planet_signs, planet_lons=None):
     return trad
 
 
+def _chara_lord_bphs(sign, planet_signs, planet_lons=None, strength_order='standard'):
+    """BPHS 46.158–166 天蝎 / 水瓶双主:两主都在本座 → None(12 年);一在本座、一在外 → 取在外者;
+    都在外 → 取强者(rasi_dasha 行星强弱序,随「强弱判据序」开关,与座运同口径)。"""
+    node, trad = _CHARA_DUAL_CLASSIC[sign]
+    in_node = planet_signs.get(node) == sign
+    in_trad = planet_signs.get(trad) == sign
+    if in_node and in_trad:
+        return None
+    if in_node:
+        return trad
+    if in_trad:
+        return node
+    return _stronger_lord(sign, planet_signs, planet_lons=planet_lons, order=strength_order)
+
+
+def _chara_lord_shown(sign, planet_signs, planet_lons=None, bphs=False, strength_order='standard'):
+    """大运 / 中运条目里显示的座主:BPHS 档的天蝎 / 水瓶按 BPHS 取主(两主同在本座时显示本座传统主),其余同 _chara_lord。"""
+    if bphs and sign in _CHARA_DUAL_CLASSIC:
+        lord = _chara_lord_bphs(sign, planet_signs, planet_lons, strength_order=strength_order)
+        return lord if lord is not None else _CHARA_DUAL_CLASSIC[sign][1]
+    return _chara_lord(sign, planet_signs, planet_lons, strength_order=strength_order)
+
+
 def chara_period_years(dasa_sign, planet_signs, planet_lons=None,
-                       count_direction=None, dignity_rule='plus_minus_one'):
+                       count_direction=None, dignity_rule='plus_minus_one', bphs=False, strength_order='standard'):
     """Chara 法期长(年)：从 dasa rasi 数到「其主星所在宫」− 1。
 
     规则(权威口径)：
@@ -495,13 +518,24 @@ def chara_period_years(dasa_sign, planet_signs, planet_lons=None,
       - 距离 − 1 = 年；主在本座(距离 1)→ 12 年。
       - 主旺 → +1；落 → −1（钳 [1,12]）。
       - 双主宫按变体取主(见 _chara_lord)。
+    bphs=True(BPHS 46 口径):每座按自身足性数(奇足顺、偶足逆),天蝎 / 水瓶双主按 _chara_lord_bphs。
     返回 int 年(1..12)。
     """
-    lord = _chara_lord(dasa_sign, planet_signs, planet_lons)
+    if bphs and dasa_sign in _CHARA_DUAL_CLASSIC:
+        lord = _chara_lord_bphs(dasa_sign, planet_signs, planet_lons, strength_order=strength_order)
+        if lord is None:
+            return 12                               # 两主都在本座 → 12 年
+    else:
+        lord = _chara_lord(dasa_sign, planet_signs, planet_lons, strength_order=strength_order)
     lord_sign = planet_signs.get(lord)
     if lord_sign is None:
         return 12                                   # 主缺位 → 退本宫(12 年)
-    if count_direction is not None:
+    if bphs:
+        if dasa_sign in _ODD_FOOTED:
+            dist = ((index_of(lord_sign) - index_of(dasa_sign)) % 12) + 1   # 奇足顺数
+        else:
+            dist = ((index_of(dasa_sign) - index_of(lord_sign)) % 12) + 1   # 偶足逆数
+    elif count_direction is not None:
         # 主流口径:按大运全序方向统一数(顺=+1/逆=−1),含端。
         if count_direction == 1:
             dist = ((index_of(lord_sign) - index_of(dasa_sign)) % 12) + 1
@@ -530,7 +564,7 @@ def _chara_direction(lagna_sign):
 
 def _chara_antardashas(dasa_sign, direction, planet_signs, planet_lons=None,
                        antar_first='dasa_sign_first', count_direction=None,
-                       dignity_rule='plus_minus_one'):
+                       dignity_rule='plus_minus_one', bphs=False, strength_order='standard'):
     """某 Chara 主运的子运(AD)：从 dasa rasi 起、同方向连续 12 宫。
 
     子运期长按各 AD 宫的 chara_period_years 占主运 12-rasi 期长和的比例分配总年。
@@ -542,8 +576,10 @@ def _chara_antardashas(dasa_sign, direction, planet_signs, planet_lons=None,
     if antar_first == 'dasa_sign_last':
         # 变体:中运自次座起、大运座本身排最后(同方向旋转一位)。
         ad_signs = ad_signs[1:] + ad_signs[:1]
+    # bphs=True(第 9 座足性档):中运各座的期长与大运同一数法(每座按自身足性数到座主、天蝎 / 水瓶双主按 BPHS)
     periods = [chara_period_years(s, planet_signs, planet_lons,
-                                  count_direction=count_direction, dignity_rule=dignity_rule)
+                                  count_direction=count_direction, dignity_rule=dignity_rule, bphs=bphs,
+                                  strength_order=strength_order)
                for s in ad_signs]
     total = sum(periods) or 12
     out = []
@@ -553,7 +589,7 @@ def _chara_antardashas(dasa_sign, direction, planet_signs, planet_lons=None,
             'rasiLabel': _SIGN_LABEL.get(s, s),
             'periodYears': p,                       # 该宫自身 Chara 期长(供等分/按主期切换)
             'ratio': p / float(total),              # 占主运的比例(按主期分时用)
-            'lord': _chara_lord(s, planet_signs, planet_lons),
+            'lord': _chara_lord_shown(s, planet_signs, planet_lons, bphs=bphs, strength_order=strength_order),
         })
     return out
 
@@ -565,7 +601,7 @@ _ODD_FOOTED = {const.ARIES, const.TAURUS, const.GEMINI, const.LIBRA, const.SCORP
 
 def chara_dasha(lagna_sign, planet_signs, planet_lons=None, variant=None, with_antardashas=True,
                 direction_rule='lagna_parity_sign', dignity_rule='plus_minus_one',
-                antar_first='dasa_sign_first'):
+                antar_first='dasa_sign_first', strength_order='standard'):
     """Chara 大运（Jaimini，权威口径变体）。
 
     起点 = lagna；序列 = 从 lagna 起 **12 个连续星座**(非 kendra/trinal 跳)；
@@ -581,12 +617,14 @@ def chara_dasha(lagna_sign, planet_signs, planet_lons=None, variant=None, with_a
     if variant is not None:
         CHARA_VARIANT = variant
     try:
-        if direction_rule == 'ninth_foot':
-            # 主流口径:自 Lagna 第 9 座足性定全序方向(奇足→顺/偶足→逆);
-            # 期长 count-to-lord 亦按全序方向数(非逐座奇偶)。
+        bphs = direction_rule == 'ninth_foot'
+        if bphs:
+            # BPHS 46(155–167 颂):自上升第 9 座的足性定全序方向(奇足→顺 / 偶足→逆);
+            # 期长每座按**自身**足性数到座主(奇足顺、偶足逆),天蝎 / 水瓶双主按 BPHS 规则(_chara_lord_bphs)。
+            # 此前期长按全序方向统一数,与 BPHS 及其现代释本都不一致
             ninth = sign_at(index_of(lagna_sign) + 8)
             direction = 1 if ninth in _ODD_FOOTED else -1
-            count_dir = direction
+            count_dir = None
         else:
             direction = _chara_direction(lagna_sign)
             count_dir = None                        # 现状:逐座按自身奇/偶象定数向
@@ -595,18 +633,20 @@ def chara_dasha(lagna_sign, planet_signs, planet_lons=None, variant=None, with_a
         maha = []
         for rasi in order:
             years = chara_period_years(rasi, planet_signs, planet_lons,
-                                       count_direction=count_dir, dignity_rule=dignity_rule)
+                                       count_direction=count_dir, dignity_rule=dignity_rule, bphs=bphs,
+                                       strength_order=strength_order)
             item = {
                 'rasi': rasi,
                 'rasiLabel': _SIGN_LABEL.get(rasi, rasi),
                 'years': years,
                 'quality': quality(rasi),
-                'lord': _chara_lord(rasi, planet_signs, planet_lons),
+                'lord': _chara_lord_shown(rasi, planet_signs, planet_lons, bphs=bphs, strength_order=strength_order),
             }
             if with_antardashas:
                 item['antardashas'] = _chara_antardashas(
                     rasi, direction, planet_signs, planet_lons,
-                    antar_first=antar_first, count_direction=count_dir, dignity_rule=dignity_rule)
+                    antar_first=antar_first, count_direction=count_dir, dignity_rule=dignity_rule, bphs=bphs,
+                    strength_order=strength_order)
             maha.append(item)
         return {
             'system': 'Chara',
@@ -663,11 +703,16 @@ def build_extended_dashas(inputs):
         out['conditional'] = {'available': False, 'reason': 'missing_moon_nakshatra'}
 
     _dv = inputs.get('dashaVariants') or {}
+    # 双主取强随「强弱判据序」(与座运 build_rasi_dashas 同一派生:AK 优先 × 7 卡拉卡 → ak_first_7)
+    _order = _dv.get('jaiminiStrengthOrder', 'standard')
+    if _order == 'ak_first' and str(inputs.get('karakaScheme') or '8') == '7':
+        _order = 'ak_first_7'
     out['chara'] = chara_dasha(
         lagna, planet_signs, planet_lons, variant=inputs.get('charaVariant'),
         direction_rule=_dv.get('charaDirection', 'lagna_parity_sign'),
         dignity_rule=_dv.get('charaDignity', 'plus_minus_one'),
-        antar_first=_dv.get('rasiAntarFirst', 'dasa_sign_first'))
+        antar_first=_dv.get('rasiAntarFirst', 'dasa_sign_first'),
+        strength_order=_order)
     return out
 
 

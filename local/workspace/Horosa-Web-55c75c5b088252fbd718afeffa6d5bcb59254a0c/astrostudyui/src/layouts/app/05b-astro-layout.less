@@ -15,7 +15,7 @@
         max-height: 100% !important;
         border-color: rgba(218, 177, 111, 0.16);
         border-radius: 0;
-        background: #050607;
+        background: #0f0e0c;
         box-shadow: none;
     }
 
@@ -29,21 +29,21 @@
     }
 
     .horosa-workspace-shell .mainRootTabs.horosa-astro-shell-active > .ant-tabs-content-holder {
-        background: #050607;
+        background: #0f0e0c;
     }
 
     .horosa-workspace-shell .mainRootTabs.horosa-astro-shell-active > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane {
         padding: 4px;
-        background: #050607;
+        background: #0f0e0c;
     }
 
     .horosa-workspace-shell .horosa-astro-redesign {
         height: 100%;
         min-width: 1080px;
-        background: #050607;
+        background: #0f0e0c;
         color: #eee2cf;
-        --horosa-astro-black: #050607;
-        --horosa-astro-panel: #090b0e;
+        --horosa-astro-black: #0f0e0c;
+        --horosa-astro-panel: #161410;
         --horosa-astro-panel-2: #0d1014;
         --horosa-astro-line: rgba(215, 173, 105, 0.18);
         --horosa-astro-line-strong: rgba(231, 190, 119, 0.42);
@@ -92,7 +92,7 @@
         gap: 4px;
         height: 100%;
         min-height: 0;
-        background: #050607;
+        background: #0f0e0c;
     }
 
     .horosa-workspace-shell .horosa-astro-no-bottom-dock .horosa-astro-redesign-layout {
@@ -516,7 +516,7 @@
         color: var(--horosa-astro-text) !important;
     }
 
-    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-time-adjust-inline .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-time-adjust-inline .ant-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector {
         border-color: var(--horosa-border) !important;
         background: var(--horosa-surface-solid) !important;
         color: var(--horosa-text) !important;
@@ -669,6 +669,10 @@
         min-height: 36px;
         border-color: rgba(215, 173, 105, 0.18) !important;
         border-radius: 6px !important;
+    }
+    /* 底色 / 字色不盖停用的下拉:停用态各主题自有一条(看得出不可用) */
+    .horosa-workspace-shell .horosa-astro-redesign .xq-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector,
+    .horosa-workspace-shell .horosa-astro-redesign .ant-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector {
         background: rgba(255, 255, 255, 0.018) !important;
         color: var(--horosa-astro-text) !important;
     }
@@ -678,10 +682,15 @@
     .horosa-settings-popover .ant-select-single .ant-select-selector .ant-select-selection-item,
     .horosa-settings-popover .ant-select-single .ant-select-selector .ant-select-selection-placeholder,
     .ant-popover .horosa-time-popover .ant-select-single .ant-select-selector .ant-select-selection-item {
-        display: flex;
-        align-items: center;
-        height: 100%;
-        line-height: 1 !important;
+        /* 块级 + 省略号:放不下的长选项名以「…」收尾、不压到右边的箭头(CSS Overflow 3:text-overflow 只对块容器生效,
+           此前写成 flex 容器,省略号从不出现、字被硬切)。竖直居中交给外层选择框(antd 单选框本身是 flex、align-items: center) */
+        display: block;
+        align-self: center;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: 1.35 !important;
     }
 
     .horosa-workspace-shell .horosa-astro-redesign .ant-select-single .ant-select-selector .ant-select-selection-search-input,
@@ -696,8 +705,8 @@
         color: var(--horosa-astro-text) !important;
     }
 
-    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-astro-redesign .xq-select:not(.ant-select-customize-input) .ant-select-selector,
-    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-astro-redesign .ant-select:not(.ant-select-customize-input) .ant-select-selector {
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-astro-redesign .xq-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector,
+    :root[data-horosa-appearance='light'] .horosa-workspace-shell .horosa-astro-redesign .ant-select:not(.ant-select-customize-input):not(.ant-select-disabled) .ant-select-selector {   /* 停用的不盖:走 06b 那条亮色停用态 */
         border-color: var(--horosa-border) !important;
         background: var(--horosa-surface-solid) !important;
         color: var(--horosa-text) !important;
@@ -762,7 +771,7 @@
         padding: 0 6px;
         border: 1px solid rgba(215, 173, 105, 0.18) !important;
         border-radius: 7px;
-        background: #090b0e !important;
+        background: #161410 !important;
         color: var(--horosa-astro-text) !important;
         font-size: var(--horosa-fs-body);
         font-weight: 650;

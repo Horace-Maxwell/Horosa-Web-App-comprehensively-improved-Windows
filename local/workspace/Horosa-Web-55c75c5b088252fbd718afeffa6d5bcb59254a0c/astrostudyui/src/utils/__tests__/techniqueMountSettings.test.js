@@ -232,10 +232,16 @@ describe('本轮缺漏修复——每技法选项与主页面对齐(防"对不�
 		// 三键齿轮差分实测正文不变(12 次),已从齿轮表撤下;此处同步锁住「不得再出现」。
 		const names = getTechniqueSettingsSchema('germany').fields.map((f)=>f.name).sort();
 		expect(names).toEqual([
-			'dialBase', 'diffTargetAge', 'ephemEnd', 'ephemStart', 'hsys', 'mpCoord', 'orb', 'orbPersonal', 'saKey', 'school', 'showDeclination', 'showDiffList', 'showEastPoint', 'showHouseFrames',
-			'siderealAyanamsa', 'strictFactors', 'transitAt', 'virtualPointReceiveAsp', 'zodiacal',
+			'dialBase', 'diffTargetAge', 'ephemEnd', 'ephemStart', 'focusFactor', 'formula', 'hsys', 'mpCoord', 'orb', 'orbPersonal', 'progressedAt', 'rectifyEvents', 'saKey', 'school',
+			'showComposite', 'showDavison', 'showDeclination', 'showDiffList', 'showEastPoint', 'showHouseFrames', 'showTnp', 'showVertex',
+			'siderealAyanamsa', 'strictFactors', 'synastryPartnerId', 'transitAt', 'virtualPointReceiveAsp', 'zodiacal',
 		]);   // 时间层七键:行运时刻 / 差值表开关 / 目标年龄 / 太阳弧换算 / 盘基 / 图形星历起止(快照有载体:[行运接触] [图形星历] 段与 [汉堡学派要素] 里的差值表)
+		// 点集开关(TNP 关 = 剔虚星 / 宿命点开 = 入点集)/ 公式求解与聚焦(focusFactor / formula;聚焦同时筛 [行星图])/
+		// 校时事件(rectifyEvents)/ 叠盘对象(showComposite / showDavison / synastryPartnerId)/ 次限推运(progressedAt):每键快照都有载体,齿轮差分闸逐键核过
 		['tradition', 'strongRecption', 'simpleAsp'].forEach((dead)=>{ expect(names).not.toContain(dead); });
+		// 拨了正文不变的七个页面显示开关不得回到齿轮:映点 / 中点排序表 / 行星图三段正文恒出,和点 / 差距 / 十字指针是指针读数,
+		// 扩展映点轴只在 360° 盘有别(快照只有 ≤90° 折叠盘)
+		['showAntiscia', 'showMidpointList', 'showPlanetPicture', 'showSumPoints', 'showArcOpenings', 'crossPointer', 'extendedAxes'].forEach((dead)=>{ expect(names).not.toContain(dead); });
 	});
 
 	it('自检修复:germany 不含 inert 的 timeAlg / 印占暴露岁差制+分宫制(已接入挂载设置)', ()=>{
@@ -427,9 +433,10 @@ describe('本轮缺漏修复——每技法选项与主页面对齐(防"对不�
 		expect(vals).toContain('trade');
 	});
 
-	it('择日 topicId=26 类(含 renovation/surgery/medication 与 R2 六新分科,无假值 construction/medical)', ()=>{
+	it('择日 topicId=33 类(含 renovation/surgery/medication、六个新分科与拆开的七个后半用事,无假值 construction/medical)', ()=>{
 		const vals = optVals('election', 'topicId');
-		expect(vals.length).toBe(26);
+		expect(vals.length).toBe(33);
+		expect(vals).toEqual(expect.arrayContaining(['deliver_car', 'application', 'quit_habit', 'job_hunt', 'inauguration', 'altar', 'ritual']));
 		expect(vals).toContain('medication');
 		expect(vals).toEqual(expect.arrayContaining(['planting', 'sailing', 'litigation', 'release', 'haircut', 'talisman']));
 		expect(vals).toEqual(expect.arrayContaining(['renovation', 'surgery']));

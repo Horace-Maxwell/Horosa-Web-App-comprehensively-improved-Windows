@@ -3,7 +3,7 @@
 
 判据:
   ① 缺省/classic/backend/lilly 四写法 == 历史实现逐字节(零回归锚);
-  ② 新五口径与「入相 orb 列表」公式逐一对齐(与前端 moon.js 六模式同数学);
+  ② 容许度法与「入相 orb 列表」公式对齐(其余几何前推三档的逐刻定义对拍见 test_voc_modes_definitions.py);
   ③ exempt4 = lilly 判空 ∧ 月座∉四豁免座;
   ④ includeOuter 单调性:目标星集扩三王星后「非空」只会更多不会更少;
   ⑤ perchart 集成:data.vocMode 透传 → obj.isVOC 随口径变。
@@ -43,18 +43,15 @@ def test_default_aliases_equal_legacy():
         assert dyn.isVOC(const.MOON, alias) == legacy, alias
 
 
-def test_new_modes_match_orb_formula():
+def test_by_orb_matches_orb_formula():
     for base in (BASE, BASE2):
-        pc = _pc(base)
-        dyn = pc.dynchart
-        moon = pc.chart.get(const.MOON)
+        dyn = _pc(base).dynchart
         for outer in (False, True):
             orbs = dyn._vocApplyingOrbs(const.MOON, outer)
-            assert dyn.isVOC(const.MOON, 'by_sign_orb', outer) == (len(orbs) == 0)
-            assert dyn.isVOC(const.MOON, 'kenodromia', outer) == (len(orbs) == 0)
             assert dyn.isVOC(const.MOON, 'by_orb', outer) == (not any(o <= 12.5 for o in orbs))
-            remain = 30.0 - float(moon.signlon)
-            assert dyn.isVOC(const.MOON, 'by_sign_perfect', outer) == (not any(o <= remain + 1e-9 for o in orbs))
+            # 「出座前逼近容许度」并入 1647 的入相:有入相 / 正合就不空
+            if orbs:
+                assert dyn.isVOC(const.MOON, 'by_sign_orb', outer) is False
 
 
 def test_exempt4_relation():

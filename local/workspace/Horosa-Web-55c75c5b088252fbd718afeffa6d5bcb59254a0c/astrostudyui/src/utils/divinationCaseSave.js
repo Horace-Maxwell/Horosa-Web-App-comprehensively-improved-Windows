@@ -3,6 +3,7 @@
 // 复用占星事件盘管道（astro/openDrawer caseadd → upsertLocalCase → user.currentCase），与六壬
 // kentangCaseSave 同款；区别在于卜卦/择日的「时间·地点」本身就是核心征象，故 record 完整存
 // divTime/zone/经纬，payload 再存技法设置（黄道/宫制/守护）与问题类别(horary)/用事类型(election)。
+import { caseDefaultEvent } from './caseDefaultTitle';
 import { getStore } from './storageutil';
 import { caseFieldSnapshot, caseGenderValue, caseRestoreKey } from './kentangCaseSave';
 
@@ -71,7 +72,8 @@ export function openDivinationCaseDrawer({ dispatch, fields, module, label, extr
 		payload: {
 			key: 'caseadd',
 			record: {
-				event: `${label || (module === 'tianxing' ? '天星择日' : (module === 'election' ? '择日' : '卜卦'))}${divTime ? ` ${divTime}` : ''}`,
+				// 缺省标题按事盘类型的名称(此前没给名称的一律落「卜卦」—— 世俗盘页存的事盘标题也成了「卜卦 …」);写法见 utils/caseDefaultTitle
+				event: label ? `${label}${divTime ? ` ${divTime}` : ''}` : (caseDefaultEvent(module, divTime) || `卜卦${divTime ? ` ${divTime}` : ''}`),
 				caseType: module,
 				divTime,
 				zone: fv(fields, 'zone'),

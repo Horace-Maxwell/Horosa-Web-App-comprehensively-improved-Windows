@@ -2,6 +2,7 @@ import QuickDockBar from '../common/QuickDockBar';
 import { claimTrigger, settleTrigger } from '../../utils/singleTrigger';   // 双触发收敛
 import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 import { Component } from 'react';
+import { message } from 'antd';
 
 import DateTime from '../comp/DateTime';
 import SpaceTimePanel, { buildDateTimeFromFields, formatSpaceTime } from '../comp/SpaceTimePanel';
@@ -16,10 +17,11 @@ import { formatHumanValue } from '../../utils/humanReadableFields';
 import { parseDateParts } from '../../utils/dateStrSafe';
 import { markPanelReady } from '../../utils/perfMark';
 import { FreezeSubTab } from '../comp/FreezeInactive';
+import { castTimeSeed } from '../../utils/fieldsDateTime';
 
 import { notePendingTime, pendingTimePatch, clearPendingTimeOnFieldsChange } from '../../utils/pendingTimeDraft';
 import { ownedBoxSizeRef, narrowBoardVars } from '../../utils/boxSizeVars';
-import { isEntropySeed, newEntropySeed, parseManualSeedInput, seedDisplayText } from '../../utils/trueRandom';
+import { isEntropySeed, manualSeedInputProblem, newEntropySeed, parseManualSeedInput, seedDisplayText } from '../../utils/trueRandom';
 const { TabPane } = Tabs;
 
 function parseFieldsDateTime(fields){
@@ -82,6 +84,11 @@ function buildSnapshotText(pan){
 	return lines.join('\n').trim();
 }
 
+// 起课时间派生的起筮种子(同 taixuanTimeSeed):挂载没给种子时按它起;AI 按起课时间建档时按它写进存档 options.seed,页面载回同一卦。
+export function jingjueTimeSeed(fields){
+	return castTimeSeed(parseFieldsDateTime(fields));
+}
+
 // AI 起课时间挂载入口:同 taixuan 范式,seed 默认由起课时间派生; opts.seed 可被用户在挂载设置里覆盖。
 export async function buildJingJueSnapshotForFields(fields, opts){
 	const dt = parseFieldsDateTime(fields);
@@ -91,12 +98,10 @@ export async function buildJingJueSnapshotForFields(fields, opts){
 		const optRecord = opts && isEntropySeed(opts.seed) ? opts.seed : null;
 		const optSeed = !optRecord && opts && opts.seed !== undefined && opts.seed !== null && opts.seed !== '' ? Number(opts.seed) : null;
 		// seed=0 是页面允许输入、后端 random.seed(0) 接受的合法种子;此前 `> 0` 把 0 当未设 → 改走时间派生换卦。
+		// 起课种子 BC 安全(派生式见 castTimeSeed):旧式 replace(/-/g,'') 连负号一并抹 → BC 年与同数公元年折叠;AD 年逐位不变。
 		const seed = (Number.isFinite(optSeed) && optSeed >= 0)
 			? Math.floor(optSeed) % 1000000000
-			: (// 🔴 起课种子 BC 安全:旧式 replace(/-/g,'') 连负号一并抹 → BC 年与同数公元年折叠。
-		// AD 年保持旧数字拼合逐位不变(「同一时间反复挂载同一卦」,历史存档/解读可复现);
-		// mod 1e9 后年份只存个位,BC 仅把年位 +5 平移 —— 同数 BC/AD 必异 seed,AD 字节零回归。
-		((dt.year >= 0 ? dt.year : Math.abs(dt.year) + 5) * 10000 + dt.month * 100 + dt.day) * 10000 + dt.hour * 100 + dt.minute) % 1000000000;
+			: castTimeSeed(dt);
 		const pan = await postJingJue('pan', { ...dt, seed: optRecord || seed });
 		return buildSnapshotText(pan);
 	}catch(e){ return ''; }
@@ -159,6 +164,8 @@ class JingJueMain extends Component{
 	}
 
 	componentDidUpdate(prevProps, prevState){
+		// 起出新盘 / 换了盘:告诉「其他」容器重读底栏(存为事盘等按「有没有盘」启停;容器只在这一声时重画底栏)
+		if(prevState && prevState.pan !== this.state.pan && typeof this.props.onResultChange === 'function'){ this.props.onResultChange(); }
 		clearPendingTimeOnFieldsChange(this, prevProps);
 		if(prevProps.fields !== this.props.fields && this.props.fields){
 			if(!this.restoreFromCurrentCase()){
@@ -305,6 +312,16 @@ class JingJueMain extends Component{
 		this.fetchPan(nextFields);
 	}
 
+	// 框里的种子是不是按起课时间推出来的那个数(AI 按起课时间建的事盘载回时就是它):是 = 左栏多一句说明它与 AI 分析同一课、
+	// 重起就不是了;真随机记录(tr1-…)/ 手填的不说
+	seedIsTimeDerived(){
+		const sd = this.state.seed;
+		if(sd === undefined || sd === null || `${sd}` === ''){ return false; }
+		let derived = '';
+		try{ derived = `${jingjueTimeSeed(this.props.fields)}`; }catch(e){ derived = ''; }
+		return !!derived && `${sd}` === derived;
+	}
+
 	randomizeSeed(){
 		this.setState({ seed: defaultSeed() });
 	}
@@ -391,10 +408,11 @@ class JingJueMain extends Component{
 							<span>起筮种子</span>
 							{/* 文本框:随机起的种子是真随机记录(tr1-…),数字框装不下;手填只收数字(0–999999999) */}
 							<XQInput value={`${this.state.seed === undefined || this.state.seed === null ? '' : this.state.seed}`}
-								onChange={(e)=>this.setState({ seed: parseManualSeedInput(e.target.value, 999999999) })} />
+								onChange={(e)=>{ const bad = manualSeedInputProblem(e.target.value); if(bad){ message.warning(bad); return; } this.setState({ seed: parseManualSeedInput(e.target.value, 999999999) }); }} />
 						</label>
 					</div>
-					<div className="horosa-taixuan-note">荆诀本为随机三十算起课。每次“重起”都当场取系统的真随机数来分三堆，并把这段真随机记录存进本课(同一记录再起结果相同)；也可以手填一个数字作种子，得到可重复的一课。</div>
+					<div className="horosa-taixuan-note">荆诀本为随机三十算起课。每次「重起」都当场取系统的真随机数来分三堆，并把这段真随机记录存进本课（同一记录再起结果相同）；也可以在「起筮种子」框手填一个数字，得到可重复的一课。</div>
+					{this.seedIsTimeDerived() ? <div className="horosa-taixuan-note">「起筮种子」框里现在是按起课时间推出的数（AI 按起课时间建事盘用的就是它），与 AI 分析读到的是同一课；点「重起」换成真随机后，就与 AI 分析读到的不是同一课了。</div> : null}
 				</XQSideSection>
 				<div className="horosa-huangji-action-row">
 					<Button type="primary" onClick={this.clickPlot}>起课</Button>

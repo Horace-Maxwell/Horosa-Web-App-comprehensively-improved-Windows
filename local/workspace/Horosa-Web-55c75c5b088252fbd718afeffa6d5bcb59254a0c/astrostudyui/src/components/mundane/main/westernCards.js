@@ -447,11 +447,11 @@ export const westernCardMethods = {
 		const maxS = v.maxScore || 1;
 		return (
 			<div style={CARD}>
-				<div style={CARD_TITLE}><span style={{ width: 3, height: 14, background: '#9c27b0', borderRadius: 2, display: 'inline-block' }} />定局 · 年主/盘主</div>
+				<div style={CARD_TITLE}><span style={{ width: 3, height: 14, background: 'var(--horosa-hue-purple)', borderRadius: 2, display: 'inline-block' }} />定局 · 年主/盘主</div>
 				<div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-					<span style={{ fontSize: 22, color: '#9c27b0' }}>{pGlyph(v.victor)}</span>
+					<span style={{ fontSize: 22, color: 'var(--horosa-hue-purple)' }}>{pGlyph(v.victor)}</span>
 					<div>
-						<div style={{ fontSize: 15, fontWeight: 700, color: '#9c27b0' }}>{v.victorCn} · 年主星</div>
+						<div style={{ fontSize: 15, fontWeight: 700, color: 'var(--horosa-hue-purple)' }}>{v.victorCn} · 年主星</div>
 						<div style={{ fontSize: 11, opacity: 0.7 }}>{v.victorMundane ? v.victorMundane.powerRole : ''}</div>
 					</div>
 					<span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--horosa-text-secondary)' }}>累分 {v.maxScore}</span>

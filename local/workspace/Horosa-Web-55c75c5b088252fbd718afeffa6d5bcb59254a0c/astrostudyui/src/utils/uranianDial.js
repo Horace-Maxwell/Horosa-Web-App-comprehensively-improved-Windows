@@ -193,6 +193,15 @@ export function planetaryPictures(points, base, orb, opts){
 	return tieSort(out, rank, (p) => p.sep).slice(0, limit);
 }
 
+// 聚焦因子:只留含该因子(A / B / C / D 任一)的行星图;先全量算再筛、筛完才截前 limit 张(先截再筛会把含它的图截掉)。
+// focus 不在点集里 = 不筛。90° 盘「行星图」卡与 AI 快照 [行星图] 段同一函数。
+export function focusedPlanetaryPictures(points, base, orb, opts, focus){
+	const limit = (opts && opts.limit) ? opts.limit : 40;
+	const f = focus && (points || []).some((p) => p && p.id === focus) ? focus : '';
+	if (!f) return planetaryPictures(points, base, orb, { ...(opts || {}), limit });
+	return planetaryPictures(points, base, orb, { ...(opts || {}), limit: 100000 }).filter((p) => [p.a, p.b, p.c, p.d].indexOf(f) >= 0).slice(0, limit);
+}
+
 // ── 中点扁平表:所有无序对的近中点,按 含个人点 > 含 TNP > 其他 再按盘位排序 ──
 // 供「中点列表」面板与 AI 导出(树视图之外的可检索清单)。每对只算一个近中点(与 midpoint() 同口径)。
 // opts.includeSum(可选,WP-5):为真时每对额外带 sumLon(A+B 和点黄经)+ sumDial(其盘位),不改既有字段(零回归)。
@@ -220,14 +229,19 @@ export function midpointList(points, base, opts){
 // 注:90°/45°/22.5° 盘上「回照」与「对映」相差 180°≡0(折叠重合),故盘上为单一「映点」概念,
 //   不再区分 anti/contra(那只在 360° 全圈才有别)。供「映点」面板与盘上标记。
 // opts.extendedAxes(可选,B8):为真时【追加】15° 固定星座镜轴接触(镜像=(2·axisLon−lon) mod 360,
-//   axisLon=45/135/225/315;独立镜像仅 90−lon 与 270−lon 两式,折叠盘上互差 180 重合取一式)。
-//   追加行带 axis:'fixed15' 标记;既有基本轴行字段不变。缺省 false = 逐位零回归。
-//   ⚠️ 数学事实:mod 90 折叠下 90−lon 与基本轴 180−lon 相差 90 亦重合 —— 扩展轴仅 360° 模数盘有别,
-//   折叠盘上追加行与基本行同 sep(UI 须据此仅在 base=360 时提示差异)。
+//   axisLon=45/135/225/315;独立镜像只有 90−lon 与 270−lon 两式)。追加行带 axis:'fixed15';基本轴行字段不变。缺省 false = 逐位零回归。
+//   折叠后是否另成一行按盘基 B 定(数学事实,不按「360°」一个特例):
+//     · B 整除 90°(90 / 45 / 30 / 22.5 / 11.25 …):90−lon 与基本轴 180−lon 相差 90 ≡ 0 —— 与基本行重合,不另列(此前照列,同误差出两遍);
+//     · B 整除 180° 而不整除 90°(如 180 / 60 / 36):90−lon 与 270−lon 相差 180 ≡ 0 —— 只列一式;
+//     · 其余(如 360 / 120 / 72 / 40 / 51°26′):两式都列(此前只算 90−lon,漏了 15° 狮子—宝瓶那条轴)。
+// 扩展映点轴在该盘基下是否另成一行(与 spiegelContacts 同一判据;段头 / 卡头据此说明)
+export function extendedAxesDistinct(base){ const q = 90 / base; return !(Math.abs(q - Math.round(q)) < 1e-9); }
 export function spiegelContacts(points, base, orb, opts){
 	const personal = (opts && opts.personal) ? opts.personal : null;
 	const uranian = (opts && opts.uranian) ? opts.uranian : null;
 	const extended = !!(opts && opts.extendedAxes);
+	const divides = (whole) => { const q = whole / base; return Math.abs(q - Math.round(q)) < 1e-9; };
+	const extForms = !extended || divides(90) ? [] : (divides(180) ? [90] : [90, 270]);
 	const out = [];
 	for (let i = 0; i < points.length; i++){
 		for (let j = i + 1; j < points.length; j++){
@@ -238,10 +252,10 @@ export function spiegelContacts(points, base, orb, opts){
 			const sep = dialSeparation(antiscion(A.lon), B.lon, base);
 			// 含个人点的接触放宽到 orbPersonal(opts.orbPersonal 缺省=orb,零回归)。
 			if (sep <= lim) out.push({ a: A.id, b: B.id, sep, hasPersonal, hasTnp });
-			if (extended){
-				const sepExt = dialSeparation(norm360(90 - A.lon), B.lon, base);
+			extForms.forEach((k) => {
+				const sepExt = dialSeparation(norm360(k - A.lon), B.lon, base);
 				if (sepExt <= lim) out.push({ a: A.id, b: B.id, sep: sepExt, hasPersonal, hasTnp, axis: 'fixed15' });
-			}
+			});
 		}
 	}
 	const rank = (p) => (p.hasPersonal ? 0 : (p.hasTnp ? 1 : 2));

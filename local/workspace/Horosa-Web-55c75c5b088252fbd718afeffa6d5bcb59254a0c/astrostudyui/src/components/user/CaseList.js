@@ -1,10 +1,10 @@
 import { Component } from 'react';
-import { Popconfirm, message, Modal, Dropdown } from 'antd';
+import { message, Modal } from 'antd';
 import * as AstroText from '../../constants/AstroText';
 import { TableOddRowBgColor } from '../../utils/constants';
 import EditableTags from '../comp/EditableTags';
 import { getCaseTypeLabel, exportLocalCasesBackup, importLocalCasesBackup, listLocalCaseTags, validateLocalCasesBackup, previewLocalCasesBackup, listLocalCasesTrash, restoreLocalCaseFromTrash, restoreLocalCaseFromDeletedLog, purgeLocalCaseTrashItem, clearLocalCasesTrash, listLocalCases, upsertLocalCase, removeLocalCase, pinLocalCase, moveLocalCase, CASE_TYPE_OPTIONS , flagLocalCase, setLocalCaseTags, countLocalCasesLiveTrash, LOCAL_CASES_TRASH_CAP } from '../../utils/localcases';
-import { XQButton, XQPagination, XQSearch, XQSelect, XQTable, XQCheckbox } from '../xq-ui';
+import { XQButton, XQPagination, XQSearch, XQSelect, XQTable, XQCheckbox, XQPopconfirm, XQDropdown } from '../xq-ui';
 import { toRecordCopy, parseGroupTags } from '../../utils/localRecordStore';
 import { toastRecordWrite, runRecordBatch, toastRecordBatch, toastRecordImport, toastTrashPurge, RECORD_BATCH_DELETE_NOT_PERSISTED_NOTE, emitRecordsChanged } from '../../utils/recordStoreNotice';
 import { runAutoBackupOnce } from '../../utils/autoBackup';
@@ -20,6 +20,10 @@ import { parseRecordPayload } from '../../utils/aiAnalysisSources';
 
 import { getLayoutViewportHeight } from '../../utils/shellZoom';   // 版面尺寸一律读布局域(壳缩放下 documentElement.client* 恒为物理域)
 import { matchesUserQuery } from '../../utils/scriptMode';
+import { renderBirthPlaceCell } from '../common/BirthPlaceCell';
+import { renderRecordNameCell } from '../common/RecordNameCell';
+import CaseVerdictModal from './CaseVerdictModal';
+import { caseVerdictOf, statsExclusionReason, OUTCOME_STATUS, OUTCOME_LABEL } from '../../utils/caseOutcome';
 const Option = XQSelect.Option;
 
 const primaryActionIconStyle = {
@@ -124,6 +128,7 @@ class CaseList extends Component{
 			tag: this.state.tag,
 			name: this.state.name,
 			caseType: this.state.caseType,
+			outcome: this.state.outcome || undefined,
 			orderBy: this.state.orderBy,
 			orderDir: this.state.orderDir,
 			...extra,
@@ -222,6 +227,33 @@ class CaseList extends Component{
 		}, ()=>{
 			this.searchByName(this.state.name || '');
 		});
+	}
+
+	// 按结果筛(待回访 / 应验 / …);与类型 / 标签 / 检索叠加
+	onOutcomeChange(val){
+		this.setState({ outcome: val === undefined ? null : val }, ()=>{ this.searchByName(this.state.name || ''); });
+	}
+
+	// 「问事/备注」格:问事类别在前(淡色),再是问事与备注
+	renderAskCell(text, record){
+		const v = caseVerdictOf(record);
+		const body = this.renderSummary(text, record);
+		if(!v.askCategory){ return body; }
+		return <span><span className="case-ask-cat">{v.askCategory}</span>{body ? <span> {body}</span> : null}</span>;
+	}
+
+	// 「结果」格:档位 + 应期;当时写了断语的给一行摘要(悬停看全文)
+	renderOutcomeCell(text, record){
+		const v = caseVerdictOf(record);
+		const tone = (OUTCOME_STATUS.find((o)=>o.value === v.outcome.status) || {}).tone || 'muted';
+		return (
+			<div className="case-outcome-cell">
+				<span className={`case-outcome-st is-${tone}`}>{OUTCOME_LABEL[v.outcome.status]}</span>
+				{v.outcome.date ? <span className="case-outcome-date">应期 <span className="case-nowrap">{v.outcome.date}</span></span> : null}
+				{v.judgment ? <span className="case-outcome-j" title={v.judgment.text}>断:{v.judgment.text}</span> : null}
+				{statsExclusionReason(v) ? <span className="case-outcome-flag" title={`不计入应验率:${statsExclusionReason(v)}`}>不计入统计</span> : null}
+			</div>
+		);
 	}
 
 	clickBatchRemove(){
@@ -384,6 +416,7 @@ class CaseList extends Component{
 			type: 'astro/openDrawer',
 			payload: {
 				key: 'caseadd',
+				returnTo: 'caselist',   // 从列表里「添加事盘」:存完回到列表(从技法页「存为事盘」来的存完留在盘面)
 			},
 		});
 	}
@@ -538,7 +571,7 @@ class CaseList extends Component{
 			const check = validateLocalCasesBackup(json);
 			if(!check.ok){
 				if(check.reason === 'format-mismatch' && check.format === 'horosa-local-charts'){
-					message.error('该文件是本地命盘备份，请在「星盘列表」导入');
+					message.error('该文件是本地命盘备份，请在「命盘列表」导入');
 				}else{
 					message.error('不是本地事盘备份文件');
 				}
@@ -641,10 +674,7 @@ class CaseList extends Component{
 			width: '20%',
 			sorter: true,   // store 级真排序(onTableChange 派发 orderBy),非页内排
 			// [V] 置顶/置底标记(与 ChartList 同款)
-			render: (text, record)=>{
-				const mark = record && record.pinTier === 1 ? '📌 ' : (record && record.pinTier === -1 ? '⤓ ' : '');
-				return mark ? <span title={record.pinTier === 1 ? '已置顶' : '已置底'}>{mark}{text}</span> : text;
-			},
+			render: renderRecordNameCell,   // 置顶 / 置底标记;没起名的写淡色「未命名」
 		},{
 			title: '类型',
 			dataIndex: 'caseType',
@@ -655,50 +685,43 @@ class CaseList extends Component{
 			title: '问事/备注',
 			key: 'summary',
 			width: '13%',
-			render: (text, record)=>this.renderSummary(text, record),
+			render: (text, record)=>this.renderAskCell(text, record),
 		},{
+			// 时区并进时间格(省一列):时间一行、时区淡色一行
 			title: '占卜时间',
 			dataIndex: 'divTime',
 			key: 'divTime',
 			width: '14%',
 			sorter: true,
-		},{
-			title: '时区',
-			dataIndex: 'zone',
-			key: 'zone',
-			width: '10%',
+			// 日期与时刻各自不折(只在两段之间换行),时区淡色一行
+			render: (text, record)=>(<div className="case-time">{`${text || ''}`.split(' ').filter(Boolean).map((p, i)=><span key={i}>{p}</span>)}{record && record.zone ? <span className="case-time-zone">{record.zone}</span> : null}</div>),
 		},{
 			title: '起课地',
 			dataIndex: 'pos',
 			key: 'pos',
 			width: '15%',
-			render: (text, record)=>{
-				const pos = `经度：${record.lon}，纬度：${record.lat}`;
-				if(text){
-					return (
-						<div>
-							<span>{text}</span><br />
-							<span>{pos}</span>
-						</div>
-					);
-				}
-				return (<span>{pos}</span>);
-			},
+			render: renderBirthPlaceCell,   // 与命盘列表的出生地同一份:地名一行、经纬度两段各自不折行
 		},{
 			title: '标签',
 			dataIndex: 'tags',
 			key: 'tags',
-			width: '15%',
+			width: '10%',
 			render: (text, record)=>this.renderGroup(text, record),
+		},{
+			title: '结果',
+			key: 'outcome',
+			width: '16%',
+			render: (text, record)=>this.renderOutcomeCell(text, record),
 		},{
 			// 「公开」列已隐藏:纯本地桌面版无发布语义(isPub 数据字段保留,旧档兼容)。
 			// 列宽:四个纯图标动作(副本改图标后由 160 回收);曾有裁切点不到风险(L3 实抓同修)。
 			title: '操作',
 			key: 'Action',
-			width: 130,
+			width: 160,
 			render: (text, record)=>(
 				<span style={actionCellStyle}>
 					<a href={null} title="选择" style={primaryActionLinkStyle} onClick={(evt)=>{this.handleOpClick(evt, ()=>{this.clickInfo(record);});}}><XQIcon name="select" style={primaryActionIconStyle} /></a>
+					<a href={null} title="断语与结果" aria-label="断语与结果" style={primaryActionLinkStyle} onClick={(evt)=>{this.handleOpClick(evt, ()=>{this.setState({ verdictRecord: record });});}}><XQIcon name="target" style={primaryActionIconStyle} /></a>
 					<a href={null} title="编辑" style={primaryActionLinkStyle} onClick={(evt)=>{this.handleOpClick(evt, ()=>{this.clickEdit(record);});}}><XQIcon name="edit" style={primaryActionIconStyle} /></a>
 					{this.renderDeleteAction(record, `起课：${record.event || ''} `)}
 					<a href={null} title="另存副本" style={primaryActionLinkStyle} onClick={(evt)=>{this.handleOpClick(evt, ()=>{this.clickDuplicate(record);});}}><XQIcon name="copy" style={primaryActionIconStyle} /></a>
@@ -715,9 +738,9 @@ class CaseList extends Component{
 		return (
 			<div style={{height: tbly}}>
 				<div style={listToolbarStyle}>
-					<XQButton type="primary" iconName="newChart" onClick={this.clickAdd}>添加起课</XQButton>
+					<XQButton type="primary" iconName="newChart" onClick={this.clickAdd}>添加事盘</XQButton>
 					<XQButton onClick={this.openTrash}>回收站</XQButton>
-					<Dropdown
+					<XQDropdown
 						trigger={['click']}
 						menu={{
 							items: [
@@ -728,7 +751,7 @@ class CaseList extends Component{
 						}}
 					>
 						<XQButton>数据管理 ▾</XQButton>
-					</Dropdown>
+					</XQDropdown>
 					<div style={toolbarSpacerStyle} />
 					<XQSelect
 						value={this.state.viewMode}
@@ -748,6 +771,15 @@ class CaseList extends Component{
 					>
 						{CASE_TYPE_OPTIONS.map((item)=><Option key={item.value} value={item.value}>{item.label}</Option>)}
 					</XQSelect>
+					<XQSelect
+						placeholder='结果'
+						allowClear
+						value={this.state.outcome || undefined}
+						onChange={(v)=>this.onOutcomeChange(v)}
+						style={{width: 100}}
+						aria-label='按结果筛'
+						options={OUTCOME_STATUS.map((o)=>({ value: o.value, label: o.label }))}
+					/>
 					<XQSelect
 						placeholder='标签'
 						showSearch allowClear
@@ -776,11 +808,11 @@ class CaseList extends Component{
 						<XQButton size='small' disabled={(this.state.selectedKeys || []).length !== 1 || !!this.state.orderBy} title='仅单选且默认序时可用' onClick={()=>{this.clickMove(1);}}>下移</XQButton>
 						<XQButton size='small' title='取消选中记录的置顶/置底/手动排序' onClick={()=>{this.clickBatchPin(0);}}>恢复默认序</XQButton>
 						<XQButton size='small' title='归档:移出默认列表(可在「已归档」视图查看,区别于删除)' onClick={()=>{this.clickBatchFlag('archived');}}>归档</XQButton>
-						<Popconfirm title={batchRemoveConfirmTitle(this.state.selectedKeys.length, this.state.batchRemoveTrashLive, LOCAL_CASES_TRASH_CAP, this.state.batchRemoveLogCount, DELETED_LOG_CAP)} onOpenChange={(v)=>{ if(v){ let n = 0; let m = 0; try{ n = countLocalCasesLiveTrash(); m = countDeletedLogEntries(); }catch(e){ n = 0; } this.setState({ batchRemoveTrashLive: n, batchRemoveLogCount: m }); } }} onConfirm={this.clickBatchRemove}>
+						<XQPopconfirm title={batchRemoveConfirmTitle(this.state.selectedKeys.length, this.state.batchRemoveTrashLive, LOCAL_CASES_TRASH_CAP, this.state.batchRemoveLogCount, DELETED_LOG_CAP)} onOpenChange={(v)=>{ if(v){ let n = 0; let m = 0; try{ n = countLocalCasesLiveTrash(); m = countDeletedLogEntries(); }catch(e){ n = 0; } this.setState({ batchRemoveTrashLive: n, batchRemoveLogCount: m }); } }} onConfirm={this.clickBatchRemove}>
 							<XQButton size='small'>批量删除</XQButton>
-						</Popconfirm>
+						</XQPopconfirm>
 						<XQButton size='small' onClick={()=>{this.setState({ batchTagOpen: true, batchTags: [] });}}>批量打标签</XQButton>
-						<Dropdown
+						<XQDropdown
 							trigger={['click']}
 							menu={{
 								items: [
@@ -791,7 +823,7 @@ class CaseList extends Component{
 							}}
 						>
 							<XQButton size='small'>导出 ▾</XQButton>
-						</Dropdown>
+						</XQDropdown>
 						<XQButton size='small' onClick={()=>{this.setState({ selectedKeys: [], selectedRows: [] });}}>取消选择</XQButton>
 					</div>
 				) : null}
@@ -882,17 +914,17 @@ class CaseList extends Component{
 									{ title: '操作', key: 'op', width: 140, render: (text, rec)=>(
 										<span style={actionCellStyle}>
 											<a href={null} onClick={(evt)=>{this.handleOpClick(evt, ()=>{this.clickRestoreTrash(rec);});}}>恢复</a>
-											<Popconfirm title={`彻底删除后回收站里不再有这一条，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={()=>{this.clickPurgeTrash(rec);}}>
+											<XQPopconfirm title={`彻底删除后回收站里不再有这一条，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={()=>{this.clickPurgeTrash(rec);}}>
 												<a href={null} style={{ color: '#cf1322' }}>彻底删除</a>
-											</Popconfirm>
+											</XQPopconfirm>
 										</span>
 									) },
 								]}
 							/>
 							<div style={{ marginTop: 10, textAlign: 'right' }}>
-								<Popconfirm title={`清空回收站将彻底删除 ${this.state.trashList.length} 条记录，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={this.clickClearTrash}>
+								<XQPopconfirm title={`清空回收站将彻底删除 ${this.state.trashList.length} 条记录，之后可从下方「删除日志」找回（删除日志命盘、事盘合计最多留 ${DELETED_LOG_CAP} 条，满了最早的会被挤掉），确定？`} onConfirm={this.clickClearTrash}>
 									<XQButton>清空回收站</XQButton>
-								</Popconfirm>
+								</XQPopconfirm>
 							</div>
 						</div>
 					)}
@@ -919,6 +951,7 @@ class CaseList extends Component{
 					/>
 				</Modal>
 				{this.renderDeleteConfirmModal()}
+				<CaseVerdictModal record={this.state.verdictRecord || null} open={!!this.state.verdictRecord} onClose={()=>this.setState({ verdictRecord: null })} onSaved={()=>this.searchByName(this.state.name || '')} />
 			</div>
 		);
 	}

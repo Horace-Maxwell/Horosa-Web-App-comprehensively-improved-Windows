@@ -12,6 +12,7 @@ import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
 import DivinationChartShell from '../divination/DivinationChartShell';
 import { hiddenBodiesFor } from '../../divination/mundane/ruleset';
 import { seedShellFromSaved } from '../../utils/divinationShellSettings';
+import { MUNDANE_CASE_SAVE_OMIT_EXTRA_KEYS } from '../../utils/mundaneCastTime';
 import { currentYear } from './main/tables';
 import { MUNDANE_SETTING_EXTRA_KEYS, MUNDANE_PAGE_SETTINGS } from './main/cards';
 import { mixinMethods } from '../../utils/mixinMethods';
@@ -40,6 +41,9 @@ class MundaneMain extends Component{
 			{ tradition: 1, zodiacal: 0, hsys: 0 },
 			{ mundaneRuleset: 'modern', mundaneType: 'ingress', ingressTerm: '春分', ingressYear: currentYear(), scanYear: currentYear() },
 			MUNDANE_SETTING_EXTRA_KEYS);
+		// 载入事盘时清掉上一条留下的问事时刻对(castTime / castTimeFor,AI 建档另存的):壳的 extra 是合并写,不清就留在页面上。
+		// 载入的这一条自己带的那一对会盖回来 —— 存档时不带它们由 saveOmitExtraKeys 保证(见下)
+		this._seed.restoreBaseline = { ...this._seed.restoreBaseline, extra: { ...(this._seed.restoreBaseline.extra || {}), castTime: undefined, castTimeFor: undefined } };
 		const savedBb = MUNDANE_PAGE_SETTINGS.load();
 		this.state = {
 			casting: false, err: '',
@@ -83,6 +87,7 @@ class MundaneMain extends Component{
 				defaults={this._seed.defaults}
 				initialExtra={this._seed.initialExtra}
 				restoreBaseline={this._seed.restoreBaseline}   /* 载入事盘:事盘里没有的设置键回出厂值,不沿用本机保存的偏好 */
+				saveOmitExtraKeys={MUNDANE_CASE_SAVE_OMIT_EXTRA_KEYS}   /* 页面存的事盘不带问事时刻对(以页面所见为准) */
 				onUserFieldChange={(patch)=>MUNDANE_PAGE_SETTINGS.save(patch)}   /* 壳左栏亲手改黄道 / 宫制 → 落盘 */
 				fields={this.props.fields}
 				height={this.props.height}

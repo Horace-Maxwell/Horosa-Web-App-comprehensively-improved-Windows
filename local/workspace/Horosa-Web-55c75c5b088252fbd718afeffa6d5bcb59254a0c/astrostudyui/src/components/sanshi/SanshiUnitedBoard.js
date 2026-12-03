@@ -13,7 +13,7 @@ import { tianJiangShortAttrs } from '../liureng/LRConst';
 import { buildQimenXiangTipObj } from '../dunjia/QimenXiangDoc';
 import { qimenGlyphScriptAttrs } from '../dunjia/DunJiaCalc';
 import { QimenCellOverlay, QimenJianChuMark } from '../dunjia/QimenCellOverlay';
-import { sanshiCellGeometry, sanshiSideGeometry, SANSHI_SIDE_UNITS } from '../dunjia/qimenCellLayout';
+import { sanshiCellGeometry, sanshiSideGeometry, sanshiCenterGeometry, sanshiCenterMetrics, SANSHI_SIDE_UNITS } from '../dunjia/qimenCellLayout';
 import { jianChuRing } from '../../utils/jianChu';
 import { getDeclaredZoom } from '../../utils/zoomDomain';
 import { isMeaningEnabled, wrapWithMeaning } from '../astro/AstroMeaningPopover';
@@ -68,8 +68,9 @@ export default function SanshiUnitedBoard(props){
 	// 十二建星(左栏「十二建星」开):外圈每个地支旁挂它这个月所值的建星,日值那一支加框;不传 = 不出(择日概览浮窗)
 	const jianChuGz = dunjia && dunjia.ganzhi;
 	const jianChuDate = dunjia && dunjia.dateStr;
+	const jianChuZone = dunjia && dunjia.zone;
 	const showJianChu = !!props.showJianChu;
-	const jianChu = useMemo(()=>(showJianChu ? jianChuRing(jianChuGz, jianChuDate) : null), [showJianChu, jianChuGz, jianChuDate]);
+	const jianChu = useMemo(()=>(showJianChu ? jianChuRing(jianChuGz, jianChuDate, jianChuZone) : null), [showJianChu, jianChuGz, jianChuDate, jianChuZone]);
 	const boardSize = props.boardSize || 720;
 	// 主页传中栏可用宽(择日概览浮窗不传 = 不缩)
 	const fitWidth = Number(props.fitWidth) || 0;
@@ -583,7 +584,7 @@ export default function SanshiUnitedBoard(props){
 		);
 	}
 
-	function renderCenterBlock(midFont, boardSize){
+	function renderCenterBlock(midFont, boardSize, qimenCenterCell, shrink = 1){
 		const keRaw = keData && Array.isArray(keData.raw) ? keData.raw : [];
 		const layout = lrLayout || {};
 		const upZi = Array.isArray(layout.upZi) ? layout.upZi : [];
@@ -636,15 +637,8 @@ export default function SanshiUnitedBoard(props){
 			};
 		});
 		const showMeaning = isMeaningEnabled(showAstroMeaning);
-		const edgePad = 2;
-		const centerPx = Math.max(140, Math.round((boardSize || 500) * 0.334));
-		const availableH = Math.max(90, centerPx - edgePad * 2);
-		const centerScale = clamp((boardSize || 600) / 600, 0.62, 1.35);
-		// 目标：四课(3行) + 三传(3行) 统一字号，并占中宫约85%可用高度，避免缩放时过挤。
-		const targetTextH = Math.max(72, Math.round(availableH * 0.85));
-		const linePx = clamp(Math.round(targetTextH / 6), 12, 52);
-		const sectionH = linePx * 3;
-		const txtSize = clamp(Math.min(Math.round(linePx * 0.95), Math.round(30 * centerScale)), 11, 46);
+		// 目标：四课(3行) + 三传(3行) 统一字号，并占中宫约85%可用高度，避免缩放时过挤(尺寸推导与盘心附注的几何共用一份)。
+		const { linePx, sectionH, txtSize, edgePad } = sanshiCenterMetrics(boardSize);
 		return (
 			<div key="qm_center" className={`${styles.qmBlock} ${styles.qmCenter}`} style={{ left: '50%', top: '50%' }}>
 				<div
@@ -697,6 +691,11 @@ export default function SanshiUnitedBoard(props){
 						</div>
 					))}
 				</div>
+				{/* 奇门中五宫在这张盘上没有自己的格子:排入中五宫的暗干(与落到中宫的推演标记)放在盘心空着的右上 / 左下两块,
+				    与格旁空格同一个展示件、同一套「放不下才收起」的规则 */}
+				{qimenCenterCell && (qimenCenterCell.anGan || (Array.isArray(qimenCenterCell.tuiYanTags) && qimenCenterCell.tuiYanTags.some(Boolean))) ? (
+					<QimenCellOverlay cell={qimenCenterCell} geometry={sanshiCenterGeometry({ boardSize, scale: getDeclaredZoom() * shrink })} />
+				) : null}
 			</div>
 		);
 	}
@@ -775,7 +774,7 @@ export default function SanshiUnitedBoard(props){
 						{renderLiuRengMarks(lrLayout, midFont, boardSize)}
 						{qmBlocks}
 						{qmSides}
-						{renderCenterBlock(midFont, boardSize)}
+						{renderCenterBlock(midFont, boardSize, qimenMap[5], shrink)}
 					</div>
 				</div>
 			</div>

@@ -54,6 +54,7 @@ def test_current_kentang_modules_are_registered():
         "xianqin": ("kinastro-xianqin", "/xianqin"),
         "qizhengkin": ("kinastro-qizheng", "/qizhengkin"),
         "xuanshi": ("xuanshi_history", "/xuanshi"),
+        "dianji": ("dianji_library", "/dianji"),
     }
     assert set(by_key) == set(expected), (
         "registry 键集漂移:新增/删除服务须同步本测试与冒烟探针清单")
