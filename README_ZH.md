@@ -371,7 +371,7 @@ Windows S 模式只允许运行微软商店应用，会阻止安装任何旁加�
 - **[星阙 Horosa · Mac 版](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-MacOS)**：同一套功能的 Mac 桌面版（Apple Silicon，签名公证）
 - **[星阙 Horosa · Apple Watch 版](https://apps.apple.com/app/id6812405168)**：黄历、八字、六壬、奇门、六爻，全部在手表上离线计算，不需要 iPhone；App Store 免费下载（中国大陆区暂未上架）
 - **[星阙 Horosa 手机版 · Mac 适配](https://github.com/Horace-Maxwell/Horosa-PhoneAPP-Mac)**：参考荀爽所发的星阙手机 App 做的 Mac 适配，请不要忘记爽哥和所有开发团队人员的贡献
-- **[UI-Evaluator](https://github.com/Horace-Maxwell/UI-Evaluator)**：网页界面审查 Agent Skill
+- **[UI-Studio](https://github.com/Horace-Maxwell/UI-Studio)**：从调研到交付的完整界面设计流程
 
 ---
 

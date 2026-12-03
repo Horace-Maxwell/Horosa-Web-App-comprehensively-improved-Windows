@@ -370,7 +370,7 @@ Special thanks to [kentang2017](https://github.com/kentang2017) for the long-run
 - **[Horosa for Mac](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-MacOS)**: the same workstation for Mac (Apple Silicon, signed and notarized)
 - **[Horosa for Apple Watch](https://apps.apple.com/app/id6812405168)**: almanac, Bazi, Da Liuren, Qimen and Liuyao, all computed offline on the watch with no iPhone needed; free on the App Store (not yet available in mainland China)
 - **[Horosa mobile app for Mac](https://github.com/Horace-Maxwell/Horosa-PhoneAPP-Mac)**: a Mac port of the Horosa phone app released by Xun Shuang; credit to him and the original team
-- **[UI-Evaluator](https://github.com/Horace-Maxwell/UI-Evaluator)**: an agent skill that reviews web UIs
+- **[UI-Studio](https://github.com/Horace-Maxwell/UI-Studio)**: the whole UI and UX process for coding agents, with checks you can verify
 
 ---
 
