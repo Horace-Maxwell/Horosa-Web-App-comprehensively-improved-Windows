@@ -15,7 +15,7 @@
 [![License](https://img.shields.io/github/license/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&color=9a7536)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&label=release&color=15130f)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows%2010%2F11-x64-15130f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.9k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
+[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.5k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
 
 [![Installer](https://img.shields.io/badge/NSIS-bundled%20runtime-1f6feb?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
 [![Discussions](https://img.shields.io/github/discussions/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=flat-square&label=discussions)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
@@ -368,7 +368,7 @@ Windows S 模式只允许运行微软商店应用，会阻止安装任何旁加�
 
 - **[FactPack](https://github.com/Horace-Maxwell/factpack)**：个人每日新闻简报助手
 - **[Horosa Skill](https://github.com/Horace-Maxwell/horosa-skill)**：星阙术数 Skill，让 AI 直接调用星阙的排盘引擎
-- **[星阙 Horosa · macOS 版](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-MacOS)**：同一套功能的 macOS 桌面版
+- **[星阙 Horosa · Mac 版](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-MacOS)**：同一套功能的 Mac 桌面版（Apple Silicon，签名公证）
 - **[星阙 Horosa · Apple Watch 版](https://apps.apple.com/app/id6812405168)**：黄历、八字、六壬、奇门、六爻，全部在手表上离线计算，不需要 iPhone；App Store 免费下载（中国大陆区暂未上架）
 - **[星阙 Horosa 手机版 · Mac 适配](https://github.com/Horace-Maxwell/Horosa-PhoneAPP-Mac)**：参考荀爽所发的星阙手机 App 做的 Mac 适配，请不要忘记爽哥和所有开发团队人员的贡献
 - **[UI-Evaluator](https://github.com/Horace-Maxwell/UI-Evaluator)**：网页界面审查 Agent Skill

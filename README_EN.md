@@ -14,7 +14,7 @@
 [![License](https://img.shields.io/github/license/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&color=9a7536)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&label=release&color=15130f)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows%2010%2F11-x64-15130f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.9k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
+[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.5k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
 
 [![Installer](https://img.shields.io/badge/NSIS-bundled%20runtime-1f6feb?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
 [![Discussions](https://img.shields.io/github/discussions/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=flat-square&label=discussions)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
@@ -367,7 +367,7 @@ Special thanks to [kentang2017](https://github.com/kentang2017) for the long-run
 
 - **[FactPack](https://github.com/Horace-Maxwell/factpack)**: a personal daily news briefing agent
 - **[Horosa Skill](https://github.com/Horace-Maxwell/horosa-skill)**: the Horosa engines as an agent skill your AI can call
-- **[Horosa for macOS](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-MacOS)**: the same workstation for macOS
+- **[Horosa for Mac](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-MacOS)**: the same workstation for Mac (Apple Silicon, signed and notarized)
 - **[Horosa for Apple Watch](https://apps.apple.com/app/id6812405168)**: almanac, Bazi, Da Liuren, Qimen and Liuyao, all computed offline on the watch with no iPhone needed; free on the App Store (not yet available in mainland China)
 - **[Horosa mobile app for Mac](https://github.com/Horace-Maxwell/Horosa-PhoneAPP-Mac)**: a Mac port of the Horosa phone app released by Xun Shuang; credit to him and the original team
 - **[UI-Evaluator](https://github.com/Horace-Maxwell/UI-Evaluator)**: an agent skill that reviews web UIs

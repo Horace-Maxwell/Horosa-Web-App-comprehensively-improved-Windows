@@ -2,7 +2,7 @@
 # Re-render this repo's README banners and social preview (macOS + headless Google Chrome). Usage: sh render.sh
 set -e
 cd "$(dirname "$0")"
-OUT="${OUT:-..}"; P="${P:-win}"
+OUT="${OUT:-..}"; P=win
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 for lang in zh en; do
   for theme in light dark; do
