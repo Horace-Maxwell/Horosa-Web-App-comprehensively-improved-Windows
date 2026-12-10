@@ -83,4 +83,32 @@ describe('Windows 壳启动窗口 = 主界面启动等待层', ()=>{
 			expect(loading).toContain(line);
 		});
 	});
+
+	it('壳的提示 / 确认对话框与安装提示窗也是这一套(同一架仪器、同一组色值)', ()=>{
+		if(!present){ return; }
+		const dialogPage = path.join(SHELL_DIR, 'shell-dialog.html');
+		if(!fs.existsSync(dialogPage)){ return; }
+		const loading = read(path.join(SHELL_DIR, 'loading.html'));
+		const dialog = read(dialogPage);
+		const values = (src, name)=>{
+			const out = [];
+			const re = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,8})`, 'g');
+			let m = re.exec(src);
+			while(m){ out.push(m[1].toLowerCase()); m = re.exec(src); }
+			return out;
+		};
+		['--bg', '--fg', '--mut', '--acc', '--acc-text', '--arm-rn', '--arm-rf', '--arm-trk', '--arm-prog', '--arm-cap', '--arm-glyph'].forEach((name)=>{
+			const want = values(loading, name);
+			expect(want.length).toBe(2);   // 亮 / 暗各一处
+			expect(values(dialog, name)).toEqual(want);
+		});
+		expect(dialog).toContain('<script src="./launcher-armillary.js"></script>');
+		expect(dialog).toContain('./horosa-glyph-mask.png');
+		// 安装提示窗(系统 PowerShell 画的小窗,恒为暗色):底、字、进度条用启动窗口暗色那一组
+		const splash = read(path.join(SHELL_DIR, 'update-splash.js'));
+		const dark = (name)=>values(loading, name)[1];
+		[dark('--bg'), dark('--fg'), dark('--mut'), dark('--acc'), dark('--arm-trk')].forEach((hex)=>{
+			expect(splash).toContain(`'${hex}'`);
+		});
+	});
 });
