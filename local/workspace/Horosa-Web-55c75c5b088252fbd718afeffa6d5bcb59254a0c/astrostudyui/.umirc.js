@@ -37,7 +37,9 @@ export default {
 		'@link-hover-color': 'var(--horosa-link-hover, #40a9ff)',
 		'@link-active-color': 'var(--horosa-link-active, #096dd9)',
 	},
-	dynamicImport: {},
+	// horosa_boot_route_loading_v1(Windows 侧修,建议上游化):页面代码块载入期间的占位由缺省的一行「loading...」换成启动骨架本身
+	// (夹在启动骨架与启动等待层两屏之间的那五六帧不再白闪,见 src/components/common/BootRouteLoading.js)。
+	dynamicImport: { loading: '@/components/common/BootRouteLoading' },
 	// 性能分包:多个技法路由 chunk 曾各自内联同一批重依赖(three/lunar/kinastro 等被双份
 	// 打进 5.7MB+4.8MB 两个 chunk,双份下载双份解析)。把 ≥2 处引用的重库/重源码提成命名
 	// async vendor chunk;moment 裁掉未用 locale(zh-cn 在 layouts 显式 import 完整路径,

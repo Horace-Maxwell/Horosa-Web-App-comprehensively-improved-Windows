@@ -33,6 +33,11 @@
   "horosa_bazi_param_memo_v1": {
    "astrostudyui/src/components/cntradition/baziPerfMemo.js": 1
   },
+  "horosa_boot_route_loading_v1": {
+   "astrostudyui/.umirc.js": 1,
+   "astrostudyui/src/components/common/BootRouteLoading.js": 1,
+   "astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js": 1
+  },
   "horosa_buildinfo_shell_free_v1": {
    "astrostudyui/scripts/write-build-info.js": 1
   },

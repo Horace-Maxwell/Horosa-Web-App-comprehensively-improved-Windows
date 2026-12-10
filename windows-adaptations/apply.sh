@@ -1127,4 +1127,11 @@ echo "== 42. v3.16.1 启动窗口与主界面启动等待层同款(Windows 壳�
 mkdir -p "$WS/astrostudyui/src/components/common/__tests__"
 cp "$OV/files/astrostudyui/src/components/common/__tests__/startupArmillaryWinShellParity.test.js" "$WS/astrostudyui/src/components/common/__tests__/startupArmillaryWinShellParity.test.js" && ok "startupArmillaryWinShellParity.test.js"
 
+echo "== 43. v3.16.1 页面代码块载入期间的占位 = 启动骨架本身(gotcha #120;跨平台,建议上游化)=="
+# 启动骨架(HTML 模板)→ React 挂载 → 页面代码块载入 → 启动等待层:中间那一小段框架缺省画一行裸的「loading...」(亮色底),
+# 夹在两屏黑金之间约 80 ms 的白闪(打包版逐帧取样实测)。占位组件把启动骨架照原样画回去;构建配置把占位指到它。
+cp "$OV/files/astrostudyui/src/components/common/BootRouteLoading.js" "$WS/astrostudyui/src/components/common/BootRouteLoading.js" && ok "common/BootRouteLoading.js"
+cp "$OV/files/astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js" "$WS/astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js" && ok "bootRouteLoading.test.js"
+apply_patch horosa_boot_route_loading_v1    astrostudyui/.umirc.js umirc.bootRouteLoading.js.patch
+
 echo "== done. Verify: npm run selfcheck (windows-ahead / perf sentinels must all pass). =="
