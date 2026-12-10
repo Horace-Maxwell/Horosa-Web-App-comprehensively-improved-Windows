@@ -1,51 +1,49 @@
 import { computeGeju } from '../core/taiyiGeju';
 import { suanFrom, computeShenSuan, computeFenye, computeVictory, computeTaisuiAlias, activeDoorJixiong, computeEhui, shenMeaning, computeSanyuan, computeShiJing, computeWuziyuan, computeHeShen, LIUHE } from '../core/taiyiDuanfa';
 
-describe('太乙 格局(§14)', () => {
-	const base = { taiyiPalace: '艮', taiyiNum: 3, skyeyes: '子', sf: '午', homeGeneral: 5, awayGeneral: 5 };
-	test('掩:文昌与太乙同落点', () => {
-		const g = computeGeju({ ...base, skyeyes: '艮' });
-		expect(g.some((x) => x.kind === 'yan' && x.name.includes('文昌'))).toBe(true);
+describe('太乙 格局(依《太乙局》:主方囚迫对、客方掩击格、关、提挟)', () => {
+	// 太乙艮(idx2);主客大将落中五(与太乙无位次关系),只看二目
+	const base = { taiyiPalace: '艮', taiyiNum: 3, skyeyes: '午', sf: '酉', homeGeneral: 5, awayGeneral: 5 };
+	const kinds = (g) => g.map((x) => `${x.from}:${x.kind}`);
+	test('文昌与太乙同宫 = 囚(不是掩)', () => {
+		expect(kinds(computeGeju({ ...base, skyeyes: '艮' }))).toEqual(['文昌:qiu']);
 	});
-	test('掩:始击与太乙同落点', () => {
-		const g = computeGeju({ ...base, sf: '艮' });
-		expect(g.some((x) => x.kind === 'yan' && x.name.includes('始击'))).toBe(true);
+	test('始击与太乙同宫 = 掩', () => {
+		expect(kinds(computeGeju({ ...base, sf: '艮' }))).toEqual(['始击:yan']);
 	});
-	test('囚:主大将宫=太乙宫', () => {
-		const g = computeGeju({ ...base, homeGeneral: 3 });
-		expect(g.some((x) => x.kind === 'qiu')).toBe(true);
+	test('主大将与太乙同宫 = 囚;客大将同宫 = 掩', () => {
+		expect(kinds(computeGeju({ ...base, homeGeneral: 3 }))).toContain('主大将:qiu');
+		expect(kinds(computeGeju({ ...base, awayGeneral: 3 }))).toContain('客大将:yan');
 	});
-	test('格:主大将宫=太乙对冲宫(3↔6)', () => {
-		const g = computeGeju({ ...base, homeGeneral: 6 });
-		expect(g.some((x) => x.kind === 'ge')).toBe(true);
+	test('冲太乙:主方 = 对,客方 = 格(艮↔坤)', () => {
+		expect(kinds(computeGeju({ ...base, skyeyes: '坤' }))).toEqual(['文昌:dui']);
+		expect(kinds(computeGeju({ ...base, sf: '坤' }))).toEqual(['始击:ge']);
+		expect(kinds(computeGeju({ ...base, homeGeneral: 7 }))).toContain('主大将:dui');
 	});
-	test('对:太乙与始击隔宫相对(艮idx2↔坤idx10)', () => {
-		const g = computeGeju({ ...base, sf: '坤' });
-		expect(g.some((x) => x.kind === 'dui')).toBe(true);
+	test('前后一宫:主方 = 迫,客方 = 击;间辰为辰、正宫为宫;前外后内', () => {
+		expect(computeGeju({ ...base, skyeyes: '寅' }).map((x) => x.name)).toEqual(['文昌外辰迫']);
+		expect(computeGeju({ ...base, skyeyes: '子' }).map((x) => x.name)).toEqual(['文昌内宫迫']);
+		expect(computeGeju({ ...base, sf: '丑' }).map((x) => x.name)).toEqual(['始击内辰击']);
+		expect(computeGeju({ ...base, sf: '卯' }).map((x) => x.name)).toEqual(['始击外宫击']);
 	});
 	test('无格局返回空数组', () => {
-		expect(computeGeju({ ...base, skyeyes: '卯', sf: '酉', homeGeneral: 4, awayGeneral: 7 })).toEqual([]);
+		expect(computeGeju(base)).toEqual([]);
 	});
-	// —— 补九式 提/挟/关/击 ——
-	test('挟:文昌始击分居太乙两侧相邻间神(艮idx2 → 丑idx1/寅idx3)', () => {
-		const g = computeGeju({ ...base, skyeyes: '丑', sf: '寅' });
-		expect(g.some((x) => x.kind === 'xie')).toBe(true);
+	test('关:客方之子与主方之子同宫(客关主)', () => {
+		const g = computeGeju({ ...base, skyeyes: '午', sf: '午' });
+		expect(g.map((x) => x.name)).toEqual(['始击关文昌']);
 	});
-	test('提:二目与太乙同象限(子idx0/寅idx3/艮idx2 皆象限0)且主客大将在正宫', () => {
-		const g = computeGeju({ ...base, skyeyes: '子', sf: '寅', homeGeneral: 4, awayGeneral: 7 });
-		expect(g.some((x) => x.kind === 'ti')).toBe(true);
+	test('提挟:一方之子夹在太乙与对方之子中间;同方两子分居太乙前后', () => {
+		// 文昌卯、始击巽:始击夹在 ... 太乙艮(2)→卯(4)→巽(6):文昌紧挨太乙、始击紧挨文昌 → 始击与太乙提文昌
+		expect(computeGeju({ ...base, skyeyes: '卯', sf: '巽' }).map((x) => x.name)).toContain('始击与太乙提文昌');
+		// 文昌丑(间辰)、主大将卯 分居太乙前后 → 挟太乙(有一子在间辰为挟)
+		expect(computeGeju({ ...base, skyeyes: '丑', homeGeneral: 4 }).map((x) => x.name)).toContain('文昌与主大将挟太乙');
 	});
-	test('关:主客算皆长(≥11)且同和数(12/16)', () => {
-		const g = computeGeju({ ...base, homeCal: 12, awayCal: 16 });
-		expect(g.some((x) => x.kind === 'guan')).toBe(true);
-	});
-	test('击:始击(午·宫2)与主大将同宫(2)', () => {
-		const g = computeGeju({ ...base, sf: '午', homeGeneral: 2 });
-		expect(g.some((x) => x.kind === 'ji')).toBe(true);
-	});
-	test('提/挟/关/击 在无格局态不误报(与5式空数组同基)', () => {
-		const g = computeGeju({ ...base, skyeyes: '卯', sf: '酉', homeGeneral: 4, awayGeneral: 7 });
-		expect(g.some((x) => ['ti', 'xie', 'guan', 'ji'].includes(x.kind))).toBe(false);
+	test('五将发不发作为胜负一条理由;两将皆发不加', () => {
+		const v = computeVictory({ ...base, homeGeneral: 9, awayGeneral: 6, sf: '卯', homeCal: 30, awayCal: 20 }, null);
+		expect(v.reasons.some((r) => r.indexOf('客将不发(始击外宫击') >= 0)).toBe(true);
+		const v2 = computeVictory({ ...base, homeGeneral: 9, awayGeneral: 6, homeCal: 30, awayCal: 20 }, null);
+		expect(v2.reasons.some((r) => r.indexOf('五将发不发') >= 0)).toBe(false);
 	});
 });
 

@@ -8,6 +8,19 @@ import { nowMs, clamp, starTemperatureColor, toSkyVector, observerFromData } fro
 import { starProperName, bodyName } from './itemText';
 import { labelCropRect, labelRectCovers, labelPlanePositions, isFullLabelRect } from './labelCrop';
 
+
+// 标天区 / 星 / 天极的名牌(地表视角开着地面时,沉到地平以下的跟着藏;坐标网格的度数是参照刻度,不藏)
+const SKY_REGION_LABEL_KINDS = new Set(['zodiacSector', 'su28Sector', 'su28GridName', 'xingguan', 'houseSector', 'starName', 'enclosure', 'pole']);
+
+// 天体在不在地平以下:天球坐标的地平面就是 y = 0(地平高度 0° 的方向 y 分量为 0),以天体网格的世界位置判
+function bodyBelowHorizon(bodyMesh){
+	if(!bodyMesh || bodyMesh.isDisposed && bodyMesh.isDisposed()){
+		return false;
+	}
+	const p = bodyMesh.getAbsolutePosition ? bodyMesh.getAbsolutePosition() : bodyMesh.position;
+	return !!p && p.y < 0;
+}
+
 export const rendererStarMethods = {
 	createCardinals(){
 		const group = this.makeGroup('cardinals');
@@ -83,6 +96,9 @@ export const rendererStarMethods = {
 			updatable: !!canvas,
 		}, this.scene);
 		const basePositions = canvas ? Array.from(plane.getVerticesData(BABYLON.VertexBuffer.PositionKind) || []) : null;
+		// 字形在世界里的高度(字号占整幅纹理高的比例 × 牌面高;裁剪只改牌面取哪一块,不改比例):
+		// 不能缩放视野的宿主据此给太小的字放大到看得清
+		plane.labelGlyphHeight = planeH * (fontPx / baseH);
 
 		let texture = null;
 		let ctx = null;
@@ -424,7 +440,7 @@ export const rendererStarMethods = {
 				label.position = mesh.position.add(new BABYLON.Vector3(0, labelOffset, 0));
 				label.parent = group;
 				label.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-				label.metadata = { labelKind: 'body' };
+				label.metadata = { labelKind: 'body', bodyMesh: mesh };   // 天体沉到地面以下时名牌跟着藏(见 applyLabelVisibility)
 				this.registerFollowerMesh(label, body.id, ()=>new BABYLON.Vector3(0, labelOffset, 0));
 			}
 		});
@@ -434,11 +450,21 @@ export const rendererStarMethods = {
 		if(!this.camera || !this.scene){
 			return;
 		}
-		const showBody = this.viewMode === 'ground' ? true : this.camera.radius < 1040;
+		const ground = this.viewMode === 'ground';
+		const showBody = ground ? true : this.camera.radius < 1040;
+		// 地表视角且开着地面:天体本身被地面挡住,名牌却画在地面之上(名牌那一组在地面之后画)——
+		// 平视看不太出来,低头就是一行字浮在石头上。天体在地平以下就把名牌一起藏起来
+		const groundOn = ground && !!(this.layers && this.layers.ground);
 		this.scene.meshes.forEach((mesh)=>{
-			const kind = mesh.metadata && mesh.metadata.labelKind;
-			if(kind === 'body'){
-				mesh.setEnabled(showBody);
+			const md = mesh.metadata;
+			if(md && md.labelKind === 'body'){
+				mesh.setEnabled(showBody && !(groundOn && bodyBelowHorizon(md.bodyMesh)));
+			}else if(md && (SKY_REGION_LABEL_KINDS.has(md.labelKind) || md.groundAnchor)){
+				// 星座 / 宿 / 星官 / 宫位 / 星名 / 三垣 / 天极名牌同理:在地平以下就藏;天极的圆点、光晕、十字线
+				// 与名牌一起按圆点的位置判(groundAnchor;十字线网格本身的位置在原点,不能拿它判)。
+				// 显隐另有图层开关管(setEnabled),这里只用 isVisible,两者互不覆盖
+				const hide = groundOn && bodyBelowHorizon(md.groundAnchor || mesh);
+				if(mesh.isVisible === hide){ mesh.isVisible = !hide; }
 			}
 		});
 	},

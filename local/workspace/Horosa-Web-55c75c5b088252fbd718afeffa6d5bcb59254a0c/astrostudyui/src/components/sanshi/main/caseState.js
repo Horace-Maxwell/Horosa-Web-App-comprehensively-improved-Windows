@@ -345,6 +345,7 @@ export const caseStateMethods = {
 			liureng: this.state.liureng,
 			dunjia: this.state.dunjia,
 			taiyi: this.state.taiyi,
+			taiyiUnavailable: this.state.taiyiUnavailable || '',
 			keData: this.state.keData,
 			sanChuan: this.state.sanChuan,
 			lrLayout: this.state.lrLayout,

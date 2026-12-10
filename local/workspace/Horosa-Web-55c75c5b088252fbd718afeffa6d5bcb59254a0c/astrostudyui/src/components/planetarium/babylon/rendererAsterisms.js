@@ -5,7 +5,7 @@ import { equatorialToHorizontal, projectedEquatorialItem } from '../planetariumP
 import CONSTELLATION_LINES from '../../../data/constellationLines.json';
 import CONSTELLATION_BOUNDS from '../../../data/constellationBounds.json';
 import CHINESE_ASTERISMS from '../../../data/chineseAsterisms.json';
-import { rareSafeText } from '../../../utils/rareChars';
+import { rareSafeCanvasText } from '../../../utils/rareChars';
 import { BABYLON, BODY_RADIUS, LINE_RADIUS, BODY_COLORS, SU28_PALACE_COLORS, su28SequenceIndex, asterismColor, ASTERISM_BUILD_SLICE_MS } from './constants';
 import { nowMs, clamp, toSkyVector, normalizeDegrees, observerFromData } from './skyMath';
 import { circularMidpoint, su28DisplayName, allAboveHorizon } from './itemText';
@@ -105,7 +105,7 @@ export const rendererAsterismMethods = {
 			let anchor = stars[0];
 			let minMag = Number(stars[0].mag);
 			stars.forEach((s)=>{ const m = Number(s.mag); if(Number.isFinite(m) && (!Number.isFinite(minMag) || m < minMag)){ minMag = m; anchor = s; } });
-			const name = rareSafeText(item.name || item.pinyin || '');   // 名牌是画在贴图上的字:本机画不出的字换通行写法
+			const name = rareSafeCanvasText(item.name || item.pinyin || '');   // 名牌是画在贴图上的字:本机画不出的字换通行写法
 			if(name){
 				const labelSrc = { ra: anchor.ra, decl: anchor.decl, epoch: 'J2000' };
 				const plane = this.createTextPlane(name, 24, '#dbe6f5', 'rgba(0,0,0,0)');

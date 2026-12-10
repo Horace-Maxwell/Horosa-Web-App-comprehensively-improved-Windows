@@ -28,6 +28,7 @@ describe('全站扫描:既读矩形又写滚动量的文件必须经缩放换算
 	// 只把滚动量清零 / 不拿矩形差去算滚动量的,登记理由放行
 	const ALLOW = {
 		'components/direction/AstroDirectMain.js': '只把滚动量归零(scrollTop = 0),矩形只用于量宽高比',
+		'components/dianji/shelf/DianJiShelf.js': '滚动量只写回记下的 scrollTop 或归零;矩形只比较选中的书在不在可见范围,真滚交给 utils/revealInScroller(已换算)',
 	};
 	const files = [];
 	const walk = (dir)=>{
@@ -45,7 +46,7 @@ describe('全站扫描:既读矩形又写滚动量的文件必须经缩放换算
 		const bad = [];
 		files.forEach((p)=>{
 			const s = fs.readFileSync(p, 'utf8');
-			if(!/\bscrollTop\s*=[^=]|\.scrollTo\(|\.scrollBy\(/.test(s)){ return; }
+			if(!/\bscroll(?:Top|Left)\s*[-+]?=[^=]|\.scrollTo\(|\.scrollBy\(/.test(s)){ return; }   // += / -= 与横向滚动量同属一类
 			if(!/getBoundingClientRect\(/.test(s)){ return; }
 			const rel = path.relative(SRC, p).split(path.sep).join('/');
 			if(/pointerLocalRatio|zoomDomain|getDeclaredZoom/.test(s) || ALLOW[rel]){ return; }

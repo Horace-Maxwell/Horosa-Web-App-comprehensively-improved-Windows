@@ -1,5 +1,5 @@
 import React from 'react';
-import { message, Modal, Popover } from 'antd';
+import { message, Modal } from 'antd';
 import { XQButton, XQInput, XQState, XQDrawer, XQModal, XQCheckbox, SIDE_COLLAPSE_STORE_KEY, XQDropdown } from '../xq-ui';
 import XQIcon from '../xq-icons';
 import * as K from '../../../headless/verifyKernel';
@@ -8,8 +8,8 @@ import { listClaims, saveClaim, lockClaim, saveClaimRun, removeClaim, replaceCla
 	trashIfUntouched, madeIsUntouched, swapCurrentWithVersion, versionKey, trashEvictionFor, pruneDrafts, migrateSettingsSeen, exportableEntry, exportableRun, runsWithoutDetailsByReason, whenRunDetailsReady, TRASH_MAX } from '../../utils/verify/verifyStore';
 import { mergeClaimEntries, mergeGain } from '../../utils/verify/claimMerge';
 import { runClaimInApp } from '../../utils/verify/appRunner';
-import { draftFromQuote, claimStatements, emptyPredicates, misfitPredicates, referencedPredicates, withExcludedMany, excludedWhoText, excludeLine, excludedKeys, verdictLabel, castBlocked, claimShapeError, sentenceNames, statementForKind, rateCondition, rateNeedsReview, whereWith, claimVerdictText, runConclusive, COMMON_EVENT_TYPES, DEFAULT_CLAIM_TITLE, COND_NAME, RESULT_NAME } from '../../utils/verify/claimDraft';
-import { predPhrase, claimPhrases, autoClaimTitle, claimChangesText } from '../../utils/verify/claimText';
+import { draftFromQuote, claimStatements, emptyPredicates, misfitPredicates, referencedPredicates, withExcludedMany, excludedWhoText, excludeLine, excludedKeys, verdictLabel, castBlocked, claimShapeError, sentenceNames, statementForKind, CLAIM_KINDS, rateCondition, rateNeedsReview, whereWith, claimVerdictText, runConclusive, COMMON_EVENT_TYPES, DEFAULT_CLAIM_TITLE, COND_NAME, RESULT_NAME } from '../../utils/verify/claimDraft';
+import { predPhrase, predKind, claimPhrases, autoClaimTitle, claimChangesText } from '../../utils/verify/claimText';
 import { casesFromMyCharts, pickMyCharts, casesToJsonl } from '../../utils/verify/myCharts';
 import { certificateMatchesClaim, certificateIntegrity, runFromCertificate } from '../../utils/verify/certMatch';
 import { takePendingVerifyOpen, VERIFY_OPEN_EVENT } from '../../utils/verify/verifyNav';
@@ -19,7 +19,6 @@ import { requestOpenDianjiAt } from '../../utils/dianjiCiteLinks';
 import { getWorkspaceUi } from '../../utils/aiTools/workspaceBridge';
 import { downloadTextFile, describeSaveResult } from '../../utils/fileSave';
 import { copyTextSmart } from '../../utils/clipboardText';
-import { useEscapeClose } from '../../utils/useEscapeClose';
 import { createDeferredResizeObserver } from '../../utils/deferredResizeObserver';
 import { safeJsonParseFromStorage, safeJsonStringifyToStorage } from '../../utils/safeStorage';
 import VerifyResults, { withRateCond } from './VerifyResults';
@@ -27,8 +26,8 @@ import VerifyList from './VerifyList';
 import { Token, PredicateForm, SampleForm, ProportionForm, Choice, TitleEdit } from './VerifyForms';
 
 // 「验证」页:把书上一句断语写成一句能机械判定的话,在一批命例上判,结果可复核。
-//   编辑 = 一句话:「如果【条件】,那么【结果】会【更常见】吗?」—— 金色词块就是输入框,点开就地改(常见的「一句话摘要」式编辑、
-//   「属性 · 关系 · 值」式筛选);空着的写成虚线「＋ 选一个条件 / 结果」。
+//   编辑 = 中栏「前提」P1–P6(样本 / 条件 / 结果 / 没记的事 / 排盘设置 / 严格程度),金色的点开就地改,空着的写成虚线「＋ 选一个条件 / 结果」;
+//   下面「要判的命题」一句话把它们串起来(句子里的 P2 / P3 小签只是引用,改在前提里;方向、对照比例这些属于命题本身的词块在句子里)。
 //   结果 = 第一屏只放结论、一句白话、一张比例图;各组一致性 / 判据计数 / 统计细节各收成一行(实验平台结果页的「一个主信号 +
 //   细节展开」,倒金字塔与渐进披露)。命题文件(JSON)、凭据、旧版留档、复制、导入导出、删除 → 右上角「⋯」。
 // 保存:还没锁定的断语改一步存一步(macOS 文档应用的自动存储);已锁定的,改动先存成写盘的「待定新版」(重开软件还在),
@@ -39,13 +38,20 @@ import { Token, PredicateForm, SampleForm, ProportionForm, Choice, TitleEdit } f
 // 它不是开放科学意义上的预注册(那要求看结果之前在第三方登记、带不可改的时间戳),界面不这么叫。
 
 // 问法的名字不与句子里的方向词(更常见 / 更少见 / 不同)重字:两个词块各管一件事
-const KINDS = [{ value: 'association', label: '比较两组', hint: '有条件的人,结果是不是比没有条件的人更常见(或更少 / 不同)' }, { value: 'implication', label: '是否全都', hint: '凡是有条件的人,是不是都有结果(一个反例就算有反例)' }, { value: 'rate', label: '占几成', hint: '有条件的人里,有结果的占几成;比给定的比例高(或低 / 不同)吗' }];
+const KINDS = CLAIM_KINDS;   // 问法三种(典籍笔记卡上起断语用同一份)
 const ALTS = [{ value: 'greater', label: '更常见' }, { value: 'less', label: '更少见' }, { value: 'two-sided', label: '不同' }];
 const RATE_ALTS = [{ value: 'greater', label: '更高' }, { value: 'less', label: '更低' }, { value: 'two-sided', label: '不同' }];
 // 严格程度 = α(显著性水平):三档常用值,说法写成普通人看得懂的「100 条无效的断语里,约几条会碰巧显示支持」;命题文件里写了别的值照用
 const ALPHA_OPTIONS = [{ value: '0.05', label: '宽', hint: '100 条毫无作用的断语里,约 5 条会碰巧显示支持(α = 0.05)' }, { value: '0.01', label: '标准', hint: '100 条里,约 1 条(α = 0.01)' }, { value: '0.001', label: '严', hint: '1000 条里,约 1 条(α = 0.001)' }];
 const TRIAL_N = 60;
 const NARROW_W = 880;   // 本页比这窄时断语库自动收起(量本页容器,不用视口宽 ÷ 缩放)
+const LIST_W = 280;     // 断语库栏宽(收起时 48)
+const SPLIT_MAIN_W = 940;   // 主区(去掉断语库)不窄于这个宽度:命题与前提在左、裁决与证据链在右,两栏各自滚动;再窄就上下叠成一栏
+// 导出文件名:断语名去掉文件名里不能用的字符(「别人怎么复核」里写的命令与真导出的文件同名)
+const fileBase = (title, fallback)=>`${`${title || fallback}`.replace(/[\\/:*?"<>|「」]/g, '').slice(0, 40) || fallback}`;
+// 指纹每 8 位空一格(照着念、照着比都不串行)
+const fpGroups = (fp)=>`${fp || ''}`.replace(/(.{8})/g, '$1 ').trim();
+const fmtFull = (t)=>new Date(Number(t)).toLocaleString('zh-CN', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 const COLLAPSE_KEY = 'verify-list';
 const SESSION_START = Date.now();
 
@@ -160,7 +166,6 @@ export default function VerifyMain(){
 	const [importDup, setImportDup] = React.useState(null);  // 导入的整条断语库里已有同一条:并入 / 另建副本 { incoming, title }
 	const [announce, setAnnounceText] = React.useState('');
 	const [moreOpen, setMoreOpen] = React.useState(false);
-	const [lockOpen, setLockOpen] = React.useState(false);
 	const [importNoteOpen, setImportNoteOpen] = React.useState(false);   // 「导入」徽标点开的说明(键盘 / 读屏也够得着,不只靠悬停提示)
 	const [clearToken, setClearToken] = React.useState(0);
 	const abortRef = React.useRef(null);
@@ -170,8 +175,7 @@ export default function VerifyMain(){
 	const lastDecile = React.useRef(-1);
 	const headingRef = React.useRef(null);
 	const moreBtnRef = React.useRef(null);
-	const lockBtnRef = React.useRef(null);
-	const lockBoxRef = React.useRef(null);
+	const versionsOpenerRef = React.useRef(null);   // 旧版留档抽屉是从哪个按钮打开的(关掉后焦点还给它)
 	const curIdRef = React.useRef(curId);
 	curIdRef.current = curId;
 	const deletedRef = React.useRef(new Set());
@@ -195,6 +199,7 @@ export default function VerifyMain(){
 	}, []);
 	const narrow = width > 0 && width < NARROW_W;
 	const collapsed = narrow ? !expandedNarrow : collapsedPref;
+	const split = width > 0 && width - (collapsed ? 48 : LIST_W) >= SPLIT_MAIN_W;
 	const toggleCollapsed = ()=>{ if(narrow){ setExpandedNarrow((v)=>!v); return; } const v = !collapsedPref; setCollapsedPref(v); writeCollapsed(v); };
 	const techOptions = React.useMemo(()=>listAnalysisTechniqueOptions(), []);
 	const techName = React.useCallback((k)=>(techOptions.find((o)=>o.value === k) || {}).label || k, [techOptions]);
@@ -207,7 +212,7 @@ export default function VerifyMain(){
 	const lockedDraft = cur && cur.locked ? draft : null;
 	const claim = lockedDraft || (pending && cur && pending.id === cur.id ? pending.body : (cur ? cur.claim : null));
 	// 换一条 = 取那一条写盘的草稿
-	React.useEffect(()=>{ const d = getDraft(curId); setDraftState(d ? d.claim : null); setDraftMeta(d); setJsonErr(''); setJsonOpen(false); setViewVersion(-1); setLockOpen(false); }, [curId]);
+	React.useEffect(()=>{ const d = getDraft(curId); setDraftState(d ? d.claim : null); setDraftMeta(d); setJsonErr(''); setJsonOpen(false); setViewVersion(-1); }, [curId]);
 	// 从典籍「验证这句」来的:打开那一条
 	React.useEffect(()=>{
 		const take = ()=>{ const id = takePendingVerifyOpen(); if(id){ setCurId(id); setClearToken((x)=>x + 1); } };
@@ -478,8 +483,8 @@ export default function VerifyMain(){
 	const run = (limit)=>{
 		if(runningId){ message.info('另一条断语正在运行:等它跑完,或先点「停下」'); return; }
 		// 先查后存:判据空着 / 命题有错时什么都不动(不留档、不清结果)
-		if(blanks.length){ message.warning(`「${blanks.join('、')}」还空着:点句子里的虚线块补上`); return; }
-		if(misfits.length){ message.warning(`「${misfits.join('、')}」不适用于现在的样本:点句子里的虚线块重选`); return; }
+		if(blanks.length){ message.warning(`「${blanks.join('、')}」还空着:点前提里的虚线块补上`); return; }
+		if(misfits.length){ message.warning(`「${misfits.join('、')}」不适用于现在的样本:点前提里的虚线块重选`); return; }
 		if(compileErr){ message.error(`命题还有错,先改好:${compileErr}`); setAnnounce(`命题还有错:${compileErr}`); return; }
 		if(!cur){ return; }
 		// 已锁定、有没存的改动:先存成新版(看过结论的要写理由),再跑那一版
@@ -496,7 +501,7 @@ export default function VerifyMain(){
 			const c = entry.claim;
 			const mine = !!(c.cases && c.cases.mine);
 			const out = { ...c, title: entry.title, ...(mine ? { cases: { file: `${entry.id}.cases.jsonl` } } : {}) };
-			const base = `${`${entry.title || '命题'}`.replace(/[\\/:*?"<>|「」]/g, '').slice(0, 40) || '命题'}`;
+			const base = fileBase(entry.title, '命题');
 			const r1 = await downloadTextFile(`${base}.claim.json`, JSON.stringify(out, null, 2), 'application/json;charset=utf-8');
 			const d1 = describeSaveResult(r1, '命题文件已导出(这一版已锁定)');
 			if(d1.type !== 'success'){ (message[d1.type] || message.info)(d1.text); return; }
@@ -715,8 +720,10 @@ export default function VerifyMain(){
 		Modal.confirm({ title: `删除「${quoteInner((before.title || '').slice(0, 30))}」？`, content: `${running ? '这条正在运行,删除会先停下。' : ''}${keepText}${evictText}`, okText: '删除', okButtonProps: { danger: true }, cancelText: '取消', autoFocusButton: 'cancel',
 			onOk: ()=>{
 				if(running){ deletedRef.current.add(before.id); stopRun(); }
-				// 删完落到列表里相邻的那一条(按新建先后),焦点给它
-				const order = listClaims().slice().sort((a, b)=>b.createdAt - a.createdAt);
+				// 删完落到左栏里屏幕上相邻的那一条(按左栏现在的分组与排序;不在筛出的结果里时退回按新建先后),焦点给它
+				const onScreen = rootRef.current ? Array.from(rootRef.current.querySelectorAll('.verify-list [data-claim-id]')).map((b)=>b.getAttribute('data-claim-id')) : [];
+				const live = listClaims();
+				const order = onScreen.indexOf(before.id) >= 0 ? onScreen.map((id)=>live.find((x)=>x.id === id)).filter(Boolean) : live.slice().sort((a, b)=>b.createdAt - a.createdAt);
 				const i = order.findIndex((x)=>x.id === before.id);
 				const nb = order[i + 1] || order[i - 1] || null;
 				const afterRemove = (r)=>{
@@ -770,12 +777,6 @@ export default function VerifyMain(){
 		const off = (Number.isInteger(c.cases.offset) ? c.cases.offset : 0) + c.cases.limit;
 		create({ ...JSON.parse(JSON.stringify(c)), title: `${e0.title}(复验:第 ${off + 1}–${off + c.cases.limit} 人)`.slice(0, 120), cases: { ...c.cases, offset: off } });
 	};
-	// 锁定状态浮层:非模态对话框(打开焦点进去、Esc 收起并还焦点;W3C APG Dialog)
-	const closeLock = ()=>{ setLockOpen(false); setTimeout(()=>{ if(lockBtnRef.current){ lockBtnRef.current.focus(); } }, 0); };
-	// 浮层渲染在页面之外(弹层容器):只在本页在前台时接 Esc —— 页签切走后浮层还挂着,不吞别的页的 Esc
-	const lockLayerRef = React.useMemo(()=>({ get current(){ const r = rootRef.current; return r && pageInFront(r) ? lockBoxRef.current : null; } }), []);
-	useEscapeClose(closeLock, lockOpen, lockLayerRef);
-	React.useEffect(()=>{ if(!lockOpen){ return undefined; } const t = setTimeout(()=>{ const b = lockBoxRef.current && lockBoxRef.current.querySelector('button, [tabindex="0"]'); if(b){ b.focus(); }else if(lockBoxRef.current){ lockBoxRef.current.focus(); } }, 60); return ()=>clearTimeout(t); }, [lockOpen]);
 
 	// 键盘:⌘Z / ⇧⌘Z(⌘Y)撤销重做,⌘S 保存,⌘↩ 运行 —— 只在本页在前台时;在输入框里打字时 ⌘Z 归输入框,弹窗与抽屉里不接
 	const keyRef = React.useRef(null);
@@ -850,7 +851,9 @@ export default function VerifyMain(){
 	const shownRun = run0 || (prevV ? prevV.lastRun : null);
 	const shownClaim = run0 ? (cur && cur.claim) : (prevV ? prevV.claim : null);
 	const stale = !!(shownRun && claim && (prevV || (shownRun.claimFp && shownRun.claimFp !== claimFingerprint(claim))));
-	const staleText = prevV ? '命题改过了(上一版连同结果已留档),下面是上一版的结果 —— 点「运行」看这一版的。' : '命题改过了,下面是上一次的结果 —— 保存或点「重新运行」看新的。';
+	// 运行钮的名字(有改动没存 = 保存并运行;这一版完整跑过 = 重新运行;否则 = 运行):过期提示里照它说,两处同名
+	const runLabel = dirty ? '保存并运行' : (run0 && !run0.trial ? '重新运行' : '运行');
+	const staleText = prevV ? '命题改过了(上一版连同结果已留档),下面是上一版的结果 —— 点「运行」看这一版的。' : `命题改过了,下面是上一次的结果 —— 点「${runLabel}」看新的。`;
 	const phrases = React.useMemo(()=>claimPhrases(shownClaim, techOptions), [shownClaim, techOptions]);
 	const prevDiff = cur && run0 ? earlierDifferentVerdict(cur) : null;
 	const prevDiffSettings = prevDiff && cur && run0 ? settingsDiff(cur, run0.settingsFp, prevDiff.settingsFp) : null;
@@ -882,21 +885,77 @@ export default function VerifyMain(){
 			{ key: 'remove', danger: true, label: '删除这条断语(进回收站)' },
 		],
 		// 先收起菜单再做事(删掉这一条时菜单所在的那一行会卸载:菜单还开着就会在卸载后再改状态)
-		onClick: ({ key })=>{ setMoreOpen(false); if(key === 'json'){ openJson(); }else if(key === 'dup'){ duplicate(); }else if(key === 'import'){ importAny(); }else if(key === 'export'){ exportClaim(); }else if(key === 'exportAll'){ askExportEntry(); }else if(key === 'versions'){ setViewVersion(-1); setVersionsOpen(true); }else if(key === 'remove'){ askRemove(); } },
+		onClick: ({ key })=>{ setMoreOpen(false); if(key === 'json'){ openJson(); }else if(key === 'dup'){ duplicate(); }else if(key === 'import'){ importAny(); }else if(key === 'export'){ exportClaim(); }else if(key === 'exportAll'){ askExportEntry(); }else if(key === 'versions'){ versionsOpenerRef.current = null; setViewVersion(-1); setVersionsOpen(true); }else if(key === 'remove'){ askRemove(); } },
 	};
-	// 锁定是怎么回事、指纹、这一版跑过几次:点开看(不藏在悬停提示里)
-	const lockPop = cur ? (
-		<div className="verify-lockpop" ref={lockBoxRef} role="dialog" aria-label="锁定与运行记录" tabIndex={-1} onKeyDown={(e)=>{ if(e.key === 'Escape'){ e.stopPropagation(); closeLock(); } }}>
-			<b>{cur.locked ? `锁定于 ${fmtTime(cur.locked.at)}` : '还没锁定'}{cur.versions.length ? ` · 第 ${cur.versions.length + 1} 版` : ''}</b>
-			{cur.locked && cur.locked.viaCertificate ? <p>这一版是导入凭据时才锁的:凭据之前已在命令行跑过{cur.lastRun && cur.lastRun.mode === 'certificate' ? `(凭据文件存于 ${fmtTime(cur.lastRun.at)})` : ''},不算「跑之前锁定」。</p> : null}
-			<p>锁定 = 第一次完整运行(或导出给命令行)前,记下命题的指纹与时刻。之后再改命题,这一版连同它的结果留档、新版重新锁定 —— 「看了结果再改断语」在记录里看得出来。试跑与只改断语名都不算。</p>
-			{cur.locked ? <p>指纹 <code>{cur.locked.fp.slice(0, 16)}…</code>(命题规范化后的 SHA-256,与命令行凭据同一算法){cur.locked.anonymized ? <>。导出时去掉了人名：指纹按去掉人名后的命题算,锁定时刻不变</> : null}</p> : null}
-			{(cur.runLog || []).length ? <p>这一版跑过 {cur.runLog.length} 次:{cur.runLog.slice(0, 5).map((x)=>`${fmtTime(x.at)} ${x.partial ? '未跑完' : (x.verdicts[0] && savedSt0 ? verdictLabel(savedSt0.kind, x.verdicts[0]) : '—')}`).join(';')}{cur.runLog.length > 5 ? ' …' : ''}</p> : null}
-			{cur.versions.length ? <XQButton size="small" onClick={()=>{ setLockOpen(false); setViewVersion(-1); setVersionsOpen(true); }}>看旧版留档({cur.versions.length} 份)</XQButton> : null}
-		</div>
+	// 锁定与留档(右栏底):锁定时刻、完整指纹、第几版与改版理由、这一版跑过几次;锁定是怎么回事直接写出来(不藏在悬停提示里)。
+	//   中栏顶上的锁定小牌点了跳到这里(焦点落到这一节的标题上)
+	const archiveRef = React.useRef(null);
+	const focusArchive = ()=>{ const el = archiveRef.current; if(!el){ return; } if(typeof el.scrollIntoView === 'function'){ el.scrollIntoView({ block: 'nearest' }); } el.focus(); };
+	const oldVersions = cur ? cur.versions : [];
+	const sawCount = oldVersions.filter((v)=>v.sawResult).length;
+	const versionInfo = cur ? [`第 ${oldVersions.length + 1} 版`, oldVersions.length ? (sawCount ? `之前 ${sawCount} 版跑出过结论后再改` : '之前的版本都没跑出结论就改了') : '还没改过版', oldVersions[0] && oldVersions[0].reason ? `改出这一版的理由:${oldVersions[0].reason}` : ''].filter(Boolean).join(' · ') : '';
+	const lockText = cur ? (cur.locked ? `第 ${oldVersions.length + 1} 版 · 已锁定 ${fmtTime(cur.locked.at)}` : `${oldVersions.length ? `第 ${oldVersions.length + 1} 版 · ` : ''}第一次完整运行时锁定`) : '';
+	const archive = cur ? (
+		<section className="verify-archive" aria-labelledby="verify-archive-h">
+			<div className="verify-sh"><h3 id="verify-archive-h" ref={archiveRef} tabIndex={-1}>锁定与留档</h3><span>看了结果再改,记录里看得出来</span></div>
+			<dl className="verify-dl">
+				<dt>锁定于</dt>
+				<dd>{cur.locked ? fmtFull(cur.locked.at) : '还没锁定:第一次完整运行(或导出命题文件)前锁定'}{cur.locked && cur.locked.viaCertificate ? <span className="verify-dl-note">导入凭据时才锁的:凭据之前已在命令行跑过{cur.lastRun && cur.lastRun.mode === 'certificate' ? `(凭据文件存于 ${fmtTime(cur.lastRun.at)})` : ''},不算「跑之前锁定」</span> : null}</dd>
+				{cur.locked ? <React.Fragment><dt>指纹</dt><dd><code className="verify-fp">{fpGroups(cur.locked.fp)}</code><span className="verify-dl-note">命题规范化后的 SHA-256,与命令行凭据同一算法{cur.locked.anonymized ? ';导出时去掉了人名:指纹按去掉人名后的命题算,锁定时刻不变' : ''}</span></dd></React.Fragment> : null}
+				<dt>版本</dt><dd>{versionInfo}</dd>
+				{(cur.runLog || []).length ? <React.Fragment><dt>运行</dt><dd>这一版跑过 {cur.runLog.length} 次:{cur.runLog.slice(0, 5).map((x)=>`${fmtTime(x.at)} ${x.partial ? '未跑完' : (x.verdicts[0] && savedSt0 ? verdictLabel(savedSt0.kind, x.verdicts[0]) : '—')}`).join(';')}{cur.runLog.length > 5 ? ' …' : ''}</dd></React.Fragment> : null}
+			</dl>
+			<p className="verify-hint">锁定 = 第一次完整运行(或导出给命令行)前,记下命题的指纹与时刻。之后再改命题,这一版连同它的结果留档、新版重新锁定 —— 「看了结果再改断语」在记录里看得出来。试跑与只改断语名都不算。</p>
+			<div className="verify-acts is-start">
+				{oldVersions.length ? <XQButton size="small" onClick={(e)=>{ versionsOpenerRef.current = e.currentTarget; setViewVersion(-1); setVersionsOpen(true); }}>旧版留档 {oldVersions.length} 份</XQButton> : null}
+				<XQButton size="small" onClick={askExportEntry}>导出整条(含留档与运行记录)…</XQButton>
+			</div>
+		</section>
 	) : null;
+	// 前提:判定时全部当真的东西,编号 P1–P6(证据链每一步按这套编号标出用到哪几条)
+	// 带检验的命题不止一条时一起判,门槛按校正后的算(与内核 finalizeStatements 同一口径:「是否全都」不检验、不算条数)
+	const nTested = claimStatements(claim).filter((x)=>x && x.kind !== 'implication').length;
+	const corrMethod = claim && claim.correction !== undefined ? `${claim.correction}` : 'bonferroni';
+	const corrNote = nTested > 1 && corrMethod !== 'none' ? `命题文件里 ${nTested} 条带检验的命题一起判:门槛按${corrMethod === 'holm' ? ' Holm 逐步校正(按 p 从小到大逐条放宽)' : ' Bonferroni 校正(每条 α ÷ ' + nTested + ')'}` : '';
+	const alt0 = st0 ? (st0.alternative || (st0.kind === 'association' ? 'greater' : 'two-sided')) : '';
+	const sided = alt0 === 'two-sided' ? '双侧' : '单侧';
+	const predNote = (name)=>{
+		if(typeof name !== 'string'){ return ''; }
+		const spec = defs[name];
+		const k = predKind(spec);
+		if(k === 'technique'){ const n = Array.isArray(spec.contains) ? spec.contains.length : 1; return `起盘后${spec.section ? `只看「${spec.section}」段` : '看整盘文字'}:${spec.number !== undefined ? '按数值比较' : (spec.regex !== undefined ? '按写法(正则)匹配 = 是' : (n > 1 ? '这几个词都出现 = 是' : '出现这个词 = 是'))}`; }
+		if(k === 'event'){ return sample.mine ? '人生事件里记了这一类 = 是' : '生平里记有这一类事件 = 是;没记的按 P4 算'; }
+		if(k === 'field'){ return '按资料里这一项判'; }
+		return '';
+	};
+	const sampleNote = [sample.mine ? '你存的命盘' : (sample.celebrities ? `内置名人库:资料等级 ${(sample.celebrities.rodden || []).join(' / ') || '不限'}${sample.celebrities.withTime ? '、有出生时刻' : ''};按编号取` : '命题文件里写的命例'), excludedNow.length ? `已排除 ${excludedNow.length} 例(理由在命题文件的说明里)` : ''].filter(Boolean).join(' · ');
+	const premises = st0 ? [
+		{ n: 'P1', label: '样本', value: <Token label="样本" text={sampleText} wide render={(close)=><SampleForm sample={sample} onChange={(c)=>edit({ ...claim, cases: c }, 'cases')} done={close} />} />, note: sampleNote },
+		{ n: 'P2', label: '条件', value: st0.kind === 'rate' && !rateCondition(st0) ? <span className="verify-pv-muted">不设条件:看整个样本</span> : condTok(), note: predNote(names.cond) },
+		{ n: 'P3', label: '结果', value: resTok(), note: predNote(names.result) },
+		sample.mine ? { n: 'P4', label: '没记的事', value: '命主实况答「不详」、人生事件一条没记的人不进计数', note: '结论只代表你存的这批命盘' }
+			: (sample.celebrities ? { n: 'P4', label: '没记的事', value: '生平与简介里没写的,按「否」算', note: '没记结婚不等于没结婚;结论旁边照写这一条' } : { n: 'P4', label: '没记的事', value: '照命题文件里命例写的算', note: '' }),
+		shownRun && !stale && shownRun.mode === 'certificate'
+			? { n: 'P5', label: '排盘设置', value: '这次结果是命令行凭据:用出厂设置、按命题里的「此刻」钉住', note: '在本机运行则用你现在的排盘设置' }
+			: { n: 'P5', label: '排盘设置', value: '用你现在的排盘设置', note: '本机运行别人复现不了;要可复核的凭据,照下面「别人怎么复核」导出给命令行跑(用出厂设置、按命题里的「此刻」钉住)' },
+		st0.kind === 'implication' ? { n: 'P6', label: '判法', value: '一个反例就算有反例', note: '不做统计检验;没见到反例只说明「未见反例」' }
+			: { n: 'P6', label: '严格程度', value: <React.Fragment><Token label="严格程度" text={alphaLabel} render={(close)=><Choice label="严格程度" options={ALPHA_OPTIONS} value={alpha} onPick={(v)=>{ setSt({ alpha: v }); close(); }} />} /> α = {alpha} · {sided}</React.Fragment>, note: [(ALPHA_OPTIONS.find((o)=>o.value === alpha) || {}).hint || '', corrNote].filter(Boolean).join(';') },
+	] : [];
+	// 句子里的条件 / 结果写成「P2 · 短语」小签(改在上面的前提里;句子里只有方向、对照比例这些属于命题本身的词块)
+	const refChip = (n, name)=>{
+		const t = typeof name !== 'string' ? (name ? '写在命题上的判据' : '') : (()=>{ const ph = predPhrase(defs[name], techOptions); return ph.empty ? '' : ph.text; })();
+		return <span className={`verify-ref horosa-script-keep${t ? '' : ' is-empty'}`}><b>{n}</b>{t || '还空着'}</span>;
+	};
+	const dirTok = (opts, fallback)=><Token label="方向" text={(opts.find((a)=>a.value === (st0.alternative || fallback)) || opts[0]).label} render={(close)=><Choice label="方向" options={opts} value={st0.alternative || fallback} onPick={(v)=>{ setSt({ alternative: v }); close(); }} />} />;
+	const cmpWord = alt0 === 'less' ? '低于' : (alt0 === 'two-sided' ? '不同于' : '高于');
+	const extraBar = st0 && st0.kind === 'association' && st0.minLift !== undefined ? `,且倍数不低于 ${st0.minLift}` : '';
+	const gateText = `p 不超过 P6 的门槛${nTested > 1 ? '(校正后的)' : ''}${extraBar}才算支持`;
+	const methodText = !st0 ? '' : (st0.kind === 'association' ? `在 P1 里比:有条件那组结果为是的比例,是否明显${cmpWord}没条件那组 —— 费希尔精确检验(${sided}),${gateText}。`
+		: (st0.kind === 'rate' ? `在 P1 里${rateCondition(st0) ? '有条件的人中' : ''}数结果为是的比例,看是否明显${cmpWord}对照比例 —— 二项精确检验(${sided}),${gateText}。`
+			: '在 P1 里逐人看:满足 P2 的人是不是都满足 P3 —— 一个反例就判「有反例」;没有反例只说明「未见反例」。'));
+	const claimBase = cur ? fileBase(cur.title, '命题') : '命题';
 	const version = cur && viewVersion >= 0 ? cur.versions[viewVersion] : null;
-	const closeVersions = ()=>{ setVersionsOpen(false); setViewVersion(-1); setTimeout(()=>{ if(moreBtnRef.current){ moreBtnRef.current.focus(); } }, 0); };
+	const closeVersions = ()=>{ setVersionsOpen(false); setViewVersion(-1); const back = versionsOpenerRef.current; setTimeout(()=>{ const el = back && back.isConnected ? back : moreBtnRef.current; if(el && el.focus){ el.focus(); } }, 0); };
 	const versionsHeadRef = React.useRef(null);
 	React.useEffect(()=>{ if(!versionsOpen){ return undefined; } const t = setTimeout(()=>{ if(versionsHeadRef.current){ versionsHeadRef.current.focus(); } }, 60); return ()=>clearTimeout(t); }, [viewVersion, versionsOpen]);
 	const fromVersion = (v, i)=>create({ ...JSON.parse(JSON.stringify(v.claim)), title: `${(cur && cur.title) || '断语'}(第 ${cur.versions.length - i} 版另建)`.slice(0, 120) });
@@ -912,7 +971,7 @@ export default function VerifyMain(){
 			<div className="verify-sr-only" role="status" aria-live="polite">{announce}</div>
 			<VerifyList claims={claims} trash={trash} curId={curId} onPick={pick} onCreate={()=>create()} collapsed={collapsed} onToggle={toggleCollapsed} runningId={runningId} draftIds={draftIds}
 				clearToken={clearToken} trashCount={trash.length} onOpenTrash={()=>setTrashOpen(true)} storageBytes={storageBytes} storageWarn={storageBytes > VERIFY_STORE_WARN_BYTES} />
-			<main className="verify-main">
+			<main className={`verify-main${split && cur ? ' is-split' : ''}`}>
 				{!claims.length ? (
 					<div className="verify-col verify-empty">
 						<h2 className="verify-title">把书上的一句断语,放到一批真实的命例上检验</h2>
@@ -929,78 +988,98 @@ export default function VerifyMain(){
 						<p className="verify-hint">也可以在「典籍」里选中一句,点「验证这句」:自动带着出处与原句建一条。{trash.length ? <React.Fragment> 删掉的 {trash.length} 条在<button type="button" className="verify-link" onClick={()=>setTrashOpen(true)}>回收站</button>里。</React.Fragment> : null}</p>
 					</div>
 				) : (!cur ? <XQState status="empty" title="选一条断语,或新建一条" /> : (
-					<div className="verify-col">
-						<div className="verify-meta">
-							{cur.source ? <button type="button" className="verify-link" onClick={openSource}>《{cur.source.title}》{cur.source.chapterTitle} · 回到原文 ›</button> : <span>自己写的断语</span>}
-							{cur.importedAt ? <button type="button" className="verify-imported" aria-expanded={importNoteOpen} aria-controls="verify-imported-note" aria-describedby="verify-imported-note" onClick={()=>setImportNoteOpen((x)=>!x)}>导入</button> : null}
-							<Popover trigger="click" open={lockOpen} onOpenChange={setLockOpen} content={lockPop} placement="bottomLeft" overlayClassName="verify-pop">
-								<button ref={lockBtnRef} type="button" className="verify-link is-quiet" aria-haspopup="dialog" aria-expanded={lockOpen}><XQIcon name="lock" className="verify-lock-ic" />{cur.locked ? `已锁定 ${fmtTime(cur.locked.at)}` : '第一次完整运行时锁定'}{cur.versions.length ? ` · 第 ${cur.versions.length + 1} 版` : ''}</button>
-							</Popover>
-							<XQDropdown trigger={['click']} menu={moreMenu} placement="bottomRight" open={moreOpen} onOpenChange={setMoreOpen}><button ref={moreBtnRef} type="button" className="verify-icon-btn is-more" aria-haspopup="menu" aria-expanded={moreOpen} aria-label="更多:命题文件、复制、导入导出、旧版、删除" title="更多"><XQIcon name="more" /></button></XQDropdown>
-						</div>
-						{cur.importedAt ? <p id="verify-imported-note" className={importNoteOpen ? 'verify-hint' : 'verify-sr-only'}>从导出的整条断语文件导入于 {fmtTime(cur.importedAt)}。标「导入」的运行是在别的电脑上跑的；在本机跑的不标。</p> : null}
-						<TitleEdit key={curId} value={cur.title || ''} onCommit={rename} />
-						{cur.quote && (cur.title || '').indexOf(cur.quote) < 0 ? <p className="verify-quote horosa-script-keep">「{cur.quote}」</p> : null}
-						<section className="verify-sent" aria-label="命题">
-							{!st0 ? <p>命题文件里没有命题:点右上角「⋯ → 以命题文件编辑」添一条。</p> : null}
-							{st0 && st0.kind === 'association' ? (
-								<p className="verify-sent-main">如果 {condTok()},<br />那么 {resTok()} 会 <Token label="方向" text={(ALTS.find((a)=>a.value === (st0.alternative || 'greater')) || ALTS[0]).label} render={(close)=><Choice label="方向" options={ALTS} value={st0.alternative || 'greater'} onPick={(v)=>{ setSt({ alternative: v }); close(); }} />} /> 吗?</p>
-							) : null}
-							{st0 && st0.kind === 'implication' ? (
-								<p className="verify-sent-main">凡是 {condTok()} 的人,<br />都 {resTok()} 吗?</p>
-							) : null}
-							{st0 && st0.kind === 'rate' ? (
-								<p className="verify-sent-main">
-									{rateCondition(st0) ? <React.Fragment>有 {condTok()} 的人里,<br />{resTok()} 的占几成 —— </React.Fragment> : <React.Fragment>样本里 {resTok()} 的人占几成 —— <br /></React.Fragment>}
-									比 <Token label="对照比例" text={`${st0.p0 || '1/2'}`} render={(close)=><ProportionForm value={st0.p0} onChange={(v)=>setSt({ p0: v })} done={close} />} /> <Token label="方向" text={(RATE_ALTS.find((a)=>a.value === (st0.alternative || 'two-sided')) || RATE_ALTS[2]).label} render={(close)=><Choice label="方向" options={RATE_ALTS} value={st0.alternative || 'two-sided'} onPick={(v)=>{ setSt({ alternative: v }); close(); }} />} /> 吗?
-								</p>
-							) : null}
-							{rateNeedsReview(st0) ? <p className="verify-warn" role="note">这条是早先的「占几成」写法:数的是整个样本里有「{predPhrase(defs[st0.feature], techOptions).text || st0.feature}」的人占几成,不是「有条件的人里结果占几成」。 <XQButton size="small" type="link" onClick={fixLegacyRate}>改成「有条件的人里结果占几成」</XQButton></p> : null}
-							{st0 ? (
-								<p className="verify-sent-sub">
-									问法 <Token label="问法" text={(KINDS.find((k)=>k.value === st0.kind) || KINDS[0]).label} render={(close)=><Choice label="问法" options={KINDS} value={st0.kind} onPick={(v)=>{ setKind(v); close(); }} />} />
-									· 在 <Token label="样本" text={sampleText} wide render={(close)=><SampleForm sample={sample} onChange={(c)=>edit({ ...claim, cases: c }, 'cases')} done={close} />} /> 里看
-									{st0.kind !== 'implication' ? <React.Fragment> · 判得 <Token label="严格程度" text={alphaLabel} render={(close)=><Choice label="严格程度" options={ALPHA_OPTIONS} value={alpha} onPick={(v)=>{ setSt({ alpha: v }); close(); }} />} /></React.Fragment> : null}
-									{claimStatements(claim).length > 1 ? <span className="verify-sent-note"> · 另有 {claimStatements(claim).length - 1} 条命题在命题文件里</span> : null}
-									{excludedNow.length ? <span className="verify-sent-note"> · 已排除 {excludedNow.length} 例(理由在命题文件的说明里)</span> : null}
-								</p>
-							) : null}
-							{/* 命题报错就近写在句子下面(不用 alert:打字时每个字都触发一次);运行 / 保存时再报一次 */}
-							{compileErr && !blanks.length ? <p className="verify-err">{compileErr}</p> : null}
-							{runningHere && progress ? (
-								<div className="verify-progress">
-									<div className="verify-progress-bar" role="progressbar" aria-label="运行进度" aria-valuemin={0} aria-valuemax={progress.total || 0} aria-valuenow={progress.done} aria-valuetext={progress.total ? `已判 ${progress.done} / ${progress.total} 人` : '正在准备样本'}><i style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }} /></div>
-									<span>{stopping ? '正在停下…(算完手上这几例)' : (progress.total ? `逐人起盘判定 ${progress.done} / ${progress.total}${eta(progress, runStart.current) ? ` · 约还要 ${eta(progress, runStart.current)}` : ''}` : '正在准备样本…')}</span>
-									<XQButton size="small" onClick={stopRun} disabled={stopping}>{stopping ? '正在停下…' : '停下'}</XQButton>
-								</div>
-							) : (
-								<div className="verify-acts">
-									{dirty ? (
-										<span className={`verify-dirty${draftConflict ? ' is-conflict' : ''}`}>
-											{draftConflict ? '没存的改动基于的那一版之后又变了(别处存过或恢复了备份):保存会以现在这份为准' : (draftFromBefore ? `上次(${fmtTime(draftMeta.at)})有没存的改动` : '已锁定:改动先存成待定新版')}(⌘S 保存 · ⌘Z 撤销)
-											<XQButton size="small" type="link" onClick={()=>requestSave()}>保存</XQButton><XQButton size="small" type="link" onClick={discard}>放弃</XQButton>
-										</span>
-									) : null}
-									{running && !runningHere ? <span className="verify-busy">「{runningTitle.slice(0, 16)}」正在运行{progress && progress.total ? ` ${progress.done} / ${progress.total}` : ''} <XQButton size="small" type="link" onClick={()=>pick(runningId)}>去看</XQButton><XQButton size="small" type="link" onClick={stopRun}>停下</XQButton></span> : null}
-									{/* 这句说明与下面「还没跑过…」重复:只留给读屏(按钮的读屏描述)与鼠标悬停提示,不再占一行 */}<span className="verify-sr-only" id="verify-trial-hint">先试 {TRIAL_N} 人:几十秒看判据写得对不对,不下结论、不锁定</span>
-									<XQButton onClick={()=>run(TRIAL_N)} disabled={running || (!!compileErr && !blanks.length)} aria-describedby="verify-trial-hint" title={`先试 ${TRIAL_N} 人:几十秒看判据写得对不对,不下结论、不锁定`}>先试 {TRIAL_N} 人</XQButton>
-									<XQButton type="primary" onClick={()=>run()} disabled={running || (!!compileErr && !blanks.length)} title="⌘↩">{run0 ? '重新运行' : '运行'}</XQButton>
-								</div>
-							)}
-						</section>
-						<h2 className="verify-sr-only">结果</h2>
-						{prevDiff && savedSt0 ? <p className="verify-warn" role="note">这一版在 {fmtTime(prevDiff.at)} 跑出过「{prevDiff.partial ? '未跑完' : verdictLabel(savedSt0.kind, prevDiff.verdicts[0])}」,和最近一次不同:同一版命题换了排盘设置或资料再跑,结论会变。{prevDiffSettings && prevDiffSettings.length ? `两次的排盘设置差在:${prevDiffSettings.slice(0, 6).map((d)=>d.key).join('、')}${prevDiffSettings.length > 6 ? ` 等 ${prevDiffSettings.length} 项` : ''}。` : (prevDiffSettings ? '两次的排盘设置一样:多半是资料变了。' : '')}每一次都记在锁定状态里。</p> : null}
-						{unsavedRun ? (
-							<div className="verify-unsaved">
-								<p className="verify-warn" role="note">{unsavedRun.why}。下面是这次的结果,没有存进断语库(到下一次运行为止都在这里)。 <XQButton size="small" onClick={()=>exportUnsavedRun(unsavedRun)}>导出这次结果</XQButton></p>
-								<VerifyResults key={`u:${cur.id}:${unsavedRun.run.at}`} run={withRateCond(unsavedRun.run, unsavedRun.claim)} phrases={claimPhrases(unsavedRun.claim, techOptions)} techName={techName} headingRef={headingRef} unsaved readonly onOpenCase={openCase} />
+					<React.Fragment>
+						<div className="verify-col">
+							<div className="verify-meta">
+								<h2 className="verify-kicker">命题与前提</h2>
+								<button type="button" className="verify-chip" onClick={focusArchive} aria-label={`${lockText}(看锁定与留档)`}><XQIcon name="lock" className="verify-lock-ic" />{lockText}</button>
+								{cur.importedAt ? <button type="button" className="verify-imported" aria-expanded={importNoteOpen} aria-controls="verify-imported-note" aria-describedby="verify-imported-note" onClick={()=>setImportNoteOpen((x)=>!x)}>导入</button> : null}
+								<XQDropdown trigger={['click']} menu={moreMenu} placement="bottomRight" open={moreOpen} onOpenChange={setMoreOpen}><button ref={moreBtnRef} type="button" className="verify-icon-btn is-more" aria-haspopup="menu" aria-expanded={moreOpen} aria-label="更多:命题文件、复制、导入导出、旧版、删除" title="更多"><XQIcon name="more" /></button></XQDropdown>
 							</div>
-						) : null}
-						{failedRun ? <VerifyResults key={`f:${cur.id}:${failedRun.at}`} run={failedRun} techName={techName} headingRef={unsavedRun ? undefined : headingRef} unsaved actions={failActions} sampleText={sampleText} /> : null}
-						{(failedRun || unsavedRun) && shownRun ? <p className="verify-hint verify-prev-head">之前的结果(没有被这次盖掉):</p> : null}
-						{!(failedRun || unsavedRun) || shownRun ? <VerifyResults key={`${cur.id}:${shownRun ? shownRun.at : 0}`} run={withRateCond(shownRun, shownClaim)} stale={stale} staleText={staleText} phrases={phrases} techName={techName} excluded={excludedNow} headingRef={failedRun || unsavedRun ? undefined : headingRef}
-							onExclude={shownRun && shownRun.mode === 'app' ? askExclude : null} onOpenCase={openCase} versionLine={versionLine} actions={resultActions} /> : null}
-					</div>
+							{cur.importedAt ? <p id="verify-imported-note" className={importNoteOpen ? 'verify-hint' : 'verify-sr-only'}>从导出的整条断语文件导入于 {fmtTime(cur.importedAt)}。标「导入」的运行是在别的电脑上跑的；在本机跑的不标。</p> : null}
+							<TitleEdit key={curId} value={cur.title || ''} onCommit={rename} />
+							<p className="verify-srcq">
+								{cur.source ? <button type="button" className="verify-link" onClick={openSource}><XQIcon name="book" className="verify-lock-ic" />《{cur.source.title}》{cur.source.chapterTitle} · 回到原文 ›</button> : <span>自己写的断语</span>}
+								{cur.quote && (cur.title || '').indexOf(cur.quote) < 0 ? <span className="verify-quote horosa-script-keep">「{cur.quote}」</span> : null}
+							</p>
+							<section className="verify-sent" aria-label="命题与前提">
+								<div className="verify-sh"><h3>前提</h3><span>判定时全部当真的东西;点金色的改</span></div>
+								{st0 ? (
+									<ol className="verify-prem">
+										{premises.map((x)=>(
+											<li key={x.n}>
+												<span className="verify-pn">{x.n}</span>
+												<span className="verify-pl">{x.label}</span>
+												<div className="verify-pv">{x.value}{x.note ? <small>{x.note}</small> : null}</div>
+											</li>
+										))}
+									</ol>
+								) : null}
+								<div className="verify-sh"><h3>要判的命题</h3>{st0 ? <span>问法 <Token label="问法" text={(KINDS.find((k)=>k.value === st0.kind) || KINDS[0]).label} render={(close)=><Choice label="问法" options={KINDS} value={st0.kind} onPick={(v)=>{ setKind(v); close(); }} />} /></span> : null}</div>
+								<div className="verify-goal">
+									{!st0 ? <p>命题文件里没有命题:点右上角「⋯ → 以命题文件编辑」添一条。</p> : null}
+									{st0 && st0.kind === 'association' ? <p className="verify-sent-main">如果 {refChip('P2', names.cond)},那么 {refChip('P3', names.result)} <span className="verify-nobr">会 {dirTok(ALTS, 'greater')} 吗?</span></p> : null}
+									{st0 && st0.kind === 'implication' ? <p className="verify-sent-main">凡是 {refChip('P2', names.cond)} 的人,都 {refChip('P3', names.result)} 吗?</p> : null}
+									{st0 && st0.kind === 'rate' ? (
+										<p className="verify-sent-main">
+											{rateCondition(st0) ? <React.Fragment>有 {refChip('P2', names.cond)} 的人里,{refChip('P3', names.result)} 的占几成 —— </React.Fragment> : <React.Fragment>样本里 {refChip('P3', names.result)} 的人占几成 —— </React.Fragment>}
+											比 <Token label="对照比例" text={`${st0.p0 || '1/2'}`} render={(close)=><ProportionForm value={st0.p0} onChange={(v)=>setSt({ p0: v })} done={close} />} /> <span className="verify-nobr">{dirTok(RATE_ALTS, 'two-sided')} 吗?</span>
+										</p>
+									) : null}
+									{methodText ? <p className="verify-method">{methodText}</p> : null}
+									{claimStatements(claim).length > 1 ? <p className="verify-method">另有 {claimStatements(claim).length - 1} 条命题在命题文件里(「⋯ → 以命题文件编辑」)。</p> : null}
+								</div>
+								{rateNeedsReview(st0) ? <p className="verify-warn" role="note">这条是早先的「占几成」写法:数的是整个样本里有「{predPhrase(defs[st0.feature], techOptions).text || st0.feature}」的人占几成,不是「有条件的人里结果占几成」。 <XQButton size="small" type="link" onClick={fixLegacyRate}>改成「有条件的人里结果占几成」</XQButton></p> : null}
+								{/* 命题报错就近写在命题下面(不用 alert:打字时每个字都触发一次);运行 / 保存时再报一次 */}
+								{compileErr && !blanks.length ? <p className="verify-err">{compileErr}</p> : null}
+								{runningHere && progress ? (
+									<div className="verify-progress">
+										<div className="verify-progress-bar" role="progressbar" aria-label="运行进度" aria-valuemin={0} aria-valuemax={progress.total || 0} aria-valuenow={progress.done} aria-valuetext={progress.total ? `已判 ${progress.done} / ${progress.total} 人` : '正在准备样本'}><i style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }} /></div>
+										<span>{stopping ? '正在停下…(算完手上这几例)' : (progress.total ? `逐人起盘判定 ${progress.done} / ${progress.total}${eta(progress, runStart.current) ? ` · 约还要 ${eta(progress, runStart.current)}` : ''}` : '正在准备样本…')}</span>
+										<XQButton size="small" onClick={stopRun} disabled={stopping}>{stopping ? '正在停下…' : '停下'}</XQButton>
+									</div>
+								) : (
+									<React.Fragment>
+										{dirty ? (
+											<p className={`verify-dirty${draftConflict ? ' is-conflict' : ''}`}>
+												{draftConflict ? '没存的改动基于的那一版之后又变了(别处存过或恢复了备份):保存会以现在这份为准' : (draftFromBefore ? `上次(${fmtTime(draftMeta.at)})有没存的改动` : '已锁定:改动先存成待定新版')}(⌘S 保存 · ⌘Z 撤销)
+												<XQButton size="small" type="link" onClick={()=>requestSave()}>保存</XQButton><XQButton size="small" type="link" onClick={discard}>放弃</XQButton>
+											</p>
+										) : null}
+										{running && !runningHere ? <p className="verify-busy">「{runningTitle.slice(0, 16)}」正在运行{progress && progress.total ? ` ${progress.done} / ${progress.total}` : ''} <XQButton size="small" type="link" onClick={()=>pick(runningId)}>去看</XQButton><XQButton size="small" type="link" onClick={stopRun}>停下</XQButton></p> : null}
+										<div className="verify-acts is-run">
+											<XQButton onClick={()=>run(TRIAL_N)} disabled={running || (!!compileErr && !blanks.length)} aria-describedby="verify-trial-hint">先试 {TRIAL_N} 人</XQButton>
+											<XQButton type="primary" onClick={()=>run()} disabled={running || (!!compileErr && !blanks.length)} title="⌘↩">{runLabel}</XQButton>
+											<span className="verify-acts-note" id="verify-trial-hint">先试 {TRIAL_N} 人只看判据写得对不对:不锁定、不下结论。完整运行前会先锁定这一版。</span>
+										</div>
+									</React.Fragment>
+								)}
+							</section>
+							<section className="verify-howto-box" aria-labelledby="verify-howto-h">
+								<div className="verify-sh"><h3 id="verify-howto-h">别人怎么复核</h3><span>不用信这台电脑,照着命题自己再算一遍</span></div>
+								<ol className="verify-howto">
+									<li><b>导出命题文件</b><span>条件、结果、样本、严格程度原样写进「{claimBase}.claim.json」{sample.mine ? ',连同命例文件' : ''};存好后这一版锁定</span><XQButton size="small" onClick={exportClaim}>导出命题文件…</XQButton></li>
+									<li><b>在终端跑</b><code className="horosa-script-keep">./horosa verify {claimBase}.claim.json</code><span>得到凭据:计数、p、门槛、裁决</span></li>
+									<li><b>导入凭据</b><span>指纹对上哪一版就挂到哪一版;哪一版都对不上不导入</span><XQButton size="small" onClick={importAny}>导入凭据…</XQButton></li>
+								</ol>
+							</section>
+						</div>
+						<section className="verify-side" aria-label="裁决与证据链">
+							<h2 className="verify-kicker">裁决与证据链</h2>
+							{prevDiff && savedSt0 ? <p className="verify-warn" role="note">这一版在 {fmtTime(prevDiff.at)} 跑出过「{prevDiff.partial ? '未跑完' : verdictLabel(savedSt0.kind, prevDiff.verdicts[0])}」,和最近一次不同:同一版命题换了排盘设置或资料再跑,结论会变。{prevDiffSettings && prevDiffSettings.length ? `两次的排盘设置差在:${prevDiffSettings.slice(0, 6).map((d)=>d.key).join('、')}${prevDiffSettings.length > 6 ? ` 等 ${prevDiffSettings.length} 项` : ''}。` : (prevDiffSettings ? '两次的排盘设置一样:多半是资料变了。' : '')}每一次都记在下面「锁定与留档」里。</p> : null}
+							{unsavedRun ? (
+								<div className="verify-unsaved">
+									<p className="verify-warn" role="note">{unsavedRun.why}。下面是这次的结果,没有存进断语库(到下一次运行为止都在这里)。 <XQButton size="small" onClick={()=>exportUnsavedRun(unsavedRun)}>导出这次结果</XQButton></p>
+									<VerifyResults key={`u:${cur.id}:${unsavedRun.run.at}`} run={withRateCond(unsavedRun.run, unsavedRun.claim)} phrases={claimPhrases(unsavedRun.claim, techOptions)} techName={techName} headingRef={headingRef} unsaved readonly onOpenCase={openCase} />
+								</div>
+							) : null}
+							{failedRun ? <VerifyResults key={`f:${cur.id}:${failedRun.at}`} run={failedRun} techName={techName} headingRef={unsavedRun ? undefined : headingRef} unsaved actions={failActions} sampleText={sampleText} /> : null}
+							{(failedRun || unsavedRun) && shownRun ? <p className="verify-hint verify-prev-head">之前的结果(没有被这次盖掉):</p> : null}
+							{!(failedRun || unsavedRun) || shownRun ? <VerifyResults key={`${cur.id}:${shownRun ? shownRun.at : 0}`} run={withRateCond(shownRun, shownClaim)} stale={stale} staleText={staleText} phrases={phrases} techName={techName} excluded={excludedNow} headingRef={failedRun || unsavedRun ? undefined : headingRef}
+								onExclude={shownRun && shownRun.mode === 'app' ? askExclude : null} onOpenCase={openCase} versionLine={versionLine} actions={resultActions} refsFor={run0 && st0 ? (st0.id || 's1') : ''} /> : null}
+							{archive}
+						</section>
+					</React.Fragment>
 				))}
 			</main>
 			<XQDrawer title="命题文件" width={560} open={jsonOpen} onClose={closeJson} className="verify-json-drawer" destroyOnClose

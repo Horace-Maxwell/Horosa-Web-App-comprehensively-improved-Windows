@@ -3,18 +3,74 @@ import { classifyParagraph, splitByQueries } from '../../../utils/dianjiText';
 import { pressable } from '../../../utils/pressable';
 import { DIANJI_ENTITY_KIND_LABELS } from '../../../utils/dianjiEntities';
 import DianJiFigure from './DianJiFigure';
+import { RARE_CHARS, canRenderRareChar, rareCharFallback } from '../../../utils/rareChars';
 
 // 阅读层的块怎么画(与后端 prep/layers.py 的块约定一一对应):
 //   h 篇名(lv 1–3)· by 题署 · p 段落(ind = 低一格)· n 独立注文 · v 歌诀 / 条目(一行一句)· f 原书图
 // 正文里 ⦅…⦆ 是双行小注 → 小字夹注;pb = [[字位, 页号], …] 是原书换页 → 页边小页码(点开看底本这一页)。
 // 来源转录里的「?」是缺字 / 存疑,&KR1234; 是来源用编号代替的罕用字:都按原样标出来,不替换。
+// 扩展区汉字(𤣥 等)本机字体画不出时:登记过的叠一层通行写法 / 拆字说明显示,原字留在文本里(选区字位、复制、检索、导出都是原字);
+// 没登记的不乱猜,原样画(缺字方框),悬停说明是本机缺字。登记表与「画不画得出」的判定见 utils/rareChars。
 // 查找计数(blockHitCount)与画出来的高亮(renderInline)走同一套切分,「第几处」才对得上。
 
 export const NOTE_OPEN = '⦅';
 export const NOTE_CLOSE = '⦆';
 
-// 页号「001-3a」→ { juan: 1, leaf: 3, side: 'a', short: '3a' };认不出就原样
-export function pageLabel(id){
+// 同一卷里页号重复(如一卷后半另起一篇、页号从头再数)时,第二张起在页号后加「~2」「~3」……区分(见 uniquePageKeys);
+// 显示、引用、出处一律用去掉后缀的原页号
+export const PAGE_DUP_SEP = '~';
+export function pageIdOf(key){ const s = `${key || ''}`; const i = s.lastIndexOf(PAGE_DUP_SEP); return i > 0 && /^\d+$/.test(s.slice(i + 1)) ? s.slice(0, i) : s; }
+
+// 一卷的数据里底本页号有重复:底本各页按出现先后给不重复的键,阅读层的换页处按先后对到同一张。
+// 每个换页处都往后走一张(底本连着两张同号时,两个换页处各对一张);只有卷里头一个换页处可以就落在卷首那一张上。
+// 只取了阅读层(没有底本页)时按换页处先后数:同一页号第二回出现起加后缀 —— 与带底本页时给的键一致,点阅读层的页码到了对照里翻到的是同一张。
+// 没有重复时原样返回(同一个对象)
+export function uniquePageKeys(d){
+	const pages = d && Array.isArray(d.basePages) ? d.basePages : null;
+	if(!pages){ return keyReadingPages(d); }
+	const seen = {};
+	let dup = false;
+	const keyed = pages.map((p)=>{ const n = (seen[p.id] = (seen[p.id] || 0) + 1); if(n > 1){ dup = true; return { ...p, id: `${p.id}${PAGE_DUP_SEP}${n}` }; } return p; });
+	if(!dup){ return d; }
+	let cur = Math.max(0, keyed.findIndex((p)=>pageIdOf(p.id) === d.firstPage));
+	let moved = false;
+	const step = (id)=>{
+		if(!moved && pageIdOf(keyed[cur].id) === id){ return cur; }
+		for(let i = cur + 1; i < keyed.length; i += 1){ if(pageIdOf(keyed[i].id) === id){ return i; } }
+		return keyed.findIndex((p)=>pageIdOf(p.id) === id);
+	};
+	const blocks = (d.blocks || []).map((b)=>{
+		if(!Array.isArray(b.pb) || !b.pb.length){ return b; }
+		return { ...b, pb: b.pb.map((x)=>{ const i = step(x[1]); moved = true; if(i < 0){ return x; } cur = i; return [x[0], keyed[i].id]; }) };
+	});
+	return { ...d, basePages: keyed, blocks };
+}
+function keyReadingPages(d){
+	const blocks = d && Array.isArray(d.blocks) ? d.blocks : null;
+	if(!blocks){ return d; }
+	const count = {};
+	if(d.firstPage){ count[d.firstPage] = 1; }
+	let first = true;
+	let dup = false;
+	const out = blocks.map((b)=>{
+		if(!Array.isArray(b.pb) || !b.pb.length){ return b; }
+		return { ...b, pb: b.pb.map((x)=>{
+			const id = x[1];
+			const atStart = first && id === d.firstPage;
+			first = false;
+			if(atStart){ return x; }
+			const n = (count[id] = (count[id] || 0) + 1);
+			if(n < 2){ return x; }
+			dup = true;
+			return [x[0], `${id}${PAGE_DUP_SEP}${n}`];
+		}) };
+	});
+	return dup ? { ...d, blocks: out } : d;
+}
+
+// 页号「001-3a」→ { juan: 1, leaf: 3, side: 'a', short: '3a' };认不出就原样(带重复页后缀的键先去掉后缀)
+export function pageLabel(key){
+	const id = pageIdOf(key);
 	const m = /^(\d+)-(\d+)([ab])$/.exec(`${id || ''}`);
 	if(!m){ return { short: `${id || ''}`, long: `${id || ''}` }; }
 	const leaf = Number(m[2]);
@@ -61,7 +117,31 @@ export function inlineHitCount(text, queries, pbs){
 }
 
 // 缺字「?」与外字 &KR…; 的标法(外字记下它在原文里占几个字位,选区换算字位时按原文算)
-function plainNodes(text, keyBase){
+const RARE_SPLIT = /([\u{20000}-\u{3FFFF}])/u;
+function rareNodes(s, keyBase, view){
+	if(!RARE_SPLIT.test(s)){ return [s]; }
+	return s.split(RARE_SPLIT).filter((x)=>x !== '').map((x, i)=>{
+		if(!RARE_SPLIT.test(x) || canRenderRareChar(x)){ return x; }
+		const cp = `U+${x.codePointAt(0).toString(16).toUpperCase()}`;
+		if(!RARE_CHARS[x]){
+			return <span key={`${keyBase}r${i}`} className="dianji-rare is-missing" title={`本机字体缺这个字(${cp}),画成方框;复制、检索、导出仍是原字`}>{x}</span>;
+		}
+		// 代显字跟着正文字形走(阅读器切到简体时写「岁」不写「歲」);它带 data-skip,不算字位,换字不影响定位
+		const fb = rareCharFallback(x);
+		const sub = typeof view === 'function' ? `${view(fb) || fb}` : fb;
+		const one = Array.from(sub).length === 1;
+		const gloss = one && RARE_CHARS[x].parts ? RARE_CHARS[x].parts : '';
+		return (
+			<span key={`${keyBase}r${i}`} className={`dianji-rare ${one ? 'is-same' : 'is-parts'}`}
+				title={`原字「${x}」(${cp})本机字体缺字,以「${sub}」代显${gloss ? `:${gloss}` : ''};复制、检索、导出都用原字`}>
+				<span className="dianji-rare-sub" data-skip="1">{sub}</span>
+				<span className="dianji-rare-orig" aria-hidden="true">{x}</span>
+			</span>
+		);
+	});
+}
+
+function plainNodes(text, keyBase, view){
 	const out = [];
 	let last = 0;
 	const s = `${text || ''}`;
@@ -69,7 +149,7 @@ function plainNodes(text, keyBase){
 	let m;
 	let k = 0;
 	while((m = re.exec(s))){
-		if(m.index > last){ out.push(s.slice(last, m.index)); }
+		if(m.index > last){ out.push(...rareNodes(s.slice(last, m.index), `${keyBase}a${k}`, view)); }
 		if(m[0] === '?'){
 			out.push(<span key={`${keyBase}l${k}`} className="dianji-lac" title="来源转录此处是「?」:缺字或存疑,未补">?</span>);
 		}else{
@@ -78,7 +158,7 @@ function plainNodes(text, keyBase){
 		k += 1;
 		last = m.index + m[0].length;
 	}
-	if(last < s.length){ out.push(s.slice(last)); }
+	if(last < s.length){ out.push(...rareNodes(s.slice(last), `${keyBase}z`, view)); }
 	return out;
 }
 
@@ -146,7 +226,7 @@ export function renderInline(text, { queries, current = -1, pbs, onPage, showPag
 			const t = (shown.length === len ? shown : g.text).slice(a, b);
 			const part = partAt.find((x)=>a >= x.from && a < x.to) || { hit: false, no: -1 };
 			const key = `${gi}-${a}`;
-			let el = part.hit ? <mark key={key} className={part.no === current ? 'is-current' : undefined}>{plainNodes(t, key)}</mark> : <React.Fragment key={key}>{plainNodes(t, key)}</React.Fragment>;
+			let el = part.hit ? <mark key={key} className={part.no === current ? 'is-current' : undefined}>{plainNodes(t, key, view)}</mark> : <React.Fragment key={key}>{plainNodes(t, key, view)}</React.Fragment>;
 			// 正文里的标注(人名书名、划线)点得到,但不各占一个 Tab 停顿:长卷里成百上千个,键盘一路 Tab 不到读着的那一段 ——
 			// 键盘走段旁「⋯」菜单里的「本段的…」;名字以看得见的原文开头(读屏念的是这几个字,不是「划线,按钮」;WCAG 2.5.3)
 			const en = ens.find((x)=>x.start - off <= a && x.end - off >= b);
@@ -158,7 +238,7 @@ export function renderInline(text, { queries, current = -1, pbs, onPage, showPag
 				el = <span key={`${key}e`} className={`dianji-ent is-${en.kind}`} data-ent={en.key} {...(live ? { ...pressable(onEntity ? (e)=>{ if(e && e.stopPropagation){ e.stopPropagation(); } onEntity(en.key); } : undefined, tabOpt), 'aria-label': `${en.label}(${DIANJI_ENTITY_KIND_LABELS[en.kind] || ''},点开看说明)` } : {})} {...(first ? { title: `${DIANJI_ENTITY_KIND_LABELS[en.kind] || ''}:${en.label}` } : {})}>{el}</span>;
 			}
 			if(h){
-				el = <span key={`${key}h`} className={`dianji-hl is-${h.color || 'none'}${h.note ? ' has-note' : ''}${h.active ? ' is-active' : ''}${h.moved ? ' is-moved' : ''}`} data-ann={h.id} aria-label={`${t}(划线${h.note ? `,批注:${h.note.slice(0, 40)}` : ''}${h.moved ? ';书库更新后按原文找回的位置,请核对' : ''})`} {...(h.moved ? { title: '书库更新后按原文找回的位置,请核对' } : {})} {...pressable(onNote ? ()=>onNote(h.id) : undefined, tabOpt)}>{el}</span>;
+				el = <span key={`${key}h`} className={`dianji-hl is-${h.color || 'none'}${h.note ? ' has-note' : ''}${h.active ? ' is-active' : ''}${h.hot ? ' is-mei-hot' : ''}${h.moved ? ' is-moved' : ''}`} data-ann={h.id} aria-label={`${t}(划线${h.note ? `,批注:${h.note.slice(0, 40)}` : ''}${h.moved ? ';书库更新后按原文找回的位置,请核对' : ''})`} {...(h.moved ? { title: '书库更新后按原文找回的位置,请核对' } : {})} {...pressable(onNote ? ()=>onNote(h.id) : undefined, tabOpt)}>{el}</span>;
 			}
 			inner.push(el);
 			// 朱批:划线收尾处接一句旁批(朱笔楷体小字)
@@ -176,8 +256,8 @@ export function PageMark({ id, onPage, hidden, gutter }){
 	const l = pageLabel(id);
 	if(hidden){ return <span className="dianji-pb-anchor" data-pb={id} data-skip="1" aria-hidden="true" />; }
 	const text = gutter && l.leaf ? `叶${l.short}` : l.short;   // 页边那枚带「叶」字,和段号一眼分得开
-	if(!onPage){ return <span className="dianji-pb" data-pb={id} data-skip="1" title={`原书${l.long}(${id})`}>{text}</span>; }
-	return <button type="button" className="dianji-pb" data-pb={id} data-skip="1" tabIndex={-1} onClick={()=>onPage(id)} title={`原书${l.long}(${id}) · 点开看底本这一页`} aria-label={`原书${l.long},看底本这一页`}>{text}</button>;
+	if(!onPage){ return <span className="dianji-pb" data-pb={id} data-skip="1" title={`原书${l.long}(${pageIdOf(id)})`}>{text}</span>; }
+	return <button type="button" className="dianji-pb" data-pb={id} data-skip="1" tabIndex={-1} onClick={()=>onPage(id)} title={`原书${l.long}(${pageIdOf(id)}) · 点开看底本这一页`} aria-label={`原书${l.long},看底本这一页`}>{text}</button>;
 }
 
 // 一块里会标几处
@@ -213,6 +293,13 @@ export function blocksFromParagraphs(paras){
 export function displayNumbers(blocks){
 	let n = 0;
 	return (blocks || []).map((b)=>((b.k === 'h' || b.k === 'by' || b.k === 'f') ? 0 : (n += 1)));
+}
+// 一块在提示、引用里怎么叫(no = 上面的段号):正文块「第 N 段」;篇名、题署、原书图不编号,就叫「篇名」「题署」「原书图」(不拿块序冒充段号)
+export function blockLabel(b, no){
+	if(no > 0){ return `第 ${no} 段`; }
+	if(b && b.k === 'by'){ return '题署'; }
+	if(b && b.k === 'f'){ return '原书图'; }
+	return '篇名';
 }
 
 // 一块里原文第 srcOff 个字落在原书哪一页(块开头那页 = startPage;块内换页的字位按含夹注记号的原文记,歌诀按行号记)

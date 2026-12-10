@@ -1,0 +1,255 @@
+// 典籍阅读器 · 工作台部分的样式:底边状态栏、右栏五页签、「实体」「引用」两页的列表、笔记卡上的研读(起断语 / 就地问 AI)、本机画不出的扩展区汉字。
+// 由 layouts/app.less 紧跟 dianjiTheme.less @import(全局样式,:global 包裹);这里的类名只在这一处写,排在 dianjiTheme 之后不改层叠结果。
+// 只用全站令牌(--horosa-*)与 dianjiTheme 里 .dianji-app 上定义的本页令牌(--dj-* / --fs);不写视口媒体查询。
+:global {
+	.dianji-app {
+		// 底边状态栏:读到哪 │ 原书页 │ 句读 │ 来源与许可 ……… 本书笔记 · 本卷被引。窄了先省略号收「读到哪」与「来源」,页码与句读短、不收
+		.dianji-statusbar {
+			flex: 0 0 auto;
+			display: flex;
+			align-items: center;
+			min-width: 0;
+			height: 28px;
+			padding: 0 var(--horosa-space-3) 0 var(--horosa-space-5);
+			border-top: 1px solid var(--horosa-border);
+			background: var(--horosa-panel-soft);
+			color: var(--horosa-muted);
+			font-size: var(--horosa-fs-caption);
+			font-variant-numeric: tabular-nums;
+			overflow: hidden;
+			> span { flex: none; min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+			> span + span:not(.dianji-statusbar-r) { border-left: 1px solid var(--horosa-border); }
+			> span:first-child { padding-left: 0; }
+			.dianji-statusbar-where { flex: 0 1 auto; color: var(--horosa-text-soft); }
+			.dianji-statusbar-src { flex: 0 1 auto; }
+			.dianji-statusbar-r {
+				flex: none;
+				display: flex;
+				gap: 2px;
+				margin-left: auto;
+				padding-right: 0;
+				button { padding: 2px 8px; border: 0; border-radius: var(--horosa-radius-xs); background: transparent; color: var(--horosa-text-soft); font: inherit; white-space: nowrap; cursor: pointer; &:hover { background: var(--dj-hover); color: var(--horosa-accent-strong); } }
+			}
+		}
+
+		// 右栏五页签:下划线式(文献工具的通行做法),与左栏「在目录里找」、正文查找条同高 48px —— 三栏顶上的底线连成一条。
+		// 选中的那页只换颜色与下划线、不加粗(加粗会让一排字宽跳动)
+		.dianji-side-tabs {
+			flex: 0 0 auto;
+			display: flex;
+			align-items: stretch;
+			min-height: 48px;
+			padding: 0 var(--horosa-space-3);
+			border-bottom: 1px solid var(--horosa-border);
+			button {
+				flex: 1 1 auto;
+				min-width: 0;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				gap: 4px;
+				margin-bottom: -1px;
+				padding: 0 6px;
+				border: 0;
+				border-bottom: 2px solid transparent;
+				background: transparent;
+				color: var(--horosa-text-soft);
+				font: inherit;
+				font-size: var(--horosa-fs-small);
+				white-space: nowrap;
+				cursor: pointer;
+				&:hover { color: var(--horosa-text); }
+				&.is-on { color: var(--horosa-accent-strong); border-bottom-color: var(--horosa-accent); }
+				&:focus-visible { outline-offset: -2px; }
+			}
+		}
+		.dianji-tab-n { padding: 2px 4px; border-radius: 4px; background: var(--horosa-panel-soft); color: var(--horosa-text-soft); font-style: normal; font-size: var(--horosa-fs-micro); line-height: 1; font-variant-numeric: tabular-nums; }
+		.dianji-side-tabs button.is-on .dianji-tab-n { background: var(--horosa-accent-soft); color: var(--horosa-accent-strong); }
+
+		// 「实体」页:一词一行(种类小签 · 名录名 · 文中写法 · 本卷标了几处),按人名 / 书名 / 术语分组
+		.dianji-ents-filter { width: 100%; }
+		.dianji-ents-group {
+			margin-top: var(--horosa-space-5);
+			h4 { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; font-size: var(--horosa-fs-caption); font-weight: 600; color: var(--horosa-text-soft); i { font-style: normal; font-weight: 400; color: var(--horosa-muted); font-variant-numeric: tabular-nums; } }
+			ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+		}
+		.dianji-ents-row {
+			width: 100%;
+			min-height: 32px;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 4px 8px;
+			border: 0;
+			border-radius: var(--horosa-radius-xs);
+			background: transparent;
+			color: var(--horosa-text);
+			font: inherit;
+			text-align: left;
+			cursor: pointer;
+			.dianji-entcard-kind { flex: none; }
+			b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dj-serif); font-size: var(--horosa-fs-body); font-weight: 600; }
+			em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: var(--horosa-fs-caption); color: var(--horosa-muted); }
+			&:hover { background: var(--dj-hover); }
+			&.is-on { background: var(--horosa-accent-soft); box-shadow: inset 0 0 0 1px var(--horosa-accent); }
+		}
+		.dianji-ents-n { flex: none; margin-left: auto; font-size: var(--horosa-fs-caption); color: var(--horosa-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+		// 「引用」页:整卷引用 · 本卷进过 AI 分析的段 · 出处写法(带样子)
+		.dianji-cites {
+			h4 { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; font-size: var(--horosa-fs-small); font-weight: 600; color: var(--horosa-text); i { font-style: normal; font-weight: 400; color: var(--horosa-muted); font-variant-numeric: tabular-nums; } }
+			.xq-segmented { width: 100%; }
+		}
+		.dianji-cites-list {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			display: grid;
+			gap: 6px;
+			button { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 1px solid var(--horosa-border); border-radius: var(--horosa-radius-xs); background: transparent; color: var(--horosa-text); font: inherit; text-align: left; cursor: pointer; &:hover { border-color: var(--horosa-accent); background: var(--dj-hover); } }
+		}
+		.dianji-cites-no { font-weight: 600; }
+		.dianji-cites-n { font-size: var(--horosa-fs-caption); color: var(--horosa-muted); }
+		.dianji-cites-name { font-family: var(--dj-serif); font-size: var(--horosa-fs-small); color: var(--horosa-text-soft); overflow-wrap: break-word; }
+		.dianji-cites-sample { margin: 0; }
+		.dianji-cites-preview { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--horosa-border); border-radius: var(--horosa-radius-xs); background: var(--horosa-panel-soft); color: var(--horosa-text); font-family: var(--dj-serif); font-size: var(--horosa-fs-small); line-height: 1.75; white-space: pre-wrap; overflow-wrap: break-word; }
+
+		// 研读笔记本:摘句卡上「拿去验证 · 问 AI · 复制带出处」一行,点开的起断语 / 回答就地展开在卡下
+		.dianji-notecard-study { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 8px; }
+		.dianji-study {
+			position: relative;
+			margin-top: 8px;
+			padding: 8px 10px;
+			border: 1px solid var(--horosa-border);
+			border-radius: var(--horosa-radius-xs);
+			background: var(--horosa-panel-soft);
+			font-size: var(--horosa-fs-small);
+			> * + * { margin-top: 6px; }
+			.dianji-side-hint { margin-top: 6px; }
+		}
+		.dianji-study-h { display: flex; align-items: center; gap: 8px; b { flex: none; font-weight: 600; color: var(--horosa-text); } > .ant-btn { margin-left: auto; flex: none; } }
+		.dianji-study-meta { min-width: 0; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.dianji-study-crumb { margin: 0; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+		.dianji-study-cite { margin: 0; font-family: var(--dj-serif); font-size: var(--horosa-fs-body); line-height: 1.6; color: var(--horosa-text); overflow-wrap: anywhere; @supports not (overflow-wrap: anywhere) { overflow-wrap: break-word; word-wrap: break-word; } }
+		// 起断语的一项:左上写名目(下面一行小字说它问的是什么),控件占满一行 —— 侧栏窄,不左右并排
+		.dianji-study-row {
+			display: grid;
+			gap: 4px;
+			padding-top: 6px;
+			border-top: 1px solid var(--horosa-border);
+			> small { color: var(--horosa-muted); font-size: var(--horosa-fs-caption); line-height: 1.6; }
+		}
+		.dianji-study-l { display: flex; align-items: baseline; gap: 6px; font-weight: 600; color: var(--horosa-text); i { font-style: normal; font-weight: 400; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); } }
+		.dianji-study-qs { display: flex; flex-wrap: wrap; gap: 4px; }
+		.dianji-study-go { margin: 0; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); .ant-btn-link { height: auto; padding: 0 4px; font-size: inherit; } }
+		.dianji-side-hint .ant-btn-link { height: auto; padding: 0 2px; font-size: inherit; vertical-align: baseline; }
+		.dianji-study-sub { margin: 4px 0 0; font-size: var(--horosa-fs-caption); font-weight: 500; color: var(--horosa-muted); }
+		// 断语一条一行:结论(与验证页同一色调)· 原句 · 在哪一卷
+		.dianji-claims {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			display: grid;
+			gap: 4px;
+			button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; padding: 6px 8px; border: 1px solid var(--horosa-border); border-radius: var(--horosa-radius-xs); background: transparent; color: var(--horosa-text); font: inherit; font-size: var(--horosa-fs-small); text-align: left; cursor: pointer; &:hover { border-color: var(--horosa-accent); background: var(--dj-hover); } }
+			i { font-style: normal; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+		}
+		.dianji-claims-v { flex: none; padding: 0 6px; border-radius: var(--horosa-radius-xs); font-size: var(--horosa-fs-caption); color: var(--horosa-muted); background: var(--horosa-surface);
+			&.is-ok { color: var(--horosa-text); background: var(--horosa-success-soft); }
+			&.is-bad { color: var(--horosa-danger); background: var(--horosa-danger-soft); }
+			&.is-warn { color: var(--horosa-warn); background: var(--horosa-panel-soft); }
+		}
+		.dianji-claims-q { min-width: 0; font-family: var(--dj-serif); overflow-wrap: anywhere; @supports not (overflow-wrap: anywhere) { overflow-wrap: break-word; word-wrap: break-word; } }
+		// 笔记页顶上:看本卷 / 本书 + 在笔记里找
+		.dianji-notes-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; > .ant-input-affix-wrapper { flex: 1 1 120px; min-width: 0; } }
+		.dianji-study-q { margin: 0; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+		.dianji-study-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+		.dianji-study-free { display: grid; gap: 6px; justify-items: start; > :first-child { width: 100%; } }
+		.dianji-study-wait { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+		.dianji-study-err { display: grid; gap: 6px; justify-items: start; }
+		.dianji-study-ans {
+			max-height: 320px;
+			overflow-y: auto;
+			color: var(--horosa-text);
+			line-height: 1.8;
+			p { margin: 0; }
+			p + p { margin-top: 6px; }
+		}
+		.dianji-study-checks {
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			display: grid;
+			gap: 4px;
+			li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+			.dianji-study-quote { font-family: var(--dj-serif); color: var(--horosa-text); overflow-wrap: anywhere; @supports not (overflow-wrap: anywhere) { overflow-wrap: break-word; word-wrap: break-word; } }
+			.dianji-study-tag { flex: none; padding: 0 6px; border-radius: var(--horosa-radius-xs); font-size: var(--horosa-fs-caption); color: var(--horosa-muted); background: var(--horosa-surface); }
+			.is-ok .dianji-study-tag { color: var(--horosa-text); background: var(--horosa-success-soft); }
+			.is-bad .dianji-study-tag { color: var(--horosa-danger); background: var(--horosa-danger-soft); }
+			.dianji-study-at { color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+		}
+		// 播报区空着时不占格子(仍留在读屏树里:先在、后填内容,读屏才会念;不能 display: none)
+		.dianji-study-live:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+
+		// 竖排眉批:正文上方留一条天头(高 = --dj-mei-h,由阅读器按字号与正文区高算好),天头下沿一道细栏线;
+		// 眉批朱字楷体竖写、对着被批的那一列(位置由 DianJiMeipi 量好写在行内),虚线从眉批底下连到被批的字
+		.dianji-reader-text.is-vertical.has-mei .dianji-text {
+			box-sizing: border-box;
+			padding-top: var(--dj-mei-h, 0px);
+			max-height: calc(var(--dj-text-w, 36em) + 120px + var(--dj-mei-h, 0px));
+			background-image: linear-gradient(var(--dj-line), var(--dj-line));
+			background-repeat: no-repeat;
+			background-size: 100% 1px;
+			background-position: 0 calc(var(--dj-mei-h, 0px) - 4px);
+		}
+		.dianji-reader-text.is-vertical .dianji-mei {
+			position: absolute;
+			z-index: 1;
+			margin: 0;
+			padding: 4px;
+			border: 0;
+			border-radius: var(--horosa-radius-xs);
+			background: transparent;
+			cursor: pointer;
+			writing-mode: vertical-rl;
+			text-orientation: mixed;
+			text-align: start;
+			white-space: normal;
+			overflow: hidden;
+			overflow-wrap: anywhere;
+			// 旧内核(Safari 15)不认 anywhere:批注一列宽是定的,按字断开
+			@supports not (overflow-wrap: anywhere) { overflow-wrap: break-word; word-wrap: break-word; word-break: break-all; }
+			font-family: "Kaiti SC", "STKaiti", "KaiTi", var(--dj-serif);
+			font-size: ~"max(var(--horosa-fs-caption), calc(var(--dianji-fs, 17px) * .78))";
+			line-height: 1.5;
+			letter-spacing: .08em;
+			color: var(--horosa-cinnabar);
+			&:hover { background: var(--dj-hover); }
+			&:focus-visible { background: var(--dj-hover); outline: 2px solid var(--horosa-focus-ring, var(--horosa-accent)); outline-offset: 1px; }
+		}
+		.dianji-reader-text.is-vertical .dianji-mei-lead { position: absolute; display: block; pointer-events: none; }
+		.dianji-reader-text.is-vertical .dianji-mei-lead.is-v { width: 0; border-left: 1px dashed var(--horosa-cinnabar); }
+		.dianji-reader-text.is-vertical .dianji-mei-lead.is-h { height: 0; border-top: 1px dashed var(--horosa-cinnabar); }
+		// 让不开的几条收成的「还有 N 条」:同一支朱笔,虚线框标明它不是一条批注
+		.dianji-reader-text.is-vertical .dianji-mei.is-more { border: 1px dashed currentColor; letter-spacing: 0; }
+		// 停在眉批上:被批的字加一道朱色框(各色划线、亮暗底色上都看得出;只改底色深浅时黄色划线几乎看不出变化)
+		.dianji-reader-text.is-vertical .dianji-hl.is-mei-hot { outline: 2px solid var(--horosa-cinnabar); outline-offset: 1px; }
+
+		// 对照的金线:左边选中的那句在底本里的位置。按行款竖排的底本描在字的右侧(竖排旁线的位置),来源原段落(横排)描在字下
+		.dianji-compare-note { flex: 0 0 auto; margin: 0; padding: 4px var(--horosa-space-6); border-bottom: 1px solid var(--horosa-border); font-size: var(--horosa-fs-caption); color: var(--horosa-text-soft); }
+		// 读者把右边翻到了别的页:写明金线在哪一页,后面跟「回到那一页」
+		.dianji-compare-note.is-away { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--horosa-space-4); }
+		.dianji-folio .dianji-folio-mark { color: var(--horosa-text); background: var(--dj-mark); box-shadow: inset -2px 0 0 var(--horosa-accent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+		// 来源原貌里的插图行:与段落同样的段距(图本身的样子走 .dianji-figure)
+		.dianji-baseflow .dianji-baseflow-fig { margin: 0 0 .8em; }
+		.dianji-baseflow .dianji-folio-mark { color: var(--horosa-text); background: var(--dj-mark); box-shadow: inset 0 -2px 0 var(--horosa-accent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+	}
+	// 本机字体画不出的扩展区汉字:原字收成不占位的隐藏文本(仍在文档里,选区字位与复制照旧是原字),通行写法 / 拆字说明是行内的真实子元素
+	// (data-skip:不算字位、复制带出处时剔除;不可选:原生复制也不带上它;不用 CSS 生成字 —— 那样的字不经界面简繁显示层)。
+	// 不用叠层(绝对定位叠在原字上在行内 + 夹注 / 竖排里会错位)。没登记的只给悬停说明。
+	// 写在 .dianji-app 外面:AI 分析页的「典籍」抽屉(弹层,不在 .dianji-app 之内)用同一套正文渲染,也要这几条,否则原字不隐藏、成了「代显字 + 方框」
+	.dianji-rare { cursor: help; position: relative; }
+	.dianji-rare > .dianji-rare-sub { -webkit-user-select: none; user-select: none; }
+	.dianji-rare.is-parts > .dianji-rare-sub { color: var(--horosa-text-soft); font-size: smaller; }
+	.dianji-rare > .dianji-rare-orig { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

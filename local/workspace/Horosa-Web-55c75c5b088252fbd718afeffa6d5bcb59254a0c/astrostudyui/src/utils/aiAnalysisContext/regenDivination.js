@@ -147,7 +147,15 @@ export async function ensureLiurengChartObjects(result){
 	return base;
 }
 
-export async function regenerateLiurengSnapshot(record, options, runyear){
+// 起课参照盘能不能用来取月将与昼夜:星体(太阳)与昼夜都在才用。六壬子组与八宫段同用这一个判据,
+// 一处用参照盘、一处退回六壬回包就又是两种天盘
+function usableCastChart(c){
+	return !!(c && Array.isArray(c.objects) && c.objects.length && c.isDiurnal !== undefined && c.isDiurnal !== null);
+}
+
+// castChart(可选):三式合一传它的起课参照盘(起课时刻按当前排盘设置起的星盘,页面六壬层与断卦层都用这一张取月将与昼夜);
+// 不传 = 独立六壬页口径(/liureng/gods 回包,缺星体时补回归黄道 /chart)
+export async function regenerateLiurengSnapshot(record, options, runyear, castChart){
 	// 起课时间算法进无头重算(金口诀那路按自己的「时间基准」取,见 regenerateJinkouSnapshot)。
 	const result = await requestLiurengGods(record, options);
 	if(!result || !result.liureng){
@@ -162,7 +170,9 @@ export async function regenerateLiurengSnapshot(record, options, runyear){
 	// 需 chartObj.nongli.time + nongli.dayGanZi + objects(月将=太阳座) + isDiurnal。
 	// 旧实现第 4 参传 null → 布局为空 → 起课时间/三式合一的大六壬不出。修法：以 result.liureng 为底，
 	// 若缺 objects 则补一份 /chart（含太阳座与昼夜）。
-	const chartObj = await ensureLiurengChartObjects(result);
+	const chartObj = usableCastChart(castChart)
+		? { ...result.liureng, objects: castChart.objects, isDiurnal: castChart.isDiurnal }
+		: await ensureLiurengChartObjects(result);
 	return buildLiuRengSnapshotText(
 		result.params,
 		result.liureng,
@@ -361,12 +371,12 @@ export async function regenerateTaiyiSnapshot(record, payload){
 	if(po.style === undefined && po.taiyiStyle !== undefined){ options.style = po.taiyiStyle; }
 	if(po.tn === undefined && po.taiyiAccum !== undefined){ options.tn = po.taiyiAccum; }
 	if(po.timeBasis === undefined && po.taiyiTimeBasis !== undefined){ options.timeBasis = po.taiyiTimeBasis; }   // 三式太乙区时间基准
-	// 流派六轴组装:对象源(独立太乙 school / 三式 taiyiSchool) + 齿轮扁平键(school_* / taiyiSchool_*)覆盖。
+	// 流派五轴组装:对象源(独立太乙 school / 三式 taiyiSchool) + 齿轮扁平键(school_* / taiyiSchool_*)覆盖。
 	{
 		let school = null;
 		if(po.taiyiSchool && typeof po.taiyiSchool === 'object'){ school = { ...po.taiyiSchool }; }
 		else if(po.school && typeof po.school === 'object'){ school = { ...po.school }; }
-		const axes = ['jishen', 'wenchang', 'keJianChen', 'sanji', 'youshen', 'shijiCoord'];
+		const axes = ['jishen', 'wenchang', 'keJianChen', 'sanji', 'youshen'];
 		const flat = {};
 		axes.forEach((k)=>{
 			const v = po['school_' + k] !== undefined ? po['school_' + k] : po['taiyiSchool_' + k];
@@ -414,32 +424,48 @@ export async function regenerateSanshiZiweiSihuaLines(record, payload){
 	}
 }
 
+// 三式合一的起课参照盘:起课时刻按当前排盘设置起的星盘(页面用宿主主盘的同一时刻那张)。六壬子组、八宫段的六壬层、外圈星盘同用这一张,
+// 月将(太阳所在宫)与昼夜只从它取 —— 此前子组用 /liureng/gods 的回归黄道盘、八宫段用这一张,两处太阳不同宫时同一份内容写出两种天盘。
+async function fetchSanshiCastChart(record){
+	try{
+		// eslint-disable-next-line global-require
+		const { fetchChartResultForRecord } = require('./chartParams');
+		const chartRecord = (record && record.birth) ? record : { ...record, birth: (record && (record.divTime || record.updateTime)) || '' };
+		const res = await fetchChartResultForRecord(chartRecord);
+		return res && res.chart ? res.chart : null;
+	}catch(e){
+		return null;
+	}
+}
+
 // 三式合一「八宫逐宫」段的无头取数:奇门局(与本快照奇门段同一份)、六壬天地盘(起课时刻的参照盘 + 奇门四柱定日时)、
-// 外圈星盘(起课时刻按当前排盘设置起的星盘),喂页面同一个 buildSanshiPalaceSections。任一环取不到 → 不出该段。
-async function sanshiPalaceSectionLines(record, payload, lrOpts){
+// 外圈星盘(起课参照盘),喂页面同一个 buildSanshiPalaceSections。任一环取不到 → 不出该段。
+async function sanshiPalaceSectionLines(record, payload, lrOpts, castChartIn){
 	try{
 		// eslint-disable-next-line global-require
 		const S = require('../../components/sanshi/SanShiUnitedMain');
-		// eslint-disable-next-line global-require
-		const { fetchChartResultForRecord } = require('./chartParams');
 		const o = payload && payload.options && typeof payload.options === 'object' ? payload.options : (payload || {});
 		const pageSaved = (()=>{ try{ return S.SANSHI_PAGE_SETTINGS.load() || {}; }catch(e){ return {}; } })();
 		const outerCoord = ['ecliptic', 'equatorial'].indexOf(o.outerCoord) >= 0 ? o.outerCoord : (pageSaved.outerCoord || 'ecliptic');
 		const ascRaMode = o.ascRaMode !== undefined && o.ascRaMode !== null && o.ascRaMode !== '' ? o.ascRaMode : pageSaved.ascRaMode;
-		const chartRecord = (record && record.birth) ? record : { ...record, birth: (record && (record.divTime || record.updateTime)) || '' };
-		const [dunjia, lrResult, chartRes] = await Promise.all([
+		const [dunjia, lrResult, astroChart] = await Promise.all([
 			computeQimenPanForCase(record, payload),
 			requestLiurengGods(record, lrOpts),
-			fetchChartResultForRecord(chartRecord),
+			castChartIn !== undefined ? castChartIn : fetchSanshiCastChart(record),
 		]);
 		if(!dunjia || !Array.isArray(dunjia.cells)){ return []; }
-		const astroChart = chartRes && chartRes.chart ? chartRes.chart : null;
 		let lrLayout = null;
 		const lrChart = lrResult && lrResult.liureng ? await ensureLiurengChartObjects(lrResult) : null;
 		if(lrChart){
-			const chartForLr = { ...lrChart, nongli: S.buildLrNongli(lrChart.nongli, dunjia) };
+			// 与页面同:排盘与流派覆盖同用起课参照盘(取不到才退回六壬回包),农历取六壬回包、日时按奇门四柱
+			const lrBase = usableCastChart(astroChart) ? astroChart : lrChart;
+			const chartForLr = { ...lrBase, nongli: S.buildLrNongli(lrChart.nongli, dunjia) };
 			const guirengType = (lrOpts && lrOpts.guireng !== undefined && lrOpts.guireng !== null) ? lrOpts.guireng : 2;
-			try{ lrLayout = S.buildLiuRengLayout(chartForLr, guirengType, null); }catch(e){ lrLayout = null; }
+			// 六壬流派(换将 / 分昼夜 / 涉害 / 昼夜阴阳)与页面同一个函数、同样的入参形状:起课时刻的星盘 + 未改写的农历 + 合并后的选项
+			// (页面 recalc 同口径);此前传 null → 非缺省档下八宫段的六壬天盘 / 神将仍按缺省月将与昼夜排,与页面不一
+			let lrCastOverride = null;
+			try{ lrCastOverride = S.buildSanshiLiuRengCastOverride({ ...lrBase, nongli: lrChart.nongli }, lrOpts || {}); }catch(e){ lrCastOverride = null; }
+			try{ lrLayout = S.buildLiuRengLayout(chartForLr, guirengType, lrCastOverride); }catch(e){ lrLayout = null; }
 		}
 		const outerData = astroChart ? S.buildOuterData(astroChart, outerCoord, ascRaMode) : null;
 		const out = [];
@@ -456,8 +482,9 @@ export async function regenerateSanshiUnifiedSnapshot(record, payload){
 	// 三式合一的六壬层锁「正时正将」(页面不出起课法 / 选时 / 演数):重算同锁,不按存档 / 齿轮里别的起课法出页面出不了的盘
 	// 占事类型 / 十二长生页面同样不设:占事类型不带(= 页面),十二长生维持此前的「土」(三式合一挂载内容不因六壬缺省改随日干而变)
 	const sanshiLrOpts = { ...((payload && payload.options) || {}), castMethod: 'zheng', xuanShiZhi: undefined, yanShuNum: undefined, zhanCategory: undefined, wuxing: '土' };
+	const castChartP = fetchSanshiCastChart(record);
 	const [liurengText, qimenText, taiyiText, ziweiSihuaLines] = await Promise.all([
-		regenerateLiurengSnapshot(record, sanshiLrOpts, payload && payload.runyear),
+		castChartP.then((castChart)=>regenerateLiurengSnapshot(record, sanshiLrOpts, payload && payload.runyear, castChart)),
 		regenerateQimenSnapshot(record, payload),
 		regenerateTaiyiSnapshot(record, payload),
 		regenerateSanshiZiweiSihuaLines(record, payload),
@@ -505,7 +532,7 @@ export async function regenerateSanshiUnifiedSnapshot(record, payload){
 	// 八宫逐宫(正北坎宫 … 西北乾宫):与页面快照同一个合成函数(遁甲干神星 + 六壬天盘神将 + 外圈星盘 / 人事宫位 / 虚实),
 	// 外圈分宫与上升取法随挂载齿轮 / 页面保存值
 	if(lines.length){
-		const palaceLines = await sanshiPalaceSectionLines(record, payload, sanshiLrOpts);
+		const palaceLines = await sanshiPalaceSectionLines(record, payload, sanshiLrOpts, await castChartP);
 		if(palaceLines.length){ lines.push(...palaceLines); }
 	}
 	// 紫微四化页签:页面切到该页签才取盘;无头照页面同一套取数(起课时刻排紫微盘,首个大限 / 流年 = 页签初始选中)

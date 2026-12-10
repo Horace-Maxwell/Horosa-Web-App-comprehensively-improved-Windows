@@ -158,7 +158,9 @@ def compute_fendjing_chart(
     #   after23_new_day=0「24点算第二天」= 23時仍守今、24時才換日柱(辛丑)
     _cy, _cm, _cd = year, month, day
     if after23_new_day and hour == 23:
-        _nd = _date(year, month, day) + _timedelta(days=1)
+        # 次日按儒略 / 格里历分界取(标准库 date 不认儒略闰日,1582-10-04 次日应是 10-15)
+        from kin_year_domain import next_civil_day as _next_civil_day
+        _nd = _next_civil_day(year, month, day)
         _cy, _cm, _cd = _nd.year, _nd.month, _nd.day
     d = sxtwl.fromSolar(_cy, _cm, _cd)
     gz_day = d.getDayGZ()
@@ -169,7 +171,9 @@ def compute_fendjing_chart(
     _ty, _tm, _td = year, month, day
     if hour == 23:
         if hour_gan_use_next_day:
-            _td_dt = _date(year, month, day) + _timedelta(days=1)
+            # 次日按儒略 / 格里历分界取(标准库 date 不认儒略闰日,1582-10-04 次日应是 10-15)
+            from kin_year_domain import next_civil_day as _next_civil_day
+            _td_dt = _next_civil_day(year, month, day)
             _ty, _tm, _td = _td_dt.year, _td_dt.month, _td_dt.day
         else:
             _ty, _tm, _td = _cy, _cm, _cd

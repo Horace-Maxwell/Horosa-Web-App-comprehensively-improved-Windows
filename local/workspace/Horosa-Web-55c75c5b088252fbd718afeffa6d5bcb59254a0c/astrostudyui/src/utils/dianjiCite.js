@@ -135,14 +135,22 @@ export async function sendNotesToAiAnalysis(list, { title = '典籍笔记', mark
 // 回 { ok, note, materialId, duplicate, replaced }:
 //   duplicate = 这一处挂着的就是同一份回答(连点两下 / 再存一次):不另建资料;
 //   replaced = 这一处原来挂着另一条解释(那条的 ai 链接):已换成这一条,原来那份全文仍在资料库里,调用方给「撤销」(restoreAiAnswerLink)
-export async function saveAiAnswerToNote({ answer, question, cite }){
+// noteId(可选)= 明确挂到哪一条笔记(笔记卡上就地问的回答):先按 id 找 —— 书库更新后那条笔记按原文找回到了别处、
+// 原来的坐标上又划了别的字时,按坐标会挂错;id 找不到才退回按坐标找;按坐标也没有 = 那条笔记在存的当中被删了:
+// 报 dianji.note.gone,不新建(不把读者刚删的笔记「复活」成一条只挂着 AI 解释的)
+export async function saveAiAnswerToNote({ answer, question, cite, noteId }){
 	const body = `${answer || ''}`.trim();
 	const at = cite && cite.noteAnchor;
 	if(!body || !at || !at.book || !at.anchor){ throw new Error('dianji.note.no_anchor'); }
 	const now = new Date().toISOString();
 	const q = `${question || ''}`.trim();
 	const fullText = `${q ? `问:${q}\n\n` : ''}${body}`;
-	const same = listDianjiNotes().find((n)=>n.book === at.book && n.mine === !!at.mine && n.chapter === at.chapter && n.anchor && n.anchor.para === at.anchor.para && n.anchor.start === at.anchor.start && n.anchor.end === at.anchor.end);
+	const findSame = ()=>{
+		const all = listDianjiNotes();
+		return (noteId && all.find((n)=>n.id === noteId)) || all.find((n)=>n.book === at.book && n.mine === !!at.mine && n.chapter === at.chapter && n.anchor && n.anchor.para === at.anchor.para && n.anchor.start === at.anchor.start && n.anchor.end === at.anchor.end);
+	};
+	const same = findSame();
+	if(noteId && !same){ throw new Error('dianji.note.gone'); }
 	if(same && same.ai && same.ai.materialId){
 		const prev = await getStoreRecord(AI_ANALYSIS_STORES.materials, same.ai.materialId).catch(()=>null);
 		if(prev && `${prev.extractedText || ''}` === fullText){ return { ok: true, note: same, materialId: prev.id, duplicate: true, replaced: null }; }
@@ -152,13 +160,20 @@ export async function saveAiAnswerToNote({ answer, question, cite }){
 	rec.searchText = buildMaterialSearchText(rec);
 	const saved = await putStoreRecord(AI_ANALYSIS_STORES.materials, rec, 'material');
 	const ai = { materialId: saved.id, question: q.slice(0, 300), excerpt: body.replace(/\s+/g, ' ').slice(0, DIANJI_NOTE_AI_EXCERPT_MAX), at: Date.now() };
-	const r = saveDianjiNote(same ? { ...same, ai } : { book: at.book, mine: !!at.mine, chapter: at.chapter, title: at.title, chapterTitle: at.chapterTitle, page: at.page, anchor: at.anchor, color: null, ai });
+	// 写资料库那一下之后再认一次:这当中笔记被删了 → 不写回(不把它复活),刚建的全文也删掉;
+	// 这当中批注被改了 → 以现在这条为底,只换 ai(不拿开头那份旧快照盖掉刚改的批注)
+	const latest = findSame();
+	if(same && (!latest || latest.id !== same.id)){
+		await deleteStoreRecord(AI_ANALYSIS_STORES.materials, saved.id).catch(()=>{});
+		throw new Error('dianji.note.gone');
+	}
+	const r = saveDianjiNote(latest ? { ...latest, ai } : { book: at.book, mine: !!at.mine, chapter: at.chapter, title: at.title, chapterTitle: at.chapterTitle, page: at.page, anchor: at.anchor, color: null, ai });
 	if(!r.ok){
 		// 批注没存成:刚建的那份全文删掉(不留一条哪儿也挂不上的资料)
 		await deleteStoreRecord(AI_ANALYSIS_STORES.materials, saved.id).catch(()=>{});
 		throw new Error(r.full ? 'dianji.note.full' : 'dianji.note.write');
 	}
-	return { ok: true, note: r.note, materialId: saved.id, duplicate: false, replaced: same && same.ai ? same.ai : null };
+	return { ok: true, note: r.note, materialId: saved.id, duplicate: false, replaced: latest && latest.ai ? latest.ai : null };
 }
 // 撤销「换成这一条解释」:把那一处的批注挂回原来那条(这回存的全文留在资料库,资料里可删)
 export function restoreAiAnswerLink(noteId, prevAi){

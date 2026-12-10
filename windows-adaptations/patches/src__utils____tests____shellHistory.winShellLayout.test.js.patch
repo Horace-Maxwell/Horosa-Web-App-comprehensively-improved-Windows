@@ -1,0 +1,20 @@
+diff --git a/astrostudyui/src/utils/__tests__/shellHistory.test.js b/astrostudyui/src/utils/__tests__/shellHistory.test.js
+index f2848c57..4bbe76f1 100644
+--- a/astrostudyui/src/utils/__tests__/shellHistory.test.js
++++ b/astrostudyui/src/utils/__tests__/shellHistory.test.js
+@@ -5,9 +5,13 @@
+  */
+ const path = require('path');
+ 
+-const History = require(path.resolve(__dirname, '../../../../../Horosa_Desktop_Installer/web/shell_history.js'));
++// horosa_win_shell_layout_v1(Windows 侧移植适配):这份台账翻译器是 Tauri 壳「偏好设置 / 诊断中心」两页共用的脚本,
++// Windows 壳(Electron)没有这两页,也就没有这个文件。只在 Tauri 壳源缺席时跳过;壳源在场(macOS)逐字照跑。
++const HISTORY_FILE = path.resolve(__dirname, '../../../../../Horosa_Desktop_Installer/web/shell_history.js');
++const HAS_TAURI_WEB = require('fs').existsSync(HISTORY_FILE);
++const History = HAS_TAURI_WEB ? require(HISTORY_FILE) : null;
+ 
+-describe('shell_history', () => {
++(HAS_TAURI_WEB ? describe : describe.skip)('shell_history', () => {
+ 	test('重开结果:只认 helper 写的 auto_relaunch_confirmed;pending_manual 不给说法', () => {
+ 		expect(History.RELAUNCH.auto_relaunch_confirmed).toBe('已自动重开');
+ 		expect(History.RELAUNCH.pending_manual).toBeUndefined();

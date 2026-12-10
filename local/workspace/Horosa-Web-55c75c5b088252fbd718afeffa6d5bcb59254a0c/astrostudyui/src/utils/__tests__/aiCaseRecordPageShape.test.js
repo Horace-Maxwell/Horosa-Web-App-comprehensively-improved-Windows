@@ -111,7 +111,7 @@ function pageOf(Comp, rec){
 const caseRecord = (rec, payload)=>({ ...rec, payload: JSON.stringify(payload) });
 const gearKeysOnTop = (technique, payload, keep)=>(getTechniqueSettingsSchema(technique).fields || []).map((f)=>f.name).filter((k)=>(keep || []).indexOf(k) < 0 && Object.prototype.hasOwnProperty.call(payload, k));
 
-test('登记了页面存档形状的技法 = 齿轮落在顶层、页面却不读顶层(或另有标记)的那几类,加流派六轴存成对象的太乙 / 三式合一', ()=>{
+test('登记了页面存档形状的技法 = 齿轮落在顶层、页面却不读顶层(或另有标记)的那几类,加流派五轴存成对象的太乙 / 三式合一', ()=>{
 	expect(CASE_PAGE_SHAPED_TECHNIQUES.slice().sort()).toEqual(['election', 'horary', 'huangji', 'jingjue', 'jinkou', 'liureng', 'mundane', 'sanshiunited', 'shenyishu', 'taixuan', 'taiyi', 'wuzhao']);   // 世俗盘另见 aiCaseRecordPageShapeMundane
 	CASE_PAGE_SHAPED_TECHNIQUES.forEach((t)=>{ expect([t, getTechniqueSettingsSchema(t).optionsPath]).toEqual([t, ['taiyi', 'sanshiunited'].indexOf(t) >= 0 ? 'options' : '']); });
 });
@@ -293,7 +293,7 @@ describe('报数类(建档当场起好正文)', ()=>{
 	});
 });
 
-describe('太乙 / 三式合一:流派六轴存成页面用的对象', ()=>{
+describe('太乙 / 三式合一:流派五轴存成页面用的对象', ()=>{
 	test('🔴 太乙:建档给的流派轴折进 options.school(扁平键去掉),页面载回与挂载基线同一组', async ()=>{
 		const TaiYiMain = require('../../components/taiyi/TaiYiMain').default;
 		const { rec, payload } = await createCase('taiyi', { school_jishen: '逆', school_sanji: '金镜' });

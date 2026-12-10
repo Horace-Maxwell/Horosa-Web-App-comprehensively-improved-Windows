@@ -1,6 +1,6 @@
 import React from 'react';
-import { message, Popover } from 'antd';
-import { XQButton, XQSegmented, XQState, XQInput, XQSwitch, XQModal } from '../xq-ui';
+import { message } from 'antd';
+import { XQButton, XQSegmented, XQState, XQInput, XQSwitch, XQModal, XQPopover } from '../xq-ui';
 import XQIcon from '../xq-icons';
 import { fetchDianjiBook, fetchDianjiChapter, dianjiErrorText } from '../../services/dianji';
 import { AI_ANALYSIS_STORES, getStoreRecord } from '../../utils/aiAnalysisStore';
@@ -13,10 +13,17 @@ import { classifyParagraph, splitUserBook, splitParagraphs, buildCitationText, c
 import { citeToAiAnalysis, unciteFromAiAnalysis, listActiveCites, listChapterCiteRecs, citeKeyOf, sendNotesToAiAnalysis, citeErrorText, DIANJI_CITE_MAX_CHARS } from '../../utils/dianjiCite';
 import { reanchorByHead } from '../../utils/dianjiReanchor';
 import { ensureScriptConverter, scriptQueryVariants } from '../../utils/scriptMode';
-import { BlockView, PageMark, inlineBounds, blockHitCount, blockPlain, blocksFromParagraphs, displayNumbers, blockPages, pageLabel, pageAtOffset } from './reader/blocks';
+import { BlockView, PageMark, inlineBounds, blockHitCount, blockLabel, blockPlain, blocksFromParagraphs, displayNumbers, blockPages, pageLabel, pageAtOffset, pageIdOf, uniquePageKeys } from './reader/blocks';
 import DianJiToc from './reader/DianJiToc';
 import DianJiFolios, { Folio } from './reader/DianJiFolio';
+import { locateInFolios, locateInParagraphs, unitsIntoPage, paraByRatio, contentKeys } from './reader/folioMark';
+import DianJiMeipi, { meiBandPx, meiPerCol, meiTextRoom, MEI_MIN_CHARS, MEI_TEXT_MIN } from './reader/DianJiMeipi';
+import { revealInScroller } from '../../utils/revealInScroller';
 import DianJiSide from './reader/DianJiSide';
+import DianJiStatusBar from './reader/DianJiStatusBar';
+import { chapterEntityList } from './reader/DianJiEntityPanel';
+import { chapterCitationList } from './reader/DianJiCitePanel';
+import { readingLayoutOf } from './reader/readingLayout';
 import DianJiScan from './reader/DianJiScan';
 import DianJiSelectBar from './reader/DianJiSelectBar';
 import DianJiParaActs from './reader/DianJiParaActs';
@@ -24,10 +31,11 @@ import DianJiEntityCard, { UserTermList } from './reader/DianJiEntityCard';
 import useEntityIndex from './reader/useEntityIndex';
 import { chapterEntities, saveUserTerm, DIANJI_ENTITY_KIND_LABELS } from '../../utils/dianjiEntities';
 import useChapterNotes from './reader/useChapterNotes';
+import useNoteStudy from './reader/useNoteStudy';
 import { selectionAnchor, clearSelection } from './reader/selection';
 import { makeAnchor, notesToMarkdown, resolveAnchor, DIANJI_NOTE_EXACT_MAX } from '../../utils/dianjiNotes';
-import { listClaims, saveClaim, subscribeClaims, findClaimFromSource, VERIFY_CLAIMS_MAX } from '../../utils/verify/verifyStore';
-import { draftFromQuote, claimVerdict, claimVerdictText } from '../../utils/verify/claimDraft';
+import { listClaims, subscribeClaims } from '../../utils/verify/verifyStore';
+import { claimVerdict, claimVerdictText } from '../../utils/verify/claimDraft';
 import { requestOpenClaim } from '../../utils/verify/verifyNav';
 import { quoteWithCitation } from '../../utils/dianjiCiteFormat';
 import { copyTextSmart } from '../../utils/clipboardText';
@@ -36,15 +44,17 @@ import { getWorkspaceUi } from '../../utils/aiTools/workspaceBridge';
 import { downloadTextFile, describeSaveResult } from '../../utils/fileSave';
 import { pointerLocalRatio } from '../../utils/zoomDomain';
 import { createDeferredResizeObserver } from '../../utils/deferredResizeObserver';
-import { useEscapeClose } from '../../utils/useEscapeClose';
 import { pushDianjiUndo } from '../../utils/dianjiUndo';
 
-// 典籍阅读器(版式参照通行的古籍阅读平台:左目录 / 中正文 / 右资料,底本与整理文可对照):
+// 典籍阅读器 = 工作台(版式参照通行的古籍阅读平台与文献工具:左目录 / 中正文 / 右资料三栏常驻,底边状态栏;底本与整理文可对照):
 // - 左栏目录:卷 → 篇两级,读到哪一篇高亮哪一篇,篇目多时可在目录里找;
 // - 正文:篇名分级、双行小注排成小字夹注、注文段低格小字、歌诀按行;页边是段号与原书页码(点页码看底本那一页);
 // - 底本层:按原书行款竖排复原(一行 = 原书一列,小注两小列);来源按段落转录的书给原段落;
 // - 对照:左整理文,右边跟着读到的位置翻原书那一页(或来源原段落);
-// - 右栏:本书资料与整卷引用 · 书内检索 · 本书笔记(划线、批注、整段收藏)。选中正文出工具条:划线 / 批注 / 复制带出处。每段在鼠标移上或键盘聚焦时露出「⋯」(引用 / 收藏 / 复制),已引 / 已藏的段旁常显标记。
+// - 右栏五页:实体(本卷标出的人名 / 书名 / 术语)· 笔记(划线、批注、整段收藏)· 引用(整卷引用、本卷被引、出处写法)· 书内检索 · 本书;
+//   缺省开着(窗口放不下才收成顶栏按钮、点开浮在正文上);
+// - 底边状态栏:读到哪(卷 · 篇 · 段 · 原书页)、句读是谁加的、来源与许可,右头本书笔记 / 本卷被引(点了右栏切到那一页);
+// - 选中正文出工具条:四色划线 · 批注 · 问 AI · 验证这句 · 复制带出处 · ⋯。每段在鼠标移上或键盘聚焦时露出「⋯」(引用 / 收藏 / 复制),已引 / 已藏的段旁常显标记。
 // 正文区加 horosa-script-keep:界面切繁体时不改古籍原文。
 
 const LAYER_OPTIONS = [{ value: 'reading', label: '阅读层' }, { value: 'base', label: '底本层' }, { value: 'both', label: '对照' }];
@@ -56,6 +66,16 @@ const offsetTopWithin = offsetAlong;
 // 滚到某一段:段里有命中的字就对准那几个字,否则段首靠上;屏外段落按估计高度占位,隔一拍再对两次才落得准。返回清理函数。
 // plain:回到上次读到的那一段 —— 段顶对齐,不去找段里的检索命中(居中会让「读到哪」往前漂一段);
 // frac(0–1,可缺):上次读到这一段里的哪儿(一段常有好几屏),落到那个位置(与「读到哪」的量法同一条基线:可见区顶 + 32)
+// 导出笔记的文件名与标题:写明导出哪些(本卷写卷名 / 本书 / 筛出的)。
+// 卷名按卷目取正在导出的这一卷(idx);loadedTitle = 已载入正文的卷名,只在它就是这一卷时作后备(换卷途中那是上一卷的,不用)
+export function notesExportNaming(book, idx, loadedTitle, scope){
+	const ch = book && Array.isArray(book.chapters) ? book.chapters[idx] : null;
+	const part = scope === 'chapter' ? `${(ch && ch.title) || loadedTitle || ''}`.trim() : '';
+	const tail = scope === 'filtered' ? '(筛出的)' : '';
+	const name = `${`${book ? book.title : '典籍'}${part ? `-${part}` : ''}`.replace(/[\\/:*?"<>|]/g, '')}-笔记${tail}.md`;
+	return { name, title: `《${book ? book.title : ''}》${part ? `${part} ` : ''}笔记${tail}` };
+}
+
 export function scrollToParagraph(el, box, prefer, plain, frac){
 	if(!el || !box){ return undefined; }
 	const aim = ()=>{
@@ -105,7 +125,7 @@ export function paragraphHitCount(text, queries){
 // 三栏并排与否看正文还剩多宽:目录栏并排要正文放得下 24 个字,资料栏再并排要放得下 28 个字;
 // 对照时右边多一栏原书页(COMPARE_W),先让资料栏浮起、再让目录栏浮起。放不下的栏收成顶栏按钮,点开浮在正文上面。
 const TOC_W = 248;
-const SIDE_W = 300;
+const SIDE_W = 340;   // 五个页签(实体 · 笔记 · 引用 · 书内检索 · 本书)带条数一行放得下
 const COMPARE_W = 360;
 const COMPARE_MIN_W = 260;   // 对照栏最窄(再窄原书页一列字都放不下)
 const TEXT_CHROME = 120;   // 正文区左右留白 + 段号列 + 段旁记号列(28px)
@@ -116,9 +136,38 @@ export function readerDocking(width, fontPx, compare){
 	return { toc, side: toc && w >= TOC_W + SIDE_W + extra + TEXT_CHROME + 28 * fontPx };
 }
 // 对照栏放得下吗(目录、资料都浮起之后,正文还要放得下 16 个字);放不下就提示改用底本层
+// 焦点落点:逗号分开的是先后次序——逐个试,头一个找到的就用。一条逗号选择器交给 querySelector 是按文档顺序返回的,
+// 浮着的侧栏打开时会先拿到排在前面的「实体」页签,而不是选中的那个。
+export function pickFirst(root, sel){
+	if(!root || !sel){ return null; }
+	return sel.split(/,\s*/).reduce((hit, one)=>hit || root.querySelector(one), null);
+}
+
 export function compareFits(width, fontPx){
 	const w = width > 0 ? width : 1e6;
 	return w >= COMPARE_MIN_W + TEXT_CHROME + 16 * fontPx;
+}
+
+// 金线落在哪几页:主页(左边选区起头那一页)+ 跨页时别的页那几截,按页序
+export const goldPages = (gold)=>(gold ? [gold, ...(gold.parts || [])].sort((a, b)=>a.index - b.index) : []);
+// 正显示的这一页上要描哪几个字(不在这几页上 = null)
+export const goldRangesOn = (gold, viewId)=>{ const p = goldPages(gold).find((x)=>x.page === viewId); return p ? p.ranges : null; };
+
+// 对照栏顶上的金线说明:金线在正显示的这一页(或跨页的别的一截在这一页)照说;读者翻到了别的页,写明金线在哪一页、给「回到那一页」
+export function GoldNote({ gold, viewId, onBack }){
+	if(!gold){ return <p className="dianji-compare-note" role="status">底本这几页里没对上这一句(用字或分页与整理文不同),没画金线</p>; }
+	const seq = goldPages(gold);
+	const pos = seq.findIndex((x)=>x.page === viewId);
+	if(pos >= 0){
+		const tail = seq.length > 1 ? `(这一句跨页,${pos > 0 ? `起头在${pageLabel(seq[0].page).long}` : `接着在${pageLabel(seq[1].page).long}`},这一页只描这一截)` : gold.partial ? '(这一句跨页,这一页只描到页边)' : '';
+		return <p className="dianji-compare-note" role="status">金线 = 左边选中的这句在底本里的位置{tail}</p>;
+	}
+	return (
+		<p className="dianji-compare-note is-away" role="status">
+			<span>左边选中的这句在底本{pageLabel(gold.page).long},不在这一页</span>
+			<button type="button" className="dianji-link" onClick={()=>onBack(gold.page)}>回到那一页</button>
+		</p>
+	);
 }
 
 // 顶上「在哪」:书名 › 卷名 › 当前篇名
@@ -145,14 +194,14 @@ function useStableFn(fn){
 const BlockViewMemo = React.memo(BlockView);
 const VERTICAL_HINTED = { shown: false };   // 本次打开软件里说过竖排键位了
 
-export default function DianJiReader({ bookId, mine, chapter, highlight, width, layer, typo: typoIn, showParaNo = true, showPages = true, sideTab, zhupi = false, citeFormat = 'short', entities = true, catalogBook, onPrefs, onBack, backLabel = '书库', onChapter, onRecent, marks, onMarks, onSearchAll, onOpenBook, sidePanel = false, paraActs = 'hover', paraHint = false }){
+export default function DianJiReader({ bookId, mine, chapter, highlight, width, layer, typo: typoIn, showParaNo = true, showPages = true, sideTab, zhupi = false, meipi = true, citeFormat = 'short', entities = true, catalogBook, onPrefs, onBack, backLabel = '书库', onChapter, onRecent, marks, onMarks, onSearchAll, onOpenBook, sidePanel = false, paraActs = 'hover', paraHint = false }){
 	const [book, setBook] = React.useState(null);
 	const [localChapters, setLocalChapters] = React.useState(null);
 	const [data, setData] = React.useState(null);        // { idx, title, blocks, reading, base?, basePages?, outline, firstPage, layout }
 	const [err, setErr] = React.useState('');
 	const [busy, setBusy] = React.useState(false);
 	const [tocOpen, setTocOpen] = React.useState(false);
-	// 右栏开着与否:缺省收起(正文是主角),工具条「侧栏」开关切换并记住;窄窗口下开着就浮在正文上
+	// 右栏开着与否:工作台缺省开着(三栏常驻),工具条「侧栏」开关切换并记住;窄窗口下开着就浮在正文上
 	const [sideOpen, setSideOpen] = React.useState(!!sidePanel);
 	// 进书时焦点给正文(键盘接着就能 ↑↓ / 空格读;不掉到页面顶层);窗口窄、侧栏只能浮在正文上时,不按记住的「侧栏开着」一进来就盖住正文
 	const mountedRef = React.useRef(false);
@@ -165,6 +214,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	};
 	// 别处要把侧栏打开到某一页(看存回的 AI 解释):与点开关一样记住
 	const openSideAt = (tab)=>{ setTocOpen(false); setSideOpen(true); onPrefs({ sidePanel: true, ...(tab ? { sideTab: tab } : {}) }); };
+	const [claimsFocus, setClaimsFocus] = React.useState(0);   // 状态栏「本书断语」点了:笔记页换到本书、清掉筛选、滚到断语那一节(笔记页用完清零)
 	const [findOpen, setFindOpen] = React.useState(false);
 	const [findText, setFindText] = React.useState('');
 	const [findQueries, setFindQueries] = React.useState([]);
@@ -176,6 +226,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	const jumpPinRef = React.useRef(null);
 	jumpPinRef.current = jumpPin;
 	const curFracRef = React.useRef(0);                   // 读到那一块里的哪儿(0–0.9,十分之一一档;只记不重画 —— 长卷里每过十分之一段整卷重画一次太费)
+	const curExactRef = React.useRef(0);                  // 同上不取整(改排版重排后落回原处用)
 	const [midBlock, setMidBlock] = React.useState(0);   // 可见区四成高处那一块(专注模式只亮它)
 	const [pinPage, setPinPage] = React.useState('');     // 点了页边页码 = 对照右边先停在那一页(读的位置再变就跟着走)
 	const [readPage, setReadPage] = React.useState('');   // 正文区顶边落在原书哪一页(按段内换页处算,不只看段首)
@@ -220,6 +271,29 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 		keepPinRef.current = true;
 		return scrollToParagraph(el, box);
 	}, [vertical]);   // eslint-disable-line react-hooks/exhaustive-deps
+	// 竖排正文一列能排多高(天头眉批留多高按它定):滚动区高去掉上下内边距,再按版心上限(不含天头)封顶;走全站统一入口,下一帧再量
+	const [boxH, setBoxH] = React.useState(0);
+	React.useEffect(()=>{
+		const box = textRef.current;
+		if(!box || !vertical){ return undefined; }
+		const measure = ()=>{
+			const px = (v)=>parseFloat(v) || 0;
+			const cs = window.getComputedStyle ? window.getComputedStyle(box) : null;
+			let h = box.clientHeight - (cs ? px(cs.paddingTop) + px(cs.paddingBottom) : 0);
+			const inner = box.querySelector('.dianji-text');
+			const ics = inner && window.getComputedStyle ? window.getComputedStyle(inner) : null;
+			const cap = ics ? px(ics.maxHeight) - px(box.style.getPropertyValue('--dj-mei-h')) : 0;
+			if(cap > 0){ h = Math.min(h, cap); }
+			setBoxH(Math.max(0, Math.round(h)));
+		};
+		measure();
+		const ro = createDeferredResizeObserver(measure);
+		if(!ro){ return undefined; }
+		ro.observe(box);
+		const inner = box.querySelector('.dianji-text');
+		if(inner){ ro.observe(inner); }
+		return ()=>ro.disconnect();
+	}, [vertical, data]);
 	// 正文字形(原文 / 简体 / 繁体):换字函数按需加载,到了再重画;只换显示,字位、检索、引用照原文
 	const [scriptConv, setScriptConv] = React.useState(null);
 	React.useEffect(()=>{
@@ -230,57 +304,34 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	}, [typo.scriptView]);
 	const fontPx = typo.fontPx;
 	const [focus, setFocus] = React.useState(false);       // 专注模式:收起目录、资料栏与阅读器工具栏,只剩版心
-	// 「Aa」排版面板(非模态浮层,WAI-ARIA APG Dialog 模式):打开 → 焦点进面板(先给当前选中的那档);Esc 关、焦点回「Aa」;
-	// Tab 走到面板头尾接回工具条(面板挂在页尾,不接的话 Tab 会跳出阅读器)
+	// 「Aa」排版面板:非模态浮层,走统一件 XQPopover(tabOut):打开 → 焦点进面板(先给顶上选中的那个分页,面板滚回顶);
+	// Esc 关、焦点回「Aa」;Tab 走到面板头尾接回工具条(面板挂在页尾,不接的话 Tab 会跳出阅读器);切到别的页签时这层不吞别页的 Esc
 	const [typeOpen, setTypeOpen] = React.useState(false);
 	const [termsOpen, setTermsOpen] = React.useState(false);   // 「我的词表」管理窗(从「Aa」或人名卡进)
 	const aaRef = React.useRef(null);
-	const typeBoxRef = React.useRef(null);
-	const closeType = React.useCallback((back)=>{
-		setTypeOpen(false);
-		const aa = aaRef.current;
-		if(!aa){ return; }
-		if(back === 'next'){
-			const bar = aa.closest('.dianji-reader-bar');
-			const all = bar ? [...bar.querySelectorAll('button:not([disabled]), [role="radio"], input:not([disabled])')].filter((x)=>x.offsetParent !== null) : [];
-			const nx = all[all.indexOf(aa) + 1];
-			(nx || aa).focus();
-		}else if(back){ aa.focus(); }
+	const typeInitialFocus = React.useCallback((pop)=>{
+		const scroller = pop.querySelector('.dianji-type-panel');
+		if(scroller){ scroller.scrollTop = 0; }
+		return pop.querySelector('[role="tab"][aria-selected="true"]');
 	}, []);
-	// 层的根认「Aa」按钮(在本页工具条里):切到别的页签时这层看不见、不吞别页的 Esc(面板本身挂在页尾,看得见与否不能代表本页)
-	useEscapeClose(()=>closeType(true), typeOpen, aaRef);
-	React.useEffect(()=>{
-		if(!typeOpen){ return undefined; }
-		const id = setTimeout(()=>{
-			const box = typeBoxRef.current;
-			if(!box || box.contains(document.activeElement)){ return; }
-			// 焦点给顶上选中的那个分页(面板第一个可停的控件):不把面板滚走,顶上一行始终看得见
-			const el = box.querySelector('[role="tab"][aria-selected="true"]') || box.querySelector('button:not([disabled]), input:not([disabled]), [role="slider"], [tabindex="0"]');
-			if(el && el.focus){ try { el.focus({ preventScroll: true }); } catch(e){ el.focus(); } }
-			const scroller = box.querySelector('.dianji-type-panel');
-			if(scroller){ scroller.scrollTop = 0; }
-		}, 60);
-		return ()=>clearTimeout(id);
-	}, [typeOpen]);
-	const onTypeKey = (e)=>{
-		if(e.key !== 'Tab'){ return; }
-		const box = typeBoxRef.current;
-		if(!box){ return; }
-		// 面板三页叠在一格里,不在看的两页 visibility:hidden(仍有 offsetParent):那些控件不算停顿
-		const items = [...box.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), [role="slider"], [role="switch"], [tabindex="0"], a[href]')].filter((x)=>x.offsetParent !== null && x.tabIndex >= 0 && !x.closest('[aria-hidden="true"]'));
-		if(!items.length){ return; }
-		const at = items.indexOf(document.activeElement);
-		if(e.shiftKey && at <= 0){ e.preventDefault(); closeType(true); }
-		else if(!e.shiftKey && at === items.length - 1){ e.preventDefault(); closeType('next'); }
-	};
 	const [focusDim, setFocusDim] = React.useState(true);  // 专注时读着的那一段亮、其余淡一档
 	const getTextRoot = React.useCallback(()=>textRef.current, []);
 	const dock = readerDocking(width, fontPx, wantLayer === 'both');
+	// 宽度要等量到(头一帧可能还是 0,按「够宽」算会停靠)才判:进书那一刻侧栏只能浮着,就先收起
 	React.useEffect(()=>{
-		if(mountedRef.current){ return; }
+		if(mountedRef.current || !(width > 0)){ return; }
 		mountedRef.current = true;
 		if(!dock.side){ setSideOpen(false); }
-	}, []);   // eslint-disable-line react-hooks/exhaustive-deps
+	}, [width]);   // eslint-disable-line react-hooks/exhaustive-deps
+	// 读着读着侧栏从停靠变成只能浮着(换到「对照」多出一栏、窗口拉窄、字号放大):先收起,不盖住正文与对照栏(记住的「开着」不动);
+	// 又放得下停靠了:照记住的开合恢复
+	const dockSideRef = React.useRef(dock.side);
+	React.useEffect(()=>{
+		const was = dockSideRef.current;
+		dockSideRef.current = dock.side;
+		if(!mountedRef.current || was === dock.side){ return; }
+		setSideOpen(dock.side ? !!sidePanel : false);
+	}, [dock.side]);   // eslint-disable-line react-hooks/exhaustive-deps
 
 	// 书目信息(内置:向后端取;自己的:读资料库那条并在本机分卷)
 	const loadBook = React.useCallback(()=>{
@@ -333,7 +384,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 			return;
 		}
 		setBusy(true);
-		fetchDianjiChapter(book.id, idx, wantLayer === 'reading' ? 'reading' : 'both').then((d)=>{ if(mySeq !== chapterSeq.current){ return; } setData(d); setBusy(false); })
+		fetchDianjiChapter(book.id, idx, wantLayer === 'reading' ? 'reading' : 'both').then((d)=>{ if(mySeq !== chapterSeq.current){ return; } setData(uniquePageKeys(d)); setBusy(false); })
 			.catch((e)=>{ if(mySeq !== chapterSeq.current){ return; } setData(null); setErr(dianjiErrorText(e)); setBusy(false); });
 	}, [book, idx, mine, localChapters, wantLayer]);
 	React.useEffect(()=>{ loadChapter(); }, [loadChapter]);
@@ -356,7 +407,9 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	const entIndex = useEntityIndex(entities);
 	const entsByPara = React.useMemo(()=>(entIndex.matcher ? chapterEntities(notesApi.texts, blocks.map((b)=>b.k === 'h'), entIndex.matcher, entIndex.books, blocks.map(inlineBounds)) : []), [entIndex, notesApi.texts, blocks]);
 	const [ent, setEnt] = React.useState(null);
-	const openEntity = (key)=>{ const [p] = `${key}`.split(':'); const hit = (entsByPara[Number(p)] || []).find((x)=>`${p}:${x.start}` === key); if(hit){ setSel(null); clearSelection(); setEnt(hit); } };
+	const openEntity = (key)=>{ const [p] = `${key}`.split(':'); const hit = (entsByPara[Number(p)] || []).find((x)=>`${p}:${x.start}` === key); if(hit){ setSel(null); clearSelection(); setEnt({ ...hit, key }); } };
+	// 右栏「实体」页:本卷标出的词一览(一词一行)
+	const entityRows = React.useMemo(()=>chapterEntityList(entsByPara), [entsByPara]);
 	// 反向链接:这一卷每段被引进 AI 分析几次(引文资料)+ 存回的 AI 解释(批注里带 ai 的)
 	const [citeRecs, setCiteRecs] = React.useState({});
 	const [citeMoved, setCiteMoved] = React.useState({});   // 书库重建后按原文找回到别处的引文定位键
@@ -366,6 +419,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 		const mySeq = (citeSeq.current += 1);
 		listChapterCiteRecs({ book: book.id, mine: !!mine, chapter: idx, texts: plainTexts }).then((r)=>{ if(mySeq === citeSeq.current){ setCiteRecs((r && r.byPara) || {}); setCiteMoved((r && r.movedKeys) || {}); } }).catch(()=>{});
 	}, [book, mine, idx, plainTexts]);
+	React.useEffect(()=>{ setCiteRecs({}); setCiteMoved({}); }, [book, mine, idx]);
 	React.useEffect(()=>{ reloadCiteRecs(); }, [reloadCiteRecs, cited]);
 	// 断语验证:从这一卷哪几段起过验证(锚点按原文找回位置),段旁标出最近一次的结论
 	const [verifyClaims, setVerifyClaims] = React.useState(()=>listClaims());
@@ -382,6 +436,9 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 		});
 		return m;
 	}, [verifyClaims, book, mine, idx, notesApi.texts]);
+	// 这本书起过的断语(右栏「笔记」里列出、底边状态栏写条数):按卷、卷内按原句锚点的先后
+	const bookClaims = React.useMemo(()=>(book ? verifyClaims.filter((c)=>c && c.source && c.source.book === book.id && !!c.source.mine === !!mine)
+		.sort((a, b)=>((a.source.chapter || 0) - (b.source.chapter || 0)) || (((a.source.anchor && a.source.anchor.para) || 0) - ((b.source.anchor && b.source.anchor.para) || 0))) : []), [verifyClaims, book, mine]);
 	React.useEffect(()=>{ setSel(null); setEnt(null); }, [bookId, idx, wantLayer]);
 	React.useEffect(()=>{ if(sel){ setEnt(null); } }, [sel]);
 	const headRefBlock = jumpPin !== null ? jumpPin : curBlock;
@@ -515,6 +572,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 			// 读到这一段里的哪儿(只记十分之一一档:长段里停在中间,重开回到那里;档位变了才重画)
 			const top0 = offsetTopWithin(els[ans], box);
 			const sz = sizeAlong(els[ans], box);
+			curExactRef.current = top0 !== null && sz > 0 ? Math.max(0, (y - top0) / sz) : 0;
 			const fr = top0 !== null && sz > 0 ? Math.max(0, Math.min(0.9, Math.floor(((y - top0) / sz) * 10 + 1e-6) / 10)) : 0;
 			if(fr !== curFracRef.current){ curFracRef.current = fr; writePosSoon(); }
 			const y2 = scrollPosOf(box) + viewLenOf(box) * 0.4;
@@ -630,7 +688,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 			else if(e.key === 'ArrowRight'){ if(viewingScan){ const sc = scanBook ? bookScans[idx] : collation[scanVol]; const n = Math.max(1, Number(sc && sc.pages) || 1); setScanPage((x)=>Math.min(n, x + 1)); }else{ go(idx + 1); } }
 			// Esc 后开先关:选中工具条 → 人名书名小卡 → 查找条 → 浮出的目录 / 侧栏 → 专注模式;都收了只收起顶上的提示条。
 			// Esc 不离开这本书(macOS 惯例:Esc 是取消 / 关掉弹出物;后退是 ⌘[ 与「返回」按钮)
-			else if(e.key === 'Escape'){ if(sel){ closeSel(); }else if(ent){ setEnt(null); }else if(findOpen){ closeFind(); }else if((tocOpen && !dock.toc) || (sideOpen && !dock.side)){ setTocOpen(false); setSideOpen(false); }else if(focus){ setFocus(false); }else{ message.destroy(); } }
+			else if(e.key === 'Escape'){ if(sel){ closeSel(); }else if(ent){ setEnt(null); }else if(findOpen){ closeFind(); }else if(!focus && ((tocOpen && !dock.toc) || (sideOpen && !dock.side))){ setTocOpen(false); setSideOpen(false); }else if(focus){ setFocus(false); }else{ message.destroy(); } }
 		};
 		window.addEventListener('keydown', onKey);
 		return ()=>window.removeEventListener('keydown', onKey);
@@ -644,14 +702,14 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 		focusPrev.current = { focus, toc: tocOpen, side: sideOpen };
 		const root = textRef.current && textRef.current.closest ? textRef.current.closest('.dianji-reader') : null;
 		if(!root){ return undefined; }
-		const pick = (sel)=>root.querySelector(sel);
+		const pick = (sel)=>pickFirst(root, sel);
 		const go = (el)=>{ if(el && el.focus){ try{ el.focus({ preventScroll: true }); }catch(e){ el.focus(); } } };
 		const id = setTimeout(()=>{
 			if(focus && !was.focus){ go(textRef.current); return; }
 			if(!focus && was.focus){ go(pick('.dianji-reader-bar button[aria-label="专注阅读"]')); return; }
 			if(tocOpen && !was.toc && !dock.toc){ go(pick('.dianji-reader-toc input, .dianji-reader-toc button')); return; }
 			if(!tocOpen && was.toc && !dock.toc && root.contains(document.activeElement) === false){ go(pick('.dianji-reader-bar button[aria-label="目录"]')); return; }
-			if(sideOpen && !was.side && !dock.side){ go(pick('.dianji-reader-side .xq-segmented input:checked, .dianji-reader-side button')); return; }
+			if(sideOpen && !was.side && !dock.side){ go(pick('.dianji-reader-side [role="tab"][aria-selected="true"], .dianji-reader-side button')); return; }
 			if(!sideOpen && was.side && !dock.side && root.contains(document.activeElement) === false){ go(pick('.dianji-reader-bar button[aria-label^="侧栏"]')); }
 		}, 0);
 		return ()=>clearTimeout(id);
@@ -730,21 +788,12 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	}, [allBookNotes, noteParaOf, idx]);
 	const aiNotesAt = (i)=>aiNotesByPara[i] || NONE;
 	const openClaim = (id)=>{ const ui = getWorkspaceUi() || {}; requestOpenClaim(id, typeof ui.navigate === 'function' ? (k)=>ui.navigate(k) : null); };
-	// 验证这句:用选中的原句起一条断语(带出处与锚点),切到「验证」页补判据
+	// 验证这句:用选中的原句起一条断语(带出处与锚点),切到「验证」页补判据;同一处原文已有断语就打开那条(与笔记卡「拿去验证」同一条路)
 	const verifySel = ()=>{
 		if(!sel || !book){ return; }
 		const s0 = sel;
 		const source = { book: book.id, mine: !!mine, chapter: idx, title: book.title, chapterTitle, page: pageOf(s0.para, s0.start), anchor: makeAnchor(notesApi.texts[s0.para], s0.para, s0.start, s0.end) };
-		// 这一句已经起过断语:打开那一条(不重复建)
-		const had = findClaimFromSource(source, s0.text);
-		if(had){ setSel(null); clearSelection(); message.info('这一句已经有断语了,打开那一条'); openClaim(had.id); return; }
-		const claim = draftFromQuote({ quote: s0.text, source });
-		const r = saveClaim({ title: claim.title, claim, source, quote: s0.text });
-		if(r.full){ message.warning(`断语库已满 ${VERIFY_CLAIMS_MAX} 条:先到「验证」页删掉一些`); return; }
-		if(!r.ok || !r.entry){ message.error('没能起断语:本机存储写不进(多半是磁盘空间不足,腾出空间后再试)'); return; }
-		setSel(null);
-		clearSelection();
-		openClaim(r.entry.id);
+		if(study.startClaim(source, s0.text, '', true, null, notesApi.texts).ok){ setSel(null); clearSelection(); }
 	};
 	// 选中的几个字加进读者词表(以后全书库读到都标)
 	const addTerm = ({ word, kind, note })=>{
@@ -831,8 +880,32 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	const noteCount = notesApi.bookNotes.length + bookMarks.length;
 	// ── 划线 / 批注 ──
 	const headOf = (para)=>{ let h = -1; headIdx.forEach((i)=>{ if(i <= para){ h = i; } }); return h >= 0 ? blockPlain(blocks[h]) : ''; };
-	const pageOf = (para, at)=>(mine ? '' : pageAtOffset(blocks[para], pagesOf[para], at));
+	const pageKeyOf = (para, at)=>(mine ? '' : pageAtOffset(blocks[para], pagesOf[para], at));
+	const pageOf = (para, at)=>pageIdOf(pageKeyOf(para, at));
+	// 对照的「金线」:左边选中的那句在底本里的位置 —— 底本翻到那一页(按行款转录的书)或滚到那一段(来源原段落),描金;对不上就不画、照实说
+	// 对照栏没摆出来(专注 / 窗口窄)时不算:不然右边看不见的底本也会翻页,底边状态栏的「原书第几叶」跟着变
+	const compareShown = !focus && wantLayer === 'both' && compareFits(width, fontPx);
+	const goldText = compareShown && sel && sel.text && data && data.idx === idx && !scanBook ? sel.text : '';
+	const goldSel = goldText ? `${sel.seq || 0}:${sel.para}:${sel.start}:${sel.end}` : '';
+	const gold = React.useMemo(()=>{
+		if(!goldText || !data){ return null; }
+		if(Array.isArray(data.basePages)){
+			return locateInFolios(data.basePages, pageKeyOf(sel.para, sel.start), goldText, unitsIntoPage(blocks, sel.para, sel.start));
+		}
+		// 同一句底本几段都有时按前后文挑:把左边这一段里选区前后的原文一起交过去
+		const src = `${notesApi.texts[sel.para] || ''}`;
+		const around = { before: src.slice(0, sel.start), after: src.slice(sel.end) };
+		return locateInParagraphs(data.base, paraByRatio(notesApi.texts, sel.para, sel.start, data.base), goldText, contentKeys(around.before).length, around);
+	}, [goldSel, data]);   // eslint-disable-line react-hooks/exhaustive-deps
+	React.useEffect(()=>{ if(gold && gold.page){ setPinPage(gold.page); } }, [gold]);
+	React.useEffect(()=>{
+		const cmp = compareRef.current;
+		const m = gold && cmp ? cmp.querySelector('.dianji-folio-mark') : null;
+		// 底本页里先横向滚到那一列,再把对照栏竖向滚到看得见(窗口矮、金线在列的下半截时)
+		if(m){ revealInScroller(m, cmp.parentElement, { chain: true }); }
+	}, [gold, pinPage]);
 	const citeSrc = (para, at)=>({ ...citeBase, head: headOf(para), edition: book ? book.edition : '', page: pageOf(para, at), license: book && book.source ? book.source.license : '' });
+	const study = useNoteStudy({ book, mine, idx, ready: !!data && data.idx === idx, chapterTitle, notesApi, blocks, nums, plainTexts, localChapters, verifyClaims, citeBase, citeSrc, citeFormat, openClaim });
 	const selNote = sel ? (sel.noteId ? notesApi.bookNotes.find((n)=>n.id === sel.noteId) : null) || null : null;
 	// 选中工具条摆在哪:选区(或那条划线 / 那一段)在正文滚动区里的位置。量的是屏幕坐标(缩放后的视觉 px),
 	// 经全站单一出口 pointerLocalRatio 折回布局 px,再加上滚动区自己的滚动量 —— 工具条挂在滚动区里,跟着正文一起滚
@@ -861,7 +934,8 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	};
 	// 工具条的量法记下来:侧栏开合、改字号、窗口变宽窄后正文重排,按同一量法再量一次(不停在旧坐标上)
 	const anchorSrcRef = React.useRef(null);
-	const placeSel = (next, measure)=>{ anchorSrcRef.current = measure || null; setSel(next ? { ...next, anchor: measure ? anchorFrom(measure()) : null } : null); };
+	const selSeqRef = React.useRef(0);
+	const placeSel = (next, measure)=>{ anchorSrcRef.current = measure || null; setSel(next ? { ...next, seq: (selSeqRef.current += 1), anchor: measure ? anchorFrom(measure()) : null } : null); };
 	React.useEffect(()=>{
 		const box = textRef.current;
 		// 走全站统一入口(回调挪到下一帧、同帧多次通知合并):工具条重定位不与这一帧的排版回环
@@ -940,17 +1014,18 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 		if(!sel || !book){ return; }
 		const s0 = sel;
 		const anchor = makeAnchor(notesApi.texts[s0.para], s0.para, s0.start, s0.end);
-		const no = nums[s0.para] || s0.para + 1;
+		const no = nums[s0.para] || 0;   // 篇名 / 题署不编号:写「篇名」「题署」,不拿块序冒充段号
+		const lab = blockLabel(blocks[s0.para], no);
 		const noteAnchor = { book: book.id, mine: !!mine, chapter: idx, title: book.title, chapterTitle, page: pageOf(s0.para, s0.start), anchor, paraNo: no };
 		try{
 			const r = await citeToAiAnalysis({
 				key: citeKeyOf({ book: book.id, mine, chapter: idx, from: s0.para, to: s0.para, span: [s0.start, s0.end] }),
-				name: citationName({ title: book.title, chapterTitle: `${chapterTitle} 第 ${no} 段` }),
-				text: `${buildCitationText({ ...citeBase, paragraphs: [blockPlain(blocks[s0.para])], from: no - 1 })}\n\n【问到的是这几个字】「${s0.text}」`,
+				name: citationName({ title: book.title, chapterTitle: `${chapterTitle} ${lab}` }),
+				text: `${buildCitationText({ ...citeBase, paragraphs: [blockPlain(blocks[s0.para])], ...(no > 0 ? { from: no - 1 } : {}) })}\n\n【问到的是这几个字】「${s0.text}」`,
 				noteAnchor,
 				citeSrc: citeSrc(s0.para, s0.start),
 			});
-			const quote = `「${s0.text}」〔典${r.citeNo}〕(《${book.title}》${chapterTitle} 第 ${no} 段)`;
+			const quote = `「${s0.text}」〔典${r.citeNo}〕(《${book.title}》${chapterTitle} ${lab})`;
 			const q = DIANJI_ASK_QUESTIONS.find((x)=>x.key === qkey);
 			const ui = getWorkspaceUi() || {};
 			// 存引文那一下里读者又选了别处:不收掉新的选区
@@ -972,10 +1047,42 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	};
 	// 批注现在在页边第几段:本卷的按原文找回的位置现算;别的卷用记下时的段号
 	const paraNoOf = (n)=>{ if(n.chapter === idx){ const p = notesApi.paraOf(n.id); if(p !== null && p !== undefined && nums[p]){ return nums[p]; } } return n.paraNo || 0; };
-	const exportNotes = async (list, mk)=>{
+	// 右栏「实体」点了一个词 / 「引用」点了一段:跳到那里(词还要打开它的小卡 —— 与在正文里点那个词是同一张卡)。
+	// 侧栏浮在正文上时先收起;底本层没有整理文:先换回阅读层,画出来以后再跳
+	const [pendingJump, setPendingJump] = React.useState(null);   // { ent } 或 { para }
+	const jumpInText = (j)=>{
+		if(switching){ return; }
+		setSideOpen(dock.side ? sideOpen : false);
+		if(wantLayer === 'base'){ setPendingJump({ ...j, after: data }); onPrefs({ layer: 'reading' }); return; }
+		const box = textRef.current;
+		if(j.ent){
+			const p = Number(`${j.ent}`.split(':')[0]);
+			openEntity(j.ent);
+			setTimeout(()=>scrollToParagraph(box && box.querySelector(`[data-p="${p}"]`), box, box && box.querySelector(`[data-ent="${j.ent}"]`)), 0);
+			return;
+		}
+		setHlLocal({ paragraph: j.para, queries: [] });
+		setTimeout(()=>scrollToParagraph(box && box.querySelector(`[data-p="${j.para}"]`), box), 0);
+	};
+	const jumpInTextLatest = useStableFn(jumpInText);
+	React.useEffect(()=>{
+		if(!pendingJump || wantLayer === 'base' || !data || busy || data === pendingJump.after || data.idx !== idx){ return; }
+		const j = pendingJump;
+		setPendingJump(null);
+		jumpInTextLatest(j);
+	}, [pendingJump, wantLayer, data, busy, idx, jumpInTextLatest]);
+	const citations = React.useMemo(()=>chapterCitationList(citeRecs, nums), [citeRecs, nums]);
+	// 读着的那一段(正文区顶上那一块;篇名、署名不算 —— 往后找第一段正文):状态栏写它的段号,「引用」页按它写出处样子
+	const readPara = (()=>{ for(let i = Math.max(0, curBlock); i < blocks.length; i += 1){ const b = blocks[i]; if(b.k !== 'h' && b.k !== 'by' && b.k !== 'f' && nums[i]){ return i; } } return -1; })();
+	const citePreview = sideOpen && sideTab === 'cite' && book && readPara >= 0 ? (()=>{
+		const t = Array.from(blockPlain(blocks[readPara]));
+		return quoteWithCitation(t.length > 24 ? `${t.slice(0, 24).join('')}…` : t.join(''), citeSrc(readPara, 0), citeFormat);
+	})() : '';
+	// 导出哪些写在文件名与标题里:本卷(卷名)/ 本书 / 筛出的 —— 不悄悄只导出一卷却叫「某书-笔记」
+	const exportNotes = async (list, mk, meta)=>{
 		const rows = (list || []).map((n)=>({ ...n, paraNo: paraNoOf(n) }));
-		const name = `${(book ? book.title : '典籍').replace(/[\\/:*?"<>|]/g, '')}-笔记.md`;
-		const r = await downloadTextFile(name, notesToMarkdown(rows, { title: `《${book ? book.title : ''}》笔记`, marks: mk }), 'text/markdown;charset=utf-8');
+		const { name, title: docTitle } = notesExportNaming(book, idx, data && data.idx === idx ? chapterTitle : '', meta && meta.scope);
+		const r = await downloadTextFile(name, notesToMarkdown(rows, { title: docTitle, marks: mk }), 'text/markdown;charset=utf-8');
 		const d = describeSaveResult(r, `已导出 ${rows.length} 条批注${mk && mk.length ? `、${mk.length} 段收藏` : ''}`);
 		message[d.type](d.text);
 	};
@@ -985,11 +1092,55 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 	const activeNoteId = sel ? sel.noteId : '';
 	// 键盘「选中整段」时系统选区已清掉(正文不可编辑):给这一段铺一层选区底色,工具条开着时看得出选的是哪段(鼠标划选的照常用系统选区)
 	const selWholePara = sel && sel.viaKey && !sel.noteId ? sel.para : -1;
+	const [meiHot, setMeiHot] = React.useState('');   // 停在哪条眉批上:被批的字加框
 	const hlByPara = React.useMemo(()=>{
 		const m = {};
-		Object.keys(notesApi.byPara).forEach((k)=>{ m[k] = notesApi.byPara[k].map((h)=>(activeNoteId && activeNoteId === h.id ? { ...h, active: true } : h)); });
+		Object.keys(notesApi.byPara).forEach((k)=>{
+			const list = notesApi.byPara[k];
+			const touched = list.some((h)=>(activeNoteId && h.id === activeNoteId) || (meiHot && h.id === meiHot));
+			m[k] = touched ? list.map((h)=>((activeNoteId && activeNoteId === h.id) || (meiHot && meiHot === h.id) ? { ...h, ...(activeNoteId === h.id ? { active: true } : {}), ...(meiHot === h.id ? { hot: true } : {}) } : h)) : list;
+		});
 		return m;
-	}, [notesApi.byPara, activeNoteId]);
+	}, [notesApi.byPara, activeNoteId, meiHot]);
+	// 竖排眉批:这一卷写了批注的划线(按正文先后);天头写得下几个字才画(否则照旧:划线 + 笔记页 + 开了朱批的写在字旁)
+	const meiItems = React.useMemo(()=>{
+		const out = [];
+		Object.keys(notesApi.byPara).map(Number).sort((a, b)=>a - b).forEach((k)=>{
+			notesApi.byPara[k].filter((h)=>`${h.note || ''}`.trim()).sort((a, b)=>a.start - b.start).forEach((h)=>out.push({ id: h.id, note: `${h.note}`.trim(), text: `${notesApi.texts[k] || ''}`.slice(h.start, h.end) }));
+		});
+		return out;
+	}, [notesApi.byPara, notesApi.texts]);
+	const meiBand = meiBandPx(fontPx, boxH);
+	const meiOn = vertical && meipi && wantLayer !== 'base' && meiItems.length > 0 && meiPerCol(fontPx, meiBand) >= MEI_MIN_CHARS && meiTextRoom(fontPx, boxH, meiBand) >= MEI_TEXT_MIN;
+	// 改排版(字号 / 行距 / 字体…)、天头眉批出来或收起(写下第一条批注 / 删掉最后一条 / 窗口变高变矮)、页码段号开合:正文重排后落回读到的那一处。
+	// 竖排的滚动量从右头量、是个绝对值,重排后不重落就停在别的段上;WebKit 也不做滚动锚定。横竖切换另有一处落回(落到段首),这里不管。
+	// 落一次后过一会儿再补两次(字体晚到又排一遍);期间读者自己滚了就不再补
+	const reflowSig = `${JSON.stringify({ ...typo, writing: '' })}|${meiOn ? meiBand : 0}|${showPages}|${showParaNo}|${entities}|${zhupi}`;
+	const reflowSigRef = React.useRef('');
+	React.useLayoutEffect(()=>{
+		const prev = reflowSigRef.current;
+		reflowSigRef.current = reflowSig;
+		const box = textRef.current;
+		if(!prev || prev === reflowSig || !box || !data || wantLayer === 'base' || scanBook){ return undefined; }
+		const para = curBlockRef.current;
+		const at = curExactRef.current;
+		let set = null;
+		let live = true;
+		const aim = ()=>{
+			if(!live){ return; }
+			if(set !== null && Math.abs(scrollPosOf(box) - set) > 2){ live = false; return; }
+			const el = box.querySelector(`[data-p="${para}"]`);
+			const top = el ? offsetTopWithin(el, box) : null;
+			if(top === null){ return; }
+			keepPinRef.current = true;
+			setScrollPos(box, top + at * sizeAlong(el, box) - 32);
+			set = scrollPosOf(box);
+		};
+		aim();
+		const timers = [setTimeout(aim, 60), setTimeout(aim, 240)];
+		if(typeof document !== 'undefined' && document.fonts && document.fonts.ready){ document.fonts.ready.then(aim); }
+		return ()=>{ live = false; timers.forEach(clearTimeout); };
+	}, [reflowSig]);   // eslint-disable-line react-hooks/exhaustive-deps
 	const entPropsByPara = React.useMemo(()=>entsByPara.map((list, i)=>(list || []).map((x)=>({ start: x.start, end: x.end, kind: x.ent.kind, key: `${i}:${x.start}`, label: x.ent.label }))), [entsByPara]);
 	const onNoteStable = useStableFn(openNoteAt);
 	const onEntityStable = useStableFn(openEntity);
@@ -1021,7 +1172,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 							{showParaNo && nums[i] ? <span className="dianji-pno" aria-hidden="true">{nums[i]}</span> : null}
 							{pb0 && !mine ? <PageMark id={pb0} onPage={onPage} hidden={!showPages} gutter /> : null}
 						</div>
-						<div className="dianji-p-body"><BlockViewMemo block={b} queries={finding ? findQueries : hq} current={finding ? currentHitOf(i) : -1} onPage={!mine ? onPage : null} showPages={showPages && !mine} highlights={hlByPara[i] || NONE} zhupi={zhupi} onNote={onNoteStable}
+						<div className="dianji-p-body"><BlockViewMemo block={b} queries={finding ? findQueries : hq} current={finding ? currentHitOf(i) : -1} onPage={!mine ? onPage : null} showPages={showPages && !mine} highlights={hlByPara[i] || NONE} zhupi={zhupi && !meiOn} onNote={onNoteStable}
 							entities={entPropsByPara[i] || NONE} onEntity={onEntityStable} view={scriptConv} figureBook={!mine ? bookId : undefined} /></div>
 						{actable ? (
 							<DianJiParaActs no={nums[i]} cited={!!citedKeyAt(i)} marked={isMarked(i)} cites={citeRecs[i] || []} aiNotes={aiNotesAt(i)} claims={verifyByPara[i] || []} claimVerdictOf={claimVerdict} claimTextOf={claimVerdictText}
@@ -1058,19 +1209,17 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 						{dock.toc ? null : <XQButton className={`dianji-tb${tocOpen ? ' is-on' : ''}`} onClick={()=>{ setSideOpen(false); setTocOpen((v)=>!v); }} aria-expanded={tocOpen} aria-label="目录" title="目录"><XQIcon name="list" /></XQButton>}
 						{scanBook ? null : <XQButton className={`dianji-tb${findOpen ? ' is-on' : ''}`} onClick={()=>(findOpen ? closeFind() : openFind())} aria-expanded={findOpen} aria-label="在这一卷里查找" title="在这一卷里查找(⌘F)"><XQIcon name="search" /></XQButton>}
 						{scanBook ? null : (
-							<Popover trigger="click" open={typeOpen} onOpenChange={setTypeOpen} placement="bottomRight" overlayClassName="dianji-display-pop" content={(
-								<div ref={typeBoxRef} role="dialog" aria-label="排版与显示" onKeyDown={onTypeKey}>
-									<DianJiTypePanel typo={typo} onPrefs={onPrefs} getRoot={getTextRoot} mine={mine} readingLayer={wantLayer !== 'base' && !scanBook} showParaNo={showParaNo} showPages={showPages} zhupi={zhupi} citeFormat={citeFormat} entities={entities} userTerms={entIndex.user} paraActs={paraActs} onManageTerms={()=>{ closeType(false); setTermsOpen(true); }} />
-								</div>
+							<XQPopover open={typeOpen} onOpenChange={setTypeOpen} ariaLabel="排版与显示" tabOut initialFocus={typeInitialFocus} placement="bottomRight" overlayClassName="dianji-display-pop" content={(
+								<DianJiTypePanel typo={typo} onPrefs={onPrefs} getRoot={getTextRoot} mine={mine} readingLayer={wantLayer !== 'base' && !scanBook} showParaNo={showParaNo} showPages={showPages} zhupi={zhupi} meipi={meipi} citeFormat={citeFormat} entities={entities} userTerms={entIndex.user} paraActs={paraActs} onManageTerms={()=>{ setTypeOpen(false); setTermsOpen(true); }} />
 							)}>
-								<XQButton ref={aaRef} className={`dianji-tb is-text${typeOpen ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={typeOpen} aria-label="Aa 排版与显示" title="排版与显示:字体、字号、底色、字形、行距与版心、看清度,以及段号页码、朱批、人名标注、出处写法">Aa</XQButton>
-							</Popover>
+								<XQButton ref={aaRef} className={`dianji-tb is-text${typeOpen ? ' is-on' : ''}`} aria-label="Aa 排版与显示" title="排版与显示:字体、字号、底色、字形、行距与版心、看清度,以及段号页码、朱批、人名标注、出处写法">Aa</XQButton>
+							</XQPopover>
 						)}
 						{/* 横 / 竖排放在工具条上:它改变方向键与滚轮的意思,状态要一眼看得见(可用性启发式第 1 条);底本层 / 影印本照原书,不给 */}
 						{/* 底本层里竖排不起作用:按钮照样占位、置灰说明(卸掉的话右对齐的工具条整体右跳,刚点的按钮不在鼠标下了) */}
 						{scanBook ? null : wantLayer === 'base' ? <XQButton className="dianji-tb is-text" disabled aria-pressed={false} title="底本层照原书版式(本就竖排);竖排开关只在阅读层与对照里用">竖排</XQButton> : <XQButton className={`dianji-tb is-text${vertical ? ' is-on' : ''}`} aria-pressed={vertical} onClick={toggleVertical} title={vertical ?'竖排(自右向左一列列读):点一下换回横排。键盘 ← / PageDown / 空格往下读,→ / PageUp 往回,读到卷末再按 ← 进下一卷' : '竖排:按古籍原样自右向左一列列读'}>竖排</XQButton>}
-						{scanBook ? null : <XQButton className="dianji-tb" onClick={()=>{ setFocus(true); setTocOpen(false); setSideOpen(false); }} aria-label="专注阅读" title="专注阅读:收起目录与侧栏,只留正文(Esc 退出)"><XQIcon name="focus" /></XQButton>}
-						<XQButton className={`dianji-tb${sideOpen ? ' is-on' : ''}`} onClick={toggleSide} aria-expanded={sideOpen} aria-label={`侧栏${noteCount ? `(这本书有 ${noteCount} 条笔记)` : ''}`} title={sideOpen ? '收起侧栏' : '打开侧栏:本书资料 · 书内检索 · 笔记'}><XQIcon name="sidebar" />{!sideOpen && noteCount ? <span className="dianji-tb-badge" aria-hidden="true">{noteCount > 99 ? '99+' : noteCount}</span> : null}</XQButton>
+						{scanBook ? null : <XQButton className="dianji-tb" onClick={()=>{ setFocus(true); setTocOpen(false); if(!dock.side){ setSideOpen(false); } }} aria-label="专注阅读" title="专注阅读:收起目录与侧栏,只留正文(Esc 退出)"><XQIcon name="focus" /></XQButton>}
+						<XQButton className={`dianji-tb${sideOpen ? ' is-on' : ''}`} onClick={toggleSide} aria-expanded={sideOpen} aria-label={`侧栏${noteCount ? `(这本书有 ${noteCount} 条笔记)` : ''}`} title={sideOpen ? '收起侧栏' : '打开侧栏:实体 · 笔记 · 引用 · 书内检索 · 本书'}><XQIcon name="sidebar" />{!sideOpen && noteCount ? <span className="dianji-tb-badge" aria-hidden="true">{noteCount > 99 ? '99+' : noteCount}</span> : null}</XQButton>
 					</span>
 					<span className="dianji-tb-group" role="group" aria-label="翻卷">
 						<XQButton className="dianji-tb" disabled={idx <= 0} onClick={()=>go(idx - 1)} aria-label={`上一${unit}`} title={vertical ? `上一${unit}(在卷首按 →)` : `上一${unit}(←)`}><XQIcon name="prev" /></XQButton>
@@ -1096,7 +1245,7 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 							<XQButton size="small" className="dianji-findbar-btn is-close" onClick={closeFind} aria-label="关闭查找" title="关闭(Esc)"><XQIcon name="close" /></XQButton>
 						</div>
 					) : null}
-				<article className={`dianji-reader-text horosa-script-keep${wantLayer === 'base' ? ' is-base' : ''}${vertical ? ' is-vertical' : ''}${typo.justify ? '' : ' no-justify'}${typo.noteBoost ? ' note-boost' : ''}${focus && focusDim ? ' is-focus-dim' : ''}${switching ? ' is-switching' : ''}`} ref={textRef} tabIndex={0} aria-label={`${title} ${chapterTitle}`} aria-busy={switching || undefined} style={typographyStyle(typo)}>
+				<article className={`dianji-reader-text horosa-script-keep${wantLayer === 'base' ? ' is-base' : ''}${vertical ? ' is-vertical' : ''}${typo.justify ? '' : ' no-justify'}${typo.noteBoost ? ' note-boost' : ''}${focus && focusDim ? ' is-focus-dim' : ''}${switching ? ' is-switching' : ''}${meiOn ? ' has-mei' : ''}`} ref={textRef} tabIndex={0} aria-label={`${title} ${chapterTitle}`} aria-busy={switching || undefined} style={meiOn ? { ...typographyStyle(typo), '--dj-mei-h': `${meiBand}px` } : typographyStyle(typo)}>
 					{err ? <XQState status="error" title="这一卷没取到" error={err} onRetry={book ? loadChapter : loadBook} /> : null}
 					{!err && (!book || (busy && !data)) ? <XQState status="loading" title="正在取正文…" /> : null}
 					{switching ? <div className="dianji-switching" role="status">正在打开第 {idx + 1} {unit}…</div> : null}
@@ -1110,13 +1259,14 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 						<div className="dianji-text">
 							<h1 className="dianji-chapter-title">{data.title}<small>底本层 · {baseSrc === 'scan' && collation.length ? '对校影印本(原书扫描页,版本可能与转录所据不同)' : (hasPages ? '按原书行款竖排(转录文字,不是影印图)' : '来源原貌')}</small></h1>
 							{collation.length ? <div className="dianji-basesrc"><XQSegmented name="dianji-basesrc" aria-label="底本看哪一种" value={baseSrc} options={[{ value: 'text', label: '转录版式' }, { value: 'scan', label: `影印本 · ${collation.length} 册` }]} onChange={(e)=>setBaseSrc(e.target.value)} /></div> : null}
-							{baseSrc === 'scan' && collation.length ? <DianJiScan scans={collation} vol={scanVol} onVol={setScanVol} page={scanPage} onPage={setScanPage} title={title} /> : <DianJiFolios data={data} activePage={pinPage} onRef={(id, el)=>{ folioRefs.current[id] = el; }} />}
+							{baseSrc === 'scan' && collation.length ? <DianJiScan scans={collation} vol={scanVol} onVol={setScanVol} page={scanPage} onPage={setScanPage} title={title} /> : <DianJiFolios data={data} activePage={pinPage} onRef={(id, el)=>{ folioRefs.current[id] = el; }} figureBook={!mine ? bookId : undefined} />}
 						</div>
 					) : null}
 					{!err && data && !scanBook && wantLayer === 'both' && !compareFits(width, fontPx) ? (
 						<div className="dianji-inline-note" role="status">窗口太窄,放不下左右对照。<XQButton size="small" onClick={()=>onPrefs({ layer: 'base' })}>改看底本层</XQButton></div>
 					) : null}
 					{!err && data && !scanBook && wantLayer !== 'base' ? text : null}
+					{meiOn && !err && data && !scanBook ? <DianJiMeipi boxRef={textRef} items={meiItems} fs={fontPx} bandPx={meiBand} onOpen={onNoteStable} onHot={setMeiHot} relayout={`${data.idx}|${blocks.length}|${JSON.stringify(typo)}|${showPages}|${showParaNo}|${entities}|${sideOpen}|${focus}`} /> : null}
 					{sel && book && wantLayer !== 'base' ? (
 						<DianJiSelectBar text={sel.text} draftKey={sel.noteId ? `n:${sel.noteId}` : `${mine ? 'm' : 'b'}:${book ? book.id : bookId}:${idx}:${sel.para}:${sel.start}-${sel.end}`} clipped={!!sel.clipped && !selNote} existing={selNote} anchor={sel.anchor || null} onColor={(c)=>upsertSel({ color: c })} onSaveNote={(x)=>upsertSel(x)} onCopy={copySel} onAsk={askAi} onVerify={verifySel} onAddTerm={addTerm} autoFocus={!!sel.viaKey}
 							onDelete={selNote ? ()=>removeNote(selNote) : null} onClose={closeSel} />
@@ -1147,23 +1297,36 @@ export default function DianJiReader({ bookId, mine, chapter, highlight, width, 
 									<span role="status">底本 · {pageLabel(viewFolio.id).long}</span>
 									<XQButton size="small" disabled={folioIdx >= data.basePages.length - 1} onClick={()=>setPinPage(data.basePages[folioIdx + 1].id)} aria-label="底本后一页">›</XQButton>
 								</div>
-								<div className="dianji-compare-scroll"><Folio page={viewFolio} chapterTitle={data.title} active /></div>
+								{goldText ? <GoldNote gold={gold} viewId={viewFolio.id} onBack={(id)=>setPinPage(id)} /> : null}
+								<div className="dianji-compare-scroll" ref={compareRef}><Folio page={viewFolio} chapterTitle={data.title} active mark={goldRangesOn(gold, viewFolio.id)} /></div>
 							</React.Fragment>
 						) : (
 							<React.Fragment>
 								<div className="dianji-compare-bar"><span>底本 · 来源原貌(随左边滚动)</span></div>
-								<div className="dianji-compare-scroll" ref={compareRef}><DianJiFolios data={data} /></div>
+								{goldText ? <p className="dianji-compare-note" role="status">{gold ? `金线 = 左边选中的这句在来源原段落里的位置${gold.parts && gold.parts.length ? '(来源里这句跨段,各段各描一截)' : ''}` : '来源原段落里没对上这一整句(用字或分段与整理文不同),没画金线'}</p> : null}
+								<div className="dianji-compare-scroll" ref={compareRef}><DianJiFolios data={data} mark={gold && !Array.isArray(data.basePages) ? gold : null} figureBook={!mine ? bookId : undefined} /></div>
 							</React.Fragment>
 						)}
 					</section>
 				) : null}
 				{focus || !sideOpen || !book ? null : (
-					<DianJiSide book={book} mine={mine} tab={sideTab} onTab={(t)=>onPrefs({ sideTab: t })} float={!dock.side} chapterTitle={chapterTitle}
-						wholeCited={!!cited[citeKey()]} onCiteWhole={()=>cite()} citeDisabled={!blocks.length} bookMarks={bookMarks}
-						notesPanel={{ notes: notesApi.bookNotes, chapter: idx, lost: notesApi.lost, moved: notesApi.moved, paraNoOf, activeId: sel ? sel.noteId : '', onOpen: jumpToNote, onSave: (n)=>{ const r = notesApi.save(n); if(!r.ok){ message.error('没能保存:本机存储写不进(多半是磁盘空间不足;打的字还在编辑框里)'); } return r; }, onRemove: removeNote, onExport: exportNotes, onSendToAi: async (list, mk)=>{ try{ const r = await sendNotesToAiAnalysis(list, { title: `《${book.title}》笔记`, marks: mk || [] }); message.success(`已加入 AI 分析的参考(现在共 ${r.total} 项)`); }catch(e){ message.error(citeErrorText(e)); } } }}
+					<DianJiSide book={book} mine={mine} tab={sideTab} onTab={(t)=>onPrefs({ sideTab: t })} float={!dock.side} bookMarks={bookMarks}
+						entityPanel={{ rows: entityRows, enabled: !!entities, ready: !!entIndex.ready, activeKey: ent && !sel ? ent.key : '', onOpen: (key)=>jumpInText({ ent: key }), onEnable: ()=>onPrefs({ entities: true }) }}
+						citePanel={{ whole: !scanOnly, wholeCited: !!cited[citeKey()], onCiteWhole: ()=>cite(), citeDisabled: !blocks.length, citations, onOpenPara: (p)=>jumpInText({ para: p }),
+							citeFormat, onCiteFormat: (v)=>onPrefs({ citeFormat: v }), preview: citePreview }}
+						notesPanel={{ notes: notesApi.bookNotes, chapter: idx, lost: notesApi.lost, moved: notesApi.moved, paraNoOf, activeId: sel ? sel.noteId : '', onOpen: jumpToNote, onSave: (n)=>{ const r = notesApi.save(n); if(!r.ok){ message.error('没能保存:本机存储写不进(多半是磁盘空间不足;打的字还在编辑框里)'); } return r; }, onRemove: removeNote, onExport: exportNotes, study, claims: bookClaims, focusClaims: claimsFocus, onClaimsFocused: ()=>setClaimsFocus(0), onOpenPara: (p)=>jumpInText({ para: p }), onSendToAi: async (list, mk)=>{ try{ const r = await sendNotesToAiAnalysis(list, { title: `《${book.title}》笔记`, marks: mk || [] }); message.success(`已加入 AI 分析的参考(现在共 ${r.total} 项)`); }catch(e){ message.error(citeErrorText(e)); } } }}
 						onOpenMark={(m)=>{ setSideOpen(dock.side ? sideOpen : false); if(m.chapter !== idx){ onChapter(m.chapter, m.paragraph, m.queries, undefined, m.text); return; } const p = paraByText(m.paragraph, m.text); setHlLocal({ paragraph: p, queries: m.queries || [] }); const box = textRef.current; setTimeout(()=>scrollToParagraph(box && box.querySelector(`[data-p="${p}"]`), box), 0); }} />
 				)}
 			</div>
+			{focus || !book ? null : (
+				<DianJiStatusBar
+					where={[chapterTitle, wantLayer === 'base' ? '' : curHeadText, wantLayer !== 'base' && readPara >= 0 ? `第 ${nums[readPara]} 段` : ''].filter((x, i, a)=>x && a.indexOf(x) === i).join(' · ')}
+					page={scanBook ? `影印本第 ${scanPage} 页` : (!mine && wantLayer !== 'base' && viewPage ? `原书${pageLabel(viewPage).long}` : '')}
+					punct={scanBook ? null : readingLayoutOf(book, mine)}
+					source={book.source ? [book.source.name, book.source.license].filter(Boolean).join(' · ') : ''}
+					notes={noteCount} claims={bookClaims.length} cites={citations.length}
+					onNotes={()=>openSideAt('marks')} onClaims={()=>{ openSideAt('marks'); setClaimsFocus((x)=>x + 1); }} onCites={()=>openSideAt('cite')} />
+			)}
 		</div>
 	);
 }

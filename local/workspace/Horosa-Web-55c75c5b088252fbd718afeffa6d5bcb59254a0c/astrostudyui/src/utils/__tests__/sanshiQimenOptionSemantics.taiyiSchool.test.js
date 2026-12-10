@@ -19,6 +19,7 @@ jest.mock('../../components/taiyi/TaiYiCalc', ()=>{
 const TMS = require('../techniqueMountSettings');
 const { regenerateTaiyiSnapshot, regenerateSanshiUnifiedSnapshot } = require('../aiAnalysisContext/regenDivination');
 const { applyTaiyiSchool, TAIYI_SCHOOL_OPTIONS } = require('../../components/taiyi/core/taiyiSchool');
+const { deriveShiji } = require('../../components/taiyi/core/TaiYiCore');
 
 const RING16 = ['子', '丑', '艮', '寅', '卯', '辰', '巽', '巳', '午', '未', '坤', '申', '酉', '戌', '乾', '亥'];
 const ZHENG = ['子', '艮', '卯', '巽', '午', '坤', '酉', '乾'];
@@ -42,7 +43,11 @@ function suanOf(start, taiyi, addOne){
 	if(!ZHENG.includes(start)){ while(!ZHENG.includes(RING16[i])){ i = (i + 1) % 16; } extra = addOne ? 1 : 0; }
 	let k = ZHENG.indexOf(RING16[i]); let total = extra;
 	const stop = ZHENG.indexOf(taiyi);
-	for(let n = 0; n < 8; n += 1){ total += ZHENG_NUM[ZHENG[k]]; if((k + 1) % 8 === stop){ break; } k = (k + 1) % 8; }
+	// 目落太乙本宫取该宫数(立成表阳遁十七局「主算单七」);间神起而后一正宫即太乙,只得间辰之数、不绕环
+	// (加一档得一,立成表阳遁二局客算、定算皆一;不加档照字面少一)
+	// (立成表阳遁二局客算、定算皆一)。其余顺数到太乙前一宫止。
+	if(k === stop){ return ZHENG.includes(start) ? ZHENG_NUM[ZHENG[k]] : extra; }
+	for(let n = 0; n < 8 && k !== stop; n += 1){ total += ZHENG_NUM[ZHENG[k]]; k = (k + 1) % 8; }
 	return total;
 }
 function sanjiOf(year, school){
@@ -129,7 +134,7 @@ describe('太乙流派 · 太乙挂载齿轮与三式合一太乙子组', ()=>{
 	const fieldOf = (tech, name)=>(TMS.getTechniqueSettingsSchema(tech).fields || []).find((f)=>f.name === name);
 	const expectFor = (ax, v, b)=>{
 		if(v === 'default'){ return { skyeyes: b.skyeyes, awayCal: b.awayCal, homeCal: b.homeCal, kingbase: b.kingbase, officerbase: b.officerbase, bigyoNum: b.bigyoNum, smyoNum: b.smyoNum }; }
-		if(ax === 'wenchang'){ const wc = wenchangOf(b.kook.num, true, v === '重留'); return { skyeyes: wc, homeCal: suanOf(wc, b.taiyiPalace, true), awayCal: suanOf(b.sf, b.taiyiPalace, true) }; }
+		if(ax === 'wenchang'){ const wc = wenchangOf(b.kook.num, true, v === '重留'); return { skyeyes: wc, homeCal: suanOf(wc, b.taiyiPalace, true), awayCal: suanOf(deriveShiji(wc, b.jigod), b.taiyiPalace, true) }; }   // 文昌一挪,始击(计神加艮看文昌所临)跟着重推,客算从新始击数
 		if(ax === 'keJianChen'){ return { skyeyes: b.skyeyes, awayCal: suanOf(b.sf, b.taiyiPalace, v === '加一'), homeCal: suanOf(b.skyeyes, b.taiyiPalace, true) }; }
 		if(ax === 'sanji'){ const s = sanjiOf(2026, v); return { kingbase: s.king, officerbase: s.officer }; }
 		const y = youOf(2026, v); return { bigyoNum: y.big, smyoNum: y.small };

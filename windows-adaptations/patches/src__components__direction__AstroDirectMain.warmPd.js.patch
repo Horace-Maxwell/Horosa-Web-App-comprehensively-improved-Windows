@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/direction/AstroDirectMain.js b/astrostudyui/src/components/direction/AstroDirectMain.js
-index 11066aab..fe7c30ea 100644
+index 80b4b190..ae7392f8 100644
 --- a/astrostudyui/src/components/direction/AstroDirectMain.js
 +++ b/astrostudyui/src/components/direction/AstroDirectMain.js
 @@ -1,6 +1,10 @@
@@ -9,11 +9,11 @@ index 11066aab..fe7c30ea 100644
 +// PERF-R9 Ship 7(Windows-ahead):技法步进预取登记 + 主限请求预热(预热两件在 ./pdWarm,见该文件头;import 与用法同轮核,gotcha #84)。
 +import { stepPrefetchEnabled } from '../../utils/perfFlags';
 +import { registerStepPrefetcher } from '../../utils/stepPrefetch';
-+import { warmPrimaryDirection, buildPrimaryDirectionRequestPure, registerPdPageClass } from './pdWarm';
++import { warmPrimaryDirection, buildPrimaryDirectionRequestPure } from './pdWarm';
  import { wrapperPropsEqual } from '../../utils/chartUpdateGuard';
  import { recordNewChartSeeds } from '../../utils/newChartSeeds';
  import { message, } from 'antd';
-@@ -62,6 +66,7 @@ const AstroPDSphere = makeLazyBoundary(
+@@ -63,6 +67,7 @@ const AstroPDSphere = makeLazyBoundary(
  );
  
  const TabPane = Tabs.TabPane;
@@ -21,7 +21,7 @@ index 11066aab..fe7c30ea 100644
  class AstroDirectMain extends Component{
  	// 渲染守卫:宿主无关 dispatch 不再全树重渲(nextState 引用变照常放行;
  	// 开关 horosa.perf.chartSCU,语义详 chartUpdateGuard.wrapperPropsEqual)。
-@@ -207,6 +212,38 @@ class AstroDirectMain extends Component{
+@@ -208,6 +213,38 @@ class AstroDirectMain extends Component{
  					hook[this.state.currentTab].fun(chartobj);
  				}
  			};
@@ -60,7 +60,7 @@ index 11066aab..fe7c30ea 100644
  		}
  
  	}
-@@ -671,6 +708,7 @@ class AstroDirectMain extends Component{
+@@ -510,6 +547,7 @@ class AstroDirectMain extends Component{
  		this.syncCurrentSubTab();
  		this.ensurePrimaryDirectionReady();
  		this.saveDirectionSnapshot();
@@ -68,11 +68,8 @@ index 11066aab..fe7c30ea 100644
  		// 底部空白根治:静态 props.height-20 比实际工作区矮(链上全满仅本模块 inline 高偏矮)→ Tabs/表格
  		// 皆按偏矮值设死高度,页底留空白(用户实告 主限法 页底空条)。改测根容器真高驱动各页签高度。
  		this.measureRootHeight();
-@@ -1453,7 +1491,9 @@ class AstroDirectMain extends Component{
- 	}
- }
+@@ -1284,5 +1322,6 @@ class AstroDirectMain extends Component{
  
-+registerPdPageClass(AstroDirectMain);   // horosa_pd_warm_module_v1:预热借类方法本体,类在此登记(见 ./pdWarm)
  export {
  	AstroDirectMain,
 +	warmPrimaryDirection,

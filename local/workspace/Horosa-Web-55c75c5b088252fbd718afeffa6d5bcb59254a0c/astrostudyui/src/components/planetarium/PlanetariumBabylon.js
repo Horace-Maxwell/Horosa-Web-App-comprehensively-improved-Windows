@@ -92,6 +92,8 @@ class PlanetariumBabylon extends Component{
 		this.playbackLastStateMs = 0;
 		this.playbackLastMetricMs = 0;
 		this.backgroundFullTimer = null;
+		this.pendingRenderTimer = null;
+		this.pendingFlushTimer = null;
 		this.pendingFullRequest = null;
 		this.pendingFullRender = null;
 		this.lastInteractionAt = 0;
@@ -131,6 +133,8 @@ class PlanetariumBabylon extends Component{
 	}
 
 	componentDidMount(){
+		// 宿主可选传 instanceRef 拿到本组件实例(在别的界面里调用本页同一套时间 / 播放 / 图层方法);不传 = 无影响
+		if(this.props.instanceRef){ this.props.instanceRef.current = this; }
 		this._isUnmounted = false;
 		// 进/出全屏后浏览器改了视口尺寸，但 Babylon 引擎不会自动重算 canvas → 画面不铺满（即「全屏按钮失效」真因）。
 		// 监听 fullscreenchange，进/出全屏都触发 engine.resize()（延后一帧等布局稳定）。
@@ -225,15 +229,17 @@ class PlanetariumBabylon extends Component{
 		if(prevProps.fields !== this.props.fields){
 			const time = buildObservationTime(this.props.fields);
 			this.playbackLastFrameTime = null;   // 换了时刻:上次播放 / 暂停那一帧作废(见 setupPlayback 暂停分支)
+			this.beginDiscreteJump();   // 换盘 = 离散大跳:同改时间,重置外推基线、作废旧时刻的校准与排着的后台全量,再全量重取
 			this.setState({
 				time,
 				selected: null,
 				speed: 0,
-			}, ()=>this.applyFastSceneChange('fields'));
+			}, ()=>this.requestState({ requestKind: 'full', reason: 'fields', syncLabel: '重算此时天空...' }));
 		}
 	}
 
 	componentWillUnmount(){
+		if(this.props.instanceRef && this.props.instanceRef.current === this){ this.props.instanceRef.current = null; }
 		this._isUnmounted = true;
 		if(this._detachScript){ this._detachScript(); this._detachScript = null; }
 		document.removeEventListener('mousedown', this._onTimeEditorDocMouseDown, true);
@@ -256,7 +262,7 @@ class PlanetariumBabylon extends Component{
 		}
 		this.pushPerfLog('release', { canvasReleased: true });
 		if(this.playTimer){
-			cancelAnimationFrame(this.playTimer);
+			this.cancelPlaybackFrame(this.playTimer);
 			this.playTimer = null;
 		}
 		if(this.metricTimer){
@@ -266,6 +272,14 @@ class PlanetariumBabylon extends Component{
 		if(this.backgroundFullTimer){
 			clearTimeout(this.backgroundFullTimer);
 			this.backgroundFullTimer = null;
+		}
+		if(this.pendingRenderTimer){
+			clearTimeout(this.pendingRenderTimer);
+			this.pendingRenderTimer = null;
+		}
+		if(this.pendingFlushTimer){
+			clearTimeout(this.pendingFlushTimer);
+			this.pendingFlushTimer = null;
 		}
 		if(this.renderer){
 			this.renderer.dispose();
@@ -477,7 +491,7 @@ class PlanetariumBabylon extends Component{
 						{this.renderSkyReadout()}
 						{this.renderSelected()}
 					</div>
-					<div className="planetarium-section">
+					<div className="planetarium-section planetarium-section-perf">
 						<div className="planetarium-section-title">性能日志</div>
 						<div className="planetarium-perf-log">
 							{(this.state.perfLog || []).map((item, idx)=>(

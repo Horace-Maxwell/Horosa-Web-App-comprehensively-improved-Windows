@@ -938,9 +938,9 @@ describe('R3 挂载大修覆盖面锁(2026-07-30)', ()=>{
 		expect(names).toContain('chartCategory');
 		expect(names).not.toContain('jieQiType');
 	});
-	it('太乙流派六轴/通书 event+mingYear(zuoShan 幽灵不复活)/皇极 historyYear', ()=>{
+	it('太乙流派五轴/通书 event+mingYear(zuoShan 幽灵不复活)/皇极 historyYear', ()=>{
 		const ty = getTechniqueSettingsSchema('taiyi').fields.map((f)=>f.name);
-		['school_jishen', 'school_wenchang', 'school_keJianChen', 'school_sanji', 'school_youshen', 'school_shijiCoord']
+		['school_jishen', 'school_wenchang', 'school_keJianChen', 'school_sanji', 'school_youshen']
 			.forEach((k)=>expect(ty).toContain(k));
 		const tsu = getTechniqueSettingsSchema('tongshu').fields.map((f)=>f.name);
 		expect(tsu).toContain('event');

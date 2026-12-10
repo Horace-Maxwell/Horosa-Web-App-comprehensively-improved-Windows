@@ -69,7 +69,6 @@ export function claimFilterKey(entry){
 	const st = entry.lastRun.statements[0];
 	return st.kind === 'implication' ? 'unrefuted' : 'holds';
 }
-export const VERDICT_FILTER_TEXT = Object.freeze({ holds: '显著支持', unrefuted: '未见反例', refuted: '有反例', not_supported: '看不出关系', insufficient: '还判不了', partial: '未跑完' });
 
 // 样本预设(「先试 60 人」是运行时的一个按钮,不是样本:不做成预设,免得把试跑的人数写进命题)
 export const SAMPLE_PRESETS = Object.freeze([
@@ -247,6 +246,11 @@ const COMMON_EVENT_EN = ['Relationship : Marriage', 'Relationship : Divorce date
 	'Crime : Arrest', 'Social : Institutionalized - prison, hospital', 'Family : Change residence',
 	'Death by Disease', 'Death by Accident', 'Death by Suicide'];
 export const COMMON_EVENT_TYPES = Object.freeze(COMMON_EVENT_EN.map((en)=>ALL_EVENT_TYPES.find((x)=>x.en === en)).filter(Boolean));
+// 事件下拉:先常见的几十种,再「其余类型」(常见表已列的不重复列);验证页与典籍笔记卡上起断语共用
+export const EVENT_SELECT_OPTIONS = Object.freeze((()=>{
+	const common = new Set(COMMON_EVENT_TYPES.map((t)=>t.value));
+	return [{ label: '常见', options: COMMON_EVENT_TYPES.map((t)=>({ value: t.value, label: t.label })) }, { label: '其余类型', options: ALL_EVENT_TYPES.filter((x)=>!common.has(x.value)).map((t)=>({ value: t.value, label: t.label })) }];
+})());
 // 判据里的事件正则在名人库全部类型里配上了哪几种(编辑框据此提示「会一起数进哪些」)
 export function eventTypeHits(type){
 	const t = `${type || ''}`;
@@ -295,6 +299,23 @@ export function draftFromQuote({ quote, source } = {}){
 	};
 }
 
+// 典籍笔记卡上起断语时就地填的判据(都可空;空着的照草稿留给验证页填):
+//   technique + contains = 条件看哪个技法、正文里含哪些词(几个词 = 都要含,与验证页「含有」同一写法);
+//   eventType = 结果看哪种生平事件(EVENT_SELECT_OPTIONS 里的值);sample = SAMPLE_PRESETS 的 key
+export function withQuoteCriteria(claim, { technique, contains, eventType, sample } = {}){
+	const out = JSON.parse(JSON.stringify(claim || {}));
+	out.define = out.define || {};
+	const words = (Array.isArray(contains) ? contains : `${contains || ''}`.split(/[\s,，、]+/)).map((w)=>`${w}`.trim()).filter(Boolean);
+	if(technique || words.length){
+		const cur = out.define[COND_NAME] && out.define[COND_NAME].technique ? out.define[COND_NAME] : { technique: 'bazi', contains: '' };
+		out.define[COND_NAME] = techniqueSpec({ ...cur, ...(technique ? { technique } : {}), contains: words.length > 1 ? words : (words[0] || '') });
+	}
+	if(eventType){ out.define[RESULT_NAME] = { event: { type: `${eventType}`, flags: 'i' } }; }
+	const p = SAMPLE_PRESETS.find((x)=>x.key === sample);
+	if(p){ out.cases = JSON.parse(JSON.stringify(p.cases)); }
+	return out;
+}
+
 // ── 句子里的两个判据 ──
 // 「占几成」(rate)在内核里只有一个 feature(要数的那一项)与 where(在哪群人里数):
 //   书上「有条件的人,结果多半如何」= where 写条件、feature 写结果 —— 问的是「有条件的人里结果占几成」;
@@ -337,6 +358,12 @@ export function rateNeedsReview(st){ return !!(st && st.kind === 'rate' && !rate
 
 // 换问法:保留判据名、人群条件(where,含「排除的例」)、标题;α 与最少人数只在两种问法都认时带过去(内核按问法只认各自的键)。
 //   「占几成」= 有条件的人里结果占几成(条件进 where,结果当 feature),缺省问「是否过半」(p0 = 1/2、单侧更多 —— 古籍断语多是「大多如此」)
+// 命题的三种问法(验证页的「问法」与典籍笔记卡上起断语同一份)
+export const CLAIM_KINDS = Object.freeze([
+	Object.freeze({ value: 'association', label: '比较两组', hint: '有条件的人,结果是不是比没有条件的人更常见(或更少 / 不同)' }),
+	Object.freeze({ value: 'implication', label: '是否全都', hint: '凡是有条件的人,是不是都有结果(一个反例就算有反例)' }),
+	Object.freeze({ value: 'rate', label: '占几成', hint: '有条件的人里,有结果的占几成;比给定的比例高(或低 / 不同)吗' }),
+]);
 export function statementForKind(st0, kind){
 	if(!st0 || st0.kind === kind){ return st0; }
 	const keep = (keys)=>keys.reduce((o, k)=>(st0[k] !== undefined ? { ...o, [k]: st0[k] } : o), {});

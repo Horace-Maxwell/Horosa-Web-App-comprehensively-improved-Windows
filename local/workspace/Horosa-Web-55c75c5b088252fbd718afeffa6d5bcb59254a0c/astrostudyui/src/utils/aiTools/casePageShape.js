@@ -282,9 +282,9 @@ async function mundaneShape(payload, frozen, record){
 	return { ok: true, payload: { ...shaped, extra: outExtra }, event, ...(Object.keys(recordPatch).length ? { record: recordPatch } : {}) };
 }
 
-// 太乙 / 三式合一:选项本就落在 options(与页面同层),但流派六轴页面存的是 options 里的一个对象(独立太乙 options.school、
+// 太乙 / 三式合一:选项本就落在 options(与页面同层),但流派五轴页面存的是 options 里的一个对象(独立太乙 options.school、
 // 三式合一 options.taiyiSchool;三式的 options.school 是奇门盘式,不动),齿轮的扁平键(school_* / taiyiSchool_*)页面不读 ——
-// 挂载重算把扁平键折进对象(regenDivination 流派六轴组装),建档时就照同一办法折好、扁平键去掉,页面载回读到的就是建档的流派
+// 挂载重算把扁平键折进对象(regenDivination 流派五轴组装),建档时就照同一办法折好、扁平键去掉,页面载回读到的就是建档的流派
 function schoolFoldShape(objKey, prefix){
 	return async (payload)=>{
 		const options = { ...asObj(payload.options) };

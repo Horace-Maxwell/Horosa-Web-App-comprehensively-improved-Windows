@@ -13,6 +13,7 @@ const SRC = path.join(__dirname, '..', '..');
 const EXEMPT = {
 	'services/xuanshi.js|_requestCache': '玄学史检索结果复用,只被玄学史页与检索工具读;与盘、与排盘设置无关',
 	'services/dianji.js|cache': '典籍书目 / 分卷正文(随包只读库,内容不变),只被典籍页与典籍只读工具读;与盘、与排盘设置无关;封顶 80 条',
+	'services/dianji.js|bigCache': '典籍检索带命中段原文的大包(关系图谱用),只被典籍检索页读;与盘、与排盘设置无关;封顶 8 条,不进持久存储',
 	'services/dianji.js|scanUrls': '典籍影印页图片的 blob 地址(请求走缓存壳但 noStore),只被典籍阅读器读;与盘、与排盘设置无关;封顶 40 条,回收时 revoke',
 	'services/dianji.js|figureUrls': '典籍图版图片的 blob 地址(请求走缓存壳但 noStore),只被典籍阅读器读;与盘、与排盘设置无关;封顶 60 条,回收时 revoke',
 	'services/rules.js|ZIWEI_RULES_CACHE': '紫微规则表(静态数据),与盘、与设置无关',

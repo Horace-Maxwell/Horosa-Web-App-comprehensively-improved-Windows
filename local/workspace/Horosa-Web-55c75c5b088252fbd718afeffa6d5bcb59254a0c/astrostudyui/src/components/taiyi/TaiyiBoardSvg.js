@@ -3,7 +3,7 @@
 // 盘面样式/结构改这里(单源);TaiYiMain 不再持有第二份绘制代码。
 // props: { pan, showBoardMark, selectedPalace, onSelectPalace(idx|null), boardHostRef?, gejuList? }
 import React from 'react';
-import { computeGeju } from './core/taiyiGeju';
+import { computeGeju, situationPositions } from './core/taiyiGeju';
 import { TAIYI_GONG_INFO, shenMeaning } from './core/taiyiDuanfa';
 
 const LAYER2_NUMS = ['二', '七', '六', '一', '八', '三', '四', '九'];
@@ -376,8 +376,9 @@ export default function TaiyiBoardSvg(props){
 								mark(pan.se, 'var(--horosa-text-soft, #6c6c6c)', '定', 'dm', r4 + 40);       // 定目(次要)
 								mark(pan.homeGeneralPalace, 'var(--horosa-accent, #d7ad69)', '主', 'hg', r4 + 62);   // 主大将(金·外环)
 								mark(pan.awayGeneralPalace, 'var(--horosa-info, #4a7fb5)', '客', 'ag', r4 + 62);     // 客大将(蓝·外环)
-								// 格局连线:太乙↔文昌/始击/主客大将,凶色虚线(掩=同宫描圈,对=长虚线,击=大将连线);「关」为数理关系无落点、不连线。
-								const POS_OF = { 太乙: pan.taiyiPalace, 文昌: pan.skyeyes, 始击: pan.sf, 主大将: pan.homeGeneralPalace, 客大将: pan.awayGeneralPalace };
+								// 处境连线:成格两子(太乙、文昌、始击、主客大小将)之间凶色虚线;同宫(囚 / 掩 / 关)描圈,冲宫(对 / 格)长虚线;落中五者无环上落点、不连。
+								const sp = situationPositions(pan);
+								const POS_OF = { 太乙: pan.taiyiPalace, 文昌: sp.文昌, 始击: sp.始擊, 主大将: sp.主大將, 主参将: sp.主參將, 客大将: sp.客大將, 客参将: sp.客參將 };
 								const boardAngle = (ps) => { const i = LAYER3_BRANCH_GUA.indexOf(ps); return i < 0 ? null : -90 + i * 22.5; };
 								gejuList.forEach((g, gi) => {
 									const fp = POS_OF[g.from], tp = POS_OF[g.to];
@@ -389,7 +390,7 @@ export default function TaiyiBoardSvg(props){
 										els.push(<circle key={`gj-${gi}`} cx={c.x} cy={c.y} r="28" fill="none" stroke="var(--horosa-danger, #c0563a)" strokeWidth="2" strokeDasharray="4 3" />);
 									} else {
 										const a = polarPoint(centerX, centerY, rr, fa), b = polarPoint(centerX, centerY, rr, ta);
-										els.push(<line key={`gj-${gi}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--horosa-danger, #c0563a)" strokeWidth="2" strokeDasharray={g.kind === 'dui' ? '9 5' : '4 3'} />);
+										els.push(<line key={`gj-${gi}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--horosa-danger, #c0563a)" strokeWidth="2" strokeDasharray={(g.kind === 'dui' || g.kind === 'ge') ? '9 5' : '4 3'} />);
 									}
 								});
 								els.push(<text key="ty-zz" x={centerX} y={centerY + 56} textAnchor="middle" dominantBaseline="middle" fill="var(--horosa-text-secondary, #8a8a8a)" stroke="none" fontSize="13" fontFamily={TAIYI_FONT}>考治不居</text>);
@@ -409,7 +410,8 @@ export default function TaiyiBoardSvg(props){
 							{pan && props.showBoardMark && (() => {
 								const els = [];
 								const ZN = { 午: 2, 坤: 7, 酉: 6, 乾: 1, 子: 8, 艮: 3, 卯: 4, 巽: 9 };
-								const POS = { 太乙: pan.taiyiPalace, 文昌: pan.skyeyes, 始击: pan.sf, 主大将: pan.homeGeneralPalace, 客大将: pan.awayGeneralPalace, 计神: pan.jigod, 定目: pan.se };
+								const sp2 = situationPositions(pan);
+								const POS = { 太乙: pan.taiyiPalace, 文昌: pan.skyeyes, 始击: pan.sf, 主大将: sp2.主大將, 主参将: sp2.主參將, 客大将: sp2.客大將, 客参将: sp2.客參將, 计神: pan.jigod, 定目: pan.se };
 								const sel = props.selectedPalace;
 								for (let idx = 0; idx < 16; idx++) {
 									const a0 = -90 + idx * 22.5 - 11.25, a1 = -90 + idx * 22.5 + 11.25;

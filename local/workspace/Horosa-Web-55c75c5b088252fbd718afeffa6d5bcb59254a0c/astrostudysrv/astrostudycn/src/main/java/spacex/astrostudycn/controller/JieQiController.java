@@ -32,7 +32,10 @@ public class JieQiController {
 	// v8:时刻串秒数进位(不再出 :60)、四柱附带农历随时间算法、交节时刻改为精确黄经、海外农历按北京时间编算的农历表查。
 	// v9:农历置闰按日期定冬至所在月(2033 年闰十一月等)。
 	// v10:节气卡交节那一刻的年 / 月柱按钟表时刻取(真太阳时只校正日 / 时柱):均时差为负的八个节此前落回上一个月。
-	private static final String JieQiYearCacheRev = "jieqi_year_bazi_v10";
+	// v11:交节那一刻的年 / 月柱改取交节后 1.5 秒(此前 1 秒:公元前走计算服务换算日期、秒位截断,常落回同一秒 → 半数的节落回上一个月),
+	//      「直接时间」档同样校正(此前只在真太阳时 / 平太阳时档校正,直接时间档秒位往下取整的节也落回上一个月)。
+	// v12:年柱与本历年立春本身比(上半年都比,不只一、二月)、农历年号从正月起换 —— 公元前 3200 年以前立春漂到二月底以后,三~五月的节此前算成新的一年。
+	private static final String JieQiYearCacheRev = "jieqi_year_bazi_v12";
 
 	@ResponseBody
 	@RequestMapping("/year")
@@ -116,10 +119,12 @@ public class JieQiController {
 			FourColumns cols = bz.getFourColums();
 			// 节气卡写的就是交节那一瞬:年 / 月柱以太阳到达该节黄经的那一刻为界(定义上那一刻即入新月),按钟表时刻取。
 			// 时间算法(真太阳时)的校正只用于日 / 时柱 —— 此前整盘按真太阳时平移,均时差为负的那几节(小寒 / 立春 / 惊蛰 / 清明 / 芒种 /
-			// 小暑 / 立秋 / 白露)交节那一刻被挪到交节之前,年 / 月柱落回上一个月。取交节后 1 秒,免得秒位取整把它算到节前。
-			if(cols != null && timealg != TimeZiAlg.DirectTime) {
-				double jdn = DateTimeUtility.getDateNum(tmstr, zone) + 1.0 / 86400.0;
-				String after = JdnHelper.getDateFromJdn(jdn, zone);
+			// 小暑 / 立秋 / 白露)交节那一刻被挪到交节之前,年 / 月柱落回上一个月。
+			// 取交节后 1.5 秒:显示的交节时刻四舍五入到秒,真正交节最多晚它半秒;日期换算对公元前走计算服务、秒位截断,
+			// 加 1 秒常换回同一秒(公元前 500 年十二个节有六个落回上一个月),1.5 秒在截断与四舍五入下都稳在节后。
+			// 「直接时间」档同样要校正:那一档按显示的时刻排,秒位往下取整的节一样落回上一个月(2026 年惊蛰 21:58:59 → 庚寅)。
+			if(cols != null) {
+				String after = instantJustAfterJie(tmstr, zone);
 				BaZi direct = new BaZi(ad, after, zone, lon, lat, TimeZiAlg.DirectTime, zodiacalLon, godKeyPos, false);
 				direct.setSouthMonthFlip(true);
 				direct.calculateFourColumn(phaseType);
@@ -133,6 +138,12 @@ public class JieQiController {
 			bazi.put("fourColumns", ObjectUtility.toMap(cols));
 			map.put("bazi", bazi);
 		}
+	}
+
+	// 交节刚过的那一刻(钟表时刻串):显示的交节时刻 + 1.5 秒(理由见上)。年 / 月柱按它取。
+	static String instantJustAfterJie(String jieTime, String zone) {
+		double jdn = DateTimeUtility.getDateNum(jieTime, zone) + 1.5 / 86400.0;
+		return JdnHelper.getDateFromJdn(jdn, zone);
 	}
 
 	private Map<String, Object> getYearParams(){

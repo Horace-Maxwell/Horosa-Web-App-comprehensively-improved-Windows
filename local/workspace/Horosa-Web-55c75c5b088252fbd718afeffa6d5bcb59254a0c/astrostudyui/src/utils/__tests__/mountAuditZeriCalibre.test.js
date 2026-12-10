@@ -87,7 +87,7 @@ describe('点结果行先回写扫描口径、再起盘', ()=>{
 it('🔴 紫微择日快照配置段明标扫描口径:显式设过且≠显示盘全局值的键逐一列出;未设/相同 → 「一致」', ()=>{
 	const { ziweiZeriCalibreLine, buildZiweiZeriSnapshotExtra } = require('../../divination/zeri/ziweiZeriSnapshot');
 	const g = { lateZi: 'global', kongNaming: 'modern', starSet: 'full' };
-	expect(ziweiZeriCalibreLine({ lateZi: 'midnight_split', kongNaming: 'modern', gender: 1 }, g)).toBe('扫描口径:晚子时=夜子时折中(工作台)≠跟随全局设置(默认)(显示盘) —— 命中时段按工作台口径判定,显示盘/紫微段按全局紫微设置排盘');
+	expect(ziweiZeriCalibreLine({ lateZi: 'midnight_split', kongNaming: 'modern', gender: 1 }, g)).toBe('扫描口径:晚子时=夜子时折中(工作台)≠跟随全局(默认:柱随全局,安星按当日)(显示盘) —— 命中时段按工作台口径判定,显示盘/紫微段按全局紫微设置排盘');
 	expect(ziweiZeriCalibreLine({ kongNaming: 'modern' }, g)).toBe('扫描口径:与显示盘(全局紫微设置)一致');
 	expect(ziweiZeriCalibreLine({}, g)).toBe('扫描口径:与显示盘(全局紫微设置)一致');
 	// 显示盘没有的键(安星农历)按默认比:工作台显式选「日历日」(= 默认)不误报;选「随日柱进位」才报

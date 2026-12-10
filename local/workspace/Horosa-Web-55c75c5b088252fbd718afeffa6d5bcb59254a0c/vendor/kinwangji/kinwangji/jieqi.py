@@ -45,6 +45,12 @@ import sxtwl
 from ephem import Date, Ecliptic, Equatorial, Sun
 from sxtwl import fromSolar
 
+
+def _hour_of(dd):
+    """ephem.Date 回转成时分会差一丝(如 11:00 回成 10:59:59.999999,公元 1720 年以前、2079 年以后常见),
+    直接取 dd[3] 会在奇数整点(时辰交界)错成上一个时辰。这里的入参本是整点,取最近的整时。"""
+    return int(round(dd[3] + dd[4] / 60.0 + dd[5] / 3600.0)) % 24
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -182,6 +188,12 @@ def repeat_list(n: int, thelist: List[str]) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
+def _sx_year(y):
+    """sxtwl 的 JD2DD 年份是天文纪年(0 = 公元前 1 年);民用历时刻要历史纪年(无 0 年)。
+    公元 1 年 1 月上旬往前找节气会落到公元前 1 年,此前标成 0000 年直接报错。"""
+    return y if y > 0 else y - 1
+
+
 def _civil_moment(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0) -> Any:
     """民用历时刻(sxtwl 收发的是民用历标签:1582 以前儒略历)。stdlib datetime 是外推格里历,1500-02-29 抛错。
     恒为同一类型(可互相比较、相减);1582-10-15 以后与 datetime 逐位同算术。交节时刻带秒(秒向下取整)。"""
@@ -211,7 +223,7 @@ def _build_jieqi_dict(t: Any, jq_index: int) -> Dict[str, Any]:
         "時": int(t.h),
         "分": round(t.m),
         "節氣": jqmc[jq_index - 1],
-        "時間": _civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s)),
+        "時間": _civil_moment(_sx_year(t.Y), t.M, t.D, int(t.h), round(t.m), int(t.s)),
     }
 
 
@@ -757,11 +769,17 @@ def gangzhi1(
             _h_tg_idx = (_day_tg % 5 * 2 + 0) % 10
             hTG = tian_gan[_h_tg_idx] + di_zhi[0]
     else:
-        hTG = f"{tian_gan[cdate.getHourGZ(dd[3]).tg]}{di_zhi[cdate.getHourGZ(dd[3]).dz]}"
+        hTG = f"{tian_gan[cdate.getHourGZ(_hour_of(dd)).tg]}{di_zhi[cdate.getHourGZ(_hour_of(dd)).dz]}"
     if year < 1900:
-        mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
+        # sxtwl 1900 年以前的日级月柱与交节日对不上;旧写法按农历月取月柱(约两成日子错一个月、与年柱口径不合)。
+        # 改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(各 kin 引擎同一共享件)
+        from kin_year_domain import sun_year_month as _sun_ym
+        yTG, mTG1 = _sun_ym(year, month, day, hour, minute)
     else:
         mTG1 = mTG
+        # sxtwl 日级月柱在交节前后偏一天(交节当天整天 / 偶尔交节前一整天已算新月):按钟面时刻对精确交节校正(共享件单源)
+        from kin_year_domain import jie_eve_fix as _jie_eve
+        yTG, mTG1 = _jie_eve(year, month, day, hour, minute, yTG, mTG1)
     if _h_late_override:
         hTG1 = hTG  # v2.2.1: lateZi 直接生效
     else:
@@ -830,7 +848,7 @@ def gangzhi(
             _day_tg = fromSolar(year, month, day).getDayGZ().tg
             hTG = tian_gan[(_day_tg % 5 * 2 + 0) % 10] + di_zhi[0]
     else:
-        hTG = f"{tian_gan[cdate.getHourGZ(dd[3]).tg]}{di_zhi[cdate.getHourGZ(dd[3]).dz]}"
+        hTG = f"{tian_gan[cdate.getHourGZ(_hour_of(dd)).tg]}{di_zhi[cdate.getHourGZ(_hour_of(dd)).dz]}"
     mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
     if _h_late_override:
         hTG1 = hTG

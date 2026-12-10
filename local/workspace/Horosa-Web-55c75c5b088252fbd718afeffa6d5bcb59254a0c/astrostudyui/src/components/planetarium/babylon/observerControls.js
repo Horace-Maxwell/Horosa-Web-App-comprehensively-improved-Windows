@@ -4,6 +4,7 @@
 import { convertLatToStr, convertLonToStr } from '../../astro/AstroHelper';
 import { dstAwareZoneAt } from '../../../utils/timezone';
 import { fixedPopupFrame } from '../../../utils/zoomDomain';
+import { STALE_SCENE_SIG } from './sceneParams';
 import { planetariumTimeEditDebounceEnabled } from '../../../utils/perfFlags';
 
 export const observerControlMethods = {
@@ -49,7 +50,12 @@ export const observerControlMethods = {
 		// setZone 仅改时区标签、保留钟面时刻(绝对时刻随时区差移动);applyFastSceneChange 会按新 time 重算天象。
 		// 记住进入时的时区:「回命盘地点」要连时区一起还原(此前只清地点,时区仍是刚选的城市 → 天空比命盘时刻偏 N 小时而时间大字与命盘一模一样)
 		const prevZone = this.state.observerOverride && this.state.observerOverride.prevZone ? this.state.observerOverride.prevZone : (this.state.time && this.state.time.zone) || '';
-		const time = this.state.time && this.state.time.clone ? this.state.time.clone() : this.state.time;
+		// 播放中换地点:从最后一帧的时刻起换(state.time 落后 ≤120ms×速率),并清掉最后一帧 —— 否则停播的暂停分支
+		// 会把刚换好时区的时刻盖回那一帧(旧时区),还按旧时刻发校准
+		const base = this.playbackLastFrameTime || this.state.time;
+		this.playbackLastFrameTime = null;
+		this.discardInFlightSceneData();   // 在途 / 缓着的都是旧地点的数据
+		const time = base && base.clone ? base.clone() : base;
 		if(time && time.setZone){
 			try{
 				if(rec.zone){
@@ -83,7 +89,9 @@ export const observerControlMethods = {
 		}
 		// 连时区一起还原到进入「经纬度选择」前(钟面时刻不动 → 绝对时刻回到命盘时刻)
 		const prevZone = this.state.observerOverride.prevZone;
-		let time = this.state.time;
+		let time = this.playbackLastFrameTime || this.state.time;   // 播放中:同换地点,从最后一帧起、清掉它
+		this.playbackLastFrameTime = null;
+		this.discardInFlightSceneData();   // 在途 / 缓着的都是旧地点的数据
 		if(prevZone && time && time.setZone && time.zone !== prevZone){
 			time = time.clone ? time.clone() : time;
 			try{ time.setZone(prevZone); }catch(e){ /* 保留现时区 */ }
@@ -94,6 +102,58 @@ export const observerControlMethods = {
 			selected: null,
 			speed: 0,
 		}, ()=>this.applyFastSceneChange('observer-reset'));
+	},
+
+	// 离散大跳时刻(改时间 / 回到命盘时间 / 换盘 / 跳到给定时刻)前重置行星外推基线:外推按 _baseLon + 速度×(jd − _calibJd),
+	// _calibJd 停在旧时刻时大跳后 dtJd 达成千上万天,星体与昼夜被推到乱位,直到全量数据回来。置空后下一帧 dtJd = 0
+	resetExtrapolationBaseline(){
+		if(!this.renderer){
+			return;
+		}
+		this.renderer._calibJd = null;
+		const meshes = this.renderer.projectableMeshes || [];
+		meshes.forEach((item)=>{ if(item && item.source){ item.source._baseLon = undefined; item.source._baseLat = undefined; } });
+	},
+
+	// 观测时刻 / 地点要变(在 setState 之前调):已经取回或正在取的数据都是变之前的,作废 ——
+	// 在途 / 排着的播放与单步校准(晚回来会把天体盖回旧时刻 / 旧地点)、在途的整场请求(序号作废,回包到了只放行排着的下一笔)、
+	// 等着上屏的旧整场回包。排着、还没发出的请求不用清:它们发出时才按当时的时刻地点组参
+	discardInFlightSceneData(){
+		this._jumpEpoch = (this._jumpEpoch || 0) + 1;
+		this.reqSeq = (this.reqSeq || 0) + 1;
+		this._pendingCalib = null;
+		this._recalibAfterFlight = false;
+		this._pendingForceCalib = null;   // 排着的强制校准带的是变之前的时刻(换地点时还是旧时区):一并作废,之后按新时刻 / 地点另发
+		if(this.pendingRenderTimer){
+			clearTimeout(this.pendingRenderTimer);
+			this.pendingRenderTimer = null;
+		}
+		this.pendingFullRender = null;
+	},
+
+	// 离散大跳时刻(改时间 / 回到命盘时间 / 跳到给定时刻 / 换盘)在 setState 之前统一做的准备;之后由一次全量重取把新时刻整场带回来
+	beginDiscreteJump(){
+		this.resetExtrapolationBaseline();
+		this.discardInFlightSceneData();
+		// 跳的整场还没落地:这期间换地点不走防抖的后台全量(见 applyFastSceneChange),整场落地时清掉
+		this._jumpFullPending = true;
+		// 播放中跳:停播触发的暂停分支不再按旧数据重投影、也不再为暂停帧另发一笔校准(全量重取会落地这一刻)
+		this._pauseByJump = Number(this.state.speed || 0) !== 0;
+		// 排着的后台全量 / 等着上屏的旧全量回包都是旧时刻的:作废,免得新时刻刚落地一两秒后又被整场重建一次
+		// (排着的「补全恒星」不会丢:它排上时已置 _starsWantFull,这次全量本身就取完整星表)
+		if(this.backgroundFullTimer){
+			clearTimeout(this.backgroundFullTimer);
+			this.backgroundFullTimer = null;
+		}
+		this.pendingFullRequest = null;
+		// 排着 / 正要放行的请求也是跳前的:紧接着这次整场重取会取代它们
+		if(this.pendingFlushTimer){
+			clearTimeout(this.pendingFlushTimer);
+			this.pendingFlushTimer = null;
+		}
+		this.pendingRequestOptions = null;
+		// 场景还是跳前那一刻的:跳的整场落地前,别的回包不许只补轨迹 / 只换星表拼上去
+		this._sceneDataSig = STALE_SCENE_SIG;
 	},
 
 	// 🆕 手动改时间(点开 DateTimeSelector 弹框 → 确定后跳到该时刻重算天象)。
@@ -108,11 +168,7 @@ export const observerControlMethods = {
 		//     旧时刻 → 大跳后 dtJd 达数十万天 → 即便重取真实 _baseLon 也被巨 dtJd 乘乱。置 _calibJd=null(下次
 		//     渲染重设为新 jd → dtJd=0=零外推)+ 清各 body _baseLon/_baseLat(重锚到新真实位置)。
 		//  ② requestState 全量重取后端真实位置(buildRequestParams 用 this.state.time=dt),而非 applyFastSceneChange 外推。
-		if(this.renderer){
-			this.renderer._calibJd = null;
-			const meshes = this.renderer.projectableMeshes || [];
-			meshes.forEach((item)=>{ if(item && item.source){ item.source._baseLon = undefined; item.source._baseLat = undefined; } });
-		}
+		this.beginDiscreteJump();
 		// speed:0 暂停 + selected:null;面板只在「确定」时关。requestState 内置 in-flight 合并,连改字段也安全。
 		if(res && res.confirmed){
 			document.body.classList.remove('planetarium-time-editing');

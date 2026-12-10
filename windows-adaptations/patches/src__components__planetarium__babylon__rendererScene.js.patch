@@ -1,8 +1,8 @@
 diff --git a/astrostudyui/src/components/planetarium/babylon/rendererScene.js b/astrostudyui/src/components/planetarium/babylon/rendererScene.js
-index 593716ee..761113b9 100644
+index 5b0dbf3c..9b2ee28b 100644
 --- a/astrostudyui/src/components/planetarium/babylon/rendererScene.js
 +++ b/astrostudyui/src/components/planetarium/babylon/rendererScene.js
-@@ -65,6 +65,7 @@ export const rendererSceneMethods = {
+@@ -74,6 +74,7 @@ export const rendererSceneMethods = {
  				return;
  			}
  			evt.preventDefault();
@@ -10,7 +10,7 @@ index 593716ee..761113b9 100644
  			if(this.viewMode === 'orbit'){
  				this.camera.radius = clamp(this.camera.radius + (evt.deltaY > 0 ? 64 : -64), ORBIT_MIN_RADIUS, ORBIT_MAX_RADIUS);
  				return;
-@@ -80,6 +81,7 @@ export const rendererSceneMethods = {
+@@ -89,6 +90,7 @@ export const rendererSceneMethods = {
  			if(this.onInteraction){
  				this.onInteraction();
  			}
@@ -18,7 +18,7 @@ index 593716ee..761113b9 100644
  			this.pointerDrag = {
  				id: evt.pointerId,
  				x: evt.clientX,
-@@ -115,6 +117,7 @@ export const rendererSceneMethods = {
+@@ -124,6 +126,7 @@ export const rendererSceneMethods = {
  				if(this.camera){ this.camera.lockedTarget = null; }
  			}
  			evt.preventDefault();
@@ -26,7 +26,7 @@ index 593716ee..761113b9 100644
  			if(this.viewMode === 'orbit'){
  				if(this.onInteraction){
  					this.onInteraction();
-@@ -241,22 +244,8 @@ export const rendererSceneMethods = {
+@@ -258,22 +261,8 @@ export const rendererSceneMethods = {
  			}
  		});
  

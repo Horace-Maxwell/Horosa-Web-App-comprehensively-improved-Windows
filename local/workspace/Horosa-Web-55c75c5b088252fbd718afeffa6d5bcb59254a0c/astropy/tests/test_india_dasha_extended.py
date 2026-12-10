@@ -7,7 +7,7 @@
   - 起运余额 = 起主满期 × 月宿剩余比。
   - 适用条件命中/不命中(condition_not_met)。
   - Chara：lagna 起、12 连续星座、奇宫顺/偶宫逆、期长「数到主宫 −1」(奇宫顺数/偶宫逆数、
-    本座 12、旺 +1 落 −1)、双主宫 classic(节点占座优先)取主、12 主运覆盖全部星座。
+    本座 12、旺 +1 落 −1)、双主宫 classic(一在本座一在外取在外者)取主、12 主运覆盖全部星座。
 """
 import os
 import sys
@@ -271,13 +271,22 @@ def test_chara_exalted_lord_plus_one_debilitated_minus_one():
 
 
 def test_chara_dual_lord_classic_default():
-    # classic：Sc = Ketu(若占座)否则 Mars；Aq = Rahu(若占座)否则 Saturn。
-    ps_ketu_sc = dict(PLANET_SIGNS); ps_ketu_sc[const.SOUTH_NODE] = const.SCORPIO
-    assert dx._chara_lord(const.SCORPIO, ps_ketu_sc) == const.SOUTH_NODE
-    assert dx._chara_lord(const.SCORPIO, PLANET_SIGNS) == const.MARS
-    ps_rahu_aq = {const.NORTH_NODE: const.AQUARIUS}
-    assert dx._chara_lord(const.AQUARIUS, ps_rahu_aq) == const.NORTH_NODE
-    assert dx._chara_lord(const.AQUARIUS, PLANET_SIGNS) == const.SATURN
+    # classic:一主在本座、一主在外 → 取在外者(BPHS 46.158–166);同在本座 → 本座 12 年;都在外 → 传统主。
+    ps_ketu_sc = dict(PLANET_SIGNS); ps_ketu_sc[const.SOUTH_NODE] = const.SCORPIO; ps_ketu_sc[const.MARS] = const.ARIES
+    assert dx._chara_lord(const.SCORPIO, ps_ketu_sc) == const.MARS              # 计都在本座、火在外 → 数到火
+    ps_mars_sc = dict(PLANET_SIGNS); ps_mars_sc[const.MARS] = const.SCORPIO; ps_mars_sc[const.SOUTH_NODE] = const.TAURUS
+    assert dx._chara_lord(const.SCORPIO, ps_mars_sc) == const.SOUTH_NODE        # 火在本座、计都在外 → 数到计都
+    ps_both = dict(PLANET_SIGNS); ps_both[const.MARS] = const.SCORPIO; ps_both[const.SOUTH_NODE] = const.SCORPIO
+    assert dx.chara_period_years(const.SCORPIO, ps_both) == 12                  # 同在本座 → 12 年
+    ps_out = {const.MARS: const.ARIES, const.SOUTH_NODE: const.TAURUS}
+    assert dx._chara_lord(const.SCORPIO, ps_out) == const.MARS                  # 都在外 → 传统主
+    ps_rahu_aq = {const.NORTH_NODE: const.AQUARIUS, const.SATURN: const.LIBRA}
+    assert dx._chara_lord(const.AQUARIUS, ps_rahu_aq) == const.SATURN
+    ps_sat_aq = {const.SATURN: const.AQUARIUS, const.NORTH_NODE: const.LEO}
+    assert dx._chara_lord(const.AQUARIUS, ps_sat_aq) == const.NORTH_NODE
+    # 与 BPHS 档在「一在一外」上同口径
+    for ps, sg in ((ps_ketu_sc, const.SCORPIO), (ps_mars_sc, const.SCORPIO), (ps_rahu_aq, const.AQUARIUS), (ps_sat_aq, const.AQUARIUS)):
+        assert dx._chara_lord(sg, ps) == dx._chara_lord_bphs(sg, ps)
 
 
 def test_chara_variant_stronger_uses_planet_strength():

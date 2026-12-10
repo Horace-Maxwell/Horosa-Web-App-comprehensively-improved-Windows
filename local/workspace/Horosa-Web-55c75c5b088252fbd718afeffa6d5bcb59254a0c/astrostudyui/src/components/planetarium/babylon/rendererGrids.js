@@ -306,7 +306,7 @@ export const rendererGridMethods = {
 		marker.parent = group;
 		marker.isPickable = false;
 		marker.renderingGroupId = 2;
-		marker.metadata = { poleId: cfg.id };
+		marker.metadata = { poleId: cfg.id, groundAnchor: marker };   // 沉到地平以下且开着地面时连同光晕、十字线、名牌一起藏(applyLabelVisibility)
 		this.registerProjectableMesh(marker, source, radius);
 
 		const halo = BABYLON.MeshBuilder.CreateSphere(`${cfg.id}-halo`, { diameter: 46, segments: 24 }, this.scene);
@@ -316,7 +316,7 @@ export const rendererGridMethods = {
 		halo.parent = group;
 		halo.isPickable = false;
 		halo.renderingGroupId = 1;
-		halo.metadata = { poleId: cfg.id };
+		halo.metadata = { poleId: cfg.id, groundAnchor: marker };
 		this.registerFollowerMesh(halo, `${cfg.id}-marker`, ()=>BABYLON.Vector3.Zero());
 		this.bodyMeshes[`${cfg.id}-marker`] = marker;
 
@@ -326,16 +326,16 @@ export const rendererGridMethods = {
 			const crossDecl = decl - Math.sign(decl) * 1.6; // NCP 90→88.4;SCP −90→−88.4
 			const mk = (ang)=>projectedEquatorialItem({ ra: ang, decl: crossDecl }, jd, obs);
 			const horizontal = this.createLine(`${cfg.id}-cross-horizontal`, [mk(350), mk(10)], crossColor, 0.72, group, radius + 2, true);
-			if(horizontal){ horizontal.renderingGroupId = 2; horizontal.metadata = { poleId: cfg.id }; }
+			if(horizontal){ horizontal.renderingGroupId = 2; horizontal.metadata = { poleId: cfg.id, groundAnchor: marker }; }
 			const vertical = this.createLine(`${cfg.id}-cross-vertical`, [mk(90), mk(270)], crossColor, 0.72, group, radius + 2, true);
-			if(vertical){ vertical.renderingGroupId = 2; vertical.metadata = { poleId: cfg.id }; }
+			if(vertical){ vertical.renderingGroupId = 2; vertical.metadata = { poleId: cfg.id, groundAnchor: marker }; }
 		}
 
 		const label = this.createTextPlane(cfg.name, 40, labelColor, 'rgba(0,0,0,0)');
 		label.position = position.add(new BABYLON.Vector3(0, 34, 0));
 		label.parent = group;
 		label.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-		label.metadata = { labelKind: 'pole', poleId: cfg.id };
+		label.metadata = { labelKind: 'pole', poleId: cfg.id, groundAnchor: marker };
 		this.registerFollowerMesh(label, `${cfg.id}-marker`, ()=>new BABYLON.Vector3(0, 34, 0));
 		return marker;
 	},
@@ -441,6 +441,7 @@ export const rendererGridMethods = {
 		marker.parent = group;
 		marker.isPickable = false;
 		marker.renderingGroupId = 2;
+		marker.metadata = { groundAnchor: marker };   // 南半球观测时北天极在地平以下:开着地面就藏(applyLabelVisibility)
 		this.registerProjectableMesh(marker, { ra: 0, decl: 90 }, LINE_RADIUS + 12);
 		return group;
 	},

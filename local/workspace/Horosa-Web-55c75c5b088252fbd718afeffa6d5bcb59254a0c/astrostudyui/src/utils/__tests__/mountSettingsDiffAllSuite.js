@@ -124,6 +124,10 @@ installFixedNow('2026-09-26T12:00:00+08:00');
 
 const realFetch = global.fetch;
 let ONLINE = false;
+// 加密通道与桌面 APP 一致:接上 WebCrypto,响应走会话钥 AES-GCM(不再每个响应做一次纯 JS 2048 位 RSA —— 那曾占本闸九成 CPU);
+// 开跑前等 GCM 自测通过,保证从第一个请求起就走这条通道(两遍缺省之间不因通道切换产生差异)
+const { installNodeWebCrypto } = require('../../../test/nodeWebCrypto');
+installNodeWebCrypto();
 beforeAll(async ()=>{
 	global.fetch = async (url, opts)=>{ try{ mockPushBody(url, opts && opts.body); }catch(_e){} return realFetch(url, opts); };
 	const origSet = Storage.prototype.setItem;
@@ -132,6 +136,10 @@ beforeAll(async ()=>{
 	const probe = async (u)=>{ try{ const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 2500); const r = await realFetch(u, { signal: ctl.signal }); clearTimeout(t); return !!r; }catch(_e){ return false; } };
 	const [a, b] = await Promise.all([probe('http://127.0.0.1:9999/'), probe('http://127.0.0.1:8899/')]);
 	ONLINE = a && b;
+	if(ONLINE){
+		const st = await require('../rsahelper').__awaitGcmSelfTestForTest();
+		if(st !== 'ok'){ throw new Error(`WebCrypto AES-GCM 自测没过(${st}):响应会退回逐个 RSA 的旧信封,本闸会慢一个数量级`); }
+	}
 });
 afterAll(()=>{ global.fetch = realFetch; });
 

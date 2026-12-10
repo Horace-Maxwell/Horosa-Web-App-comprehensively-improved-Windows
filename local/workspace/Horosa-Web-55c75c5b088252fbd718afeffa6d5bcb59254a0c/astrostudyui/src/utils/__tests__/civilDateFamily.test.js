@@ -189,9 +189,9 @@ describe('太乙本地引擎:公元前 / 公元 1–99 年 / 1582 换历', ()=>{
 		expect(acc(fields(1, 1200, 6, 2), 2) - acc(fields(1, 1200, 6, 1), 2)).toBe(1);
 		expect(acc(fields(1, 1, 1, 1), 2) - acc(fields(-1, 1, 12, 31), 2)).toBe(1);
 	});
-	test('现代对拍:1990 年五种计法与旧 Date.UTC 积日一致(日计 = 708011105 + 距 1900-06-19 天数)', ()=>{
+	test('现代对拍:1990 年五种计法与 Date.UTC 积日一致(日计 = 708010920 + 距 1900-06-19 天数,按书中实例校准;时 / 分计仍为 708011105)', ()=>{
 		const f = fields(1, 1990, 5, 1, 10, 30);
-		expect(acc(f, 2)).toBe(708011105 + Math.floor((Date.UTC(1990, 4, 1, 10, 30) - Date.UTC(1900, 5, 19)) / DAY));
+		expect(acc(f, 2)).toBe(708010920 + Math.floor((Date.UTC(1990, 4, 1, 10, 30) - Date.UTC(1900, 5, 19)) / DAY));
 		const d3 = Math.floor((Date.UTC(1990, 4, 1, 10, 30) - Date.UTC(1900, 11, 21)) / DAY);
 		expect(acc(f, 3)).toBe(((708011105 + d3 - 1) * 12) + Math.floor((10 + 1) / 2) + 1);
 		expect(acc(f, 4)).toBe(((708011105 + d3 - 1) * 23) + (10 * 10500) + (30 + 1));

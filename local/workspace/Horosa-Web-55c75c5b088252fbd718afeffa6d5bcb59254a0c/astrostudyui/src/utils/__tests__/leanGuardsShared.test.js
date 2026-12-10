@@ -16,9 +16,9 @@ describe('日志调用不再包一层空 try(console 方法永不抛)', () => {
 	test.each(files)('%s', (rel) => {
 		expect(read(rel)).not.toMatch(/try\s*\{\s*console\.(warn|error|info|log)\(/);
 	});
-	test('静默失败留痕仍在(三处:requestCore / requestRaw / requestStream)', () => {
+	test('静默失败留痕仍在(四处:本地计算通道 / requestCore / requestRaw / requestStream)', () => {
 		const src = read('utils/request.js');
-		expect((src.match(/console\.warn\('\[request\] silent failure'/g) || []).length).toBe(3);
+		expect((src.match(/console\.warn\('\[request\] silent failure'/g) || []).length).toBe(4);
 	});
 });
 

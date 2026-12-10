@@ -88,6 +88,131 @@ def find_stars(year, month, day, hour, minute):
     return stars
 
 
+# 八正宮的宮數(間神不計數),十六神順序同 config.gong1。
+_PALACE_NUM = {"乾": 1, "午": 2, "艮": 3, "卯": 4, "酉": 6, "坤": 7, "子": 8, "巽": 9}
+
+
+def count_suan_from_mu(mu, taiyi_palace):
+    """主客定算同一數法:自目所在順十六神數到太乙宮前一宮止;途經正宮加宮數,間神不計;
+    目本身在間神記一;目落太乙宮取該宮數。取不到返回 0。"""
+    if not mu or taiyi_palace not in _PALACE_NUM or mu not in config.gong1:
+        return 0
+    if mu == taiyi_palace:
+        return _PALACE_NUM[mu]
+    ring = config.new_list(config.gong1, mu)
+    total = 0
+    for i, g in enumerate(ring):
+        if g == taiyi_palace:
+            break
+        if g in _PALACE_NUM:
+            total += _PALACE_NUM[g]
+        elif i == 0:
+            total += 1
+    return total
+
+
+def shiji_from_jigod(skyeyes, jigod):
+    """始擊(客目):計神加和德(艮),順行十六神,視天目所臨之下(《太乙局·求客目》「計神用加和德上,
+    下看天目所臨辰,其宮便為始擊將」;陰遁同法)。落在間神照用(同書「始擊臨寅……間神之宮,內擊」)。
+    計神隨太歲(年 / 月 / 日 / 時 / 分支)變,故始擊也隨之變;立成始擊表只按局數(所設太歲 = 積數之支)。
+    年 / 月 / 日 / 時計積數與歷上之柱同步(見 Taiyi._pillar_shift),兩者逐局相同;分計太歲取分鐘干支,常不合,
+    故以此推為準。取不到返回空串。"""
+    ring = config.gong1
+    if skyeyes not in ring or jigod not in ring:
+        return ""
+    return ring[(ring.index(skyeyes) + ring.index("艮") - ring.index(jigod)) % 16]
+
+
+# 主客二方(《太乙局》「門發將具」:文昌為主目將、始擊為客目將,主目所生為主大將、客目所生為客大將;參將隨之)。
+SITUATION_PIECES = (("文昌", "主"), ("主大將", "主"), ("主參將", "主"), ("始擊", "客"), ("客大將", "客"), ("客參將", "客"))
+
+
+def taiyi_situations(taiyi_palace, positions):
+    """主客諸將與太乙的處境,逐條依《太乙局》(關囚 / 格 / 對 / 掩 / 擊 / 迫 / 提挾各段,體例依同卷總論):
+    主方(文昌、主大小將):與太乙同宮為囚,前後一宮為迫,沖太乙為對;
+    客方(始擊、客大小將):與太乙同宮為掩,前後一宮為擊,沖太乙為格;
+    前後一宮:落正宮為宮迫 / 宮擊,落間辰為辰迫 / 辰擊;在前(順行之次)為外,在後為內。
+    主客同宮為關(「主客大小將相值,同宮數齊為關」,客關主)。
+    提挾:一方的子落在太乙與對方子之間、緊挨兩邊(「文昌與太乙挾客,客凶;始擊與太乙挾主,主凶」),
+    或同一方兩子分居太乙前後(「主客將挾太乙」);挾者落正宮為提,落間神為挾。四郭固經不直指,不判。
+    positions: {名: 十六神落點 / '中' / ''};中五與太乙無位次關係(太乙不入中五)。
+    回 [{kind, label, from, to, side}],side = 受制的一方(主 / 客)。"""
+    ring = config.gong1
+    if taiyi_palace not in ring:
+        return []
+    ti = ring.index(taiyi_palace)
+    pieces = [(name, side, positions.get(name)) for name, side in SITUATION_PIECES]
+    pieces = [(n, s, p) for n, s, p in pieces if p in ring]
+    out = []
+    for name, side, pos in pieces:
+        d = (ring.index(pos) - ti) % 16
+        zhu = side == "主"
+        if d == 0:
+            out.append({"kind": "qiu" if zhu else "yan", "label": name + ("囚" if zhu else "掩"), "from": name, "to": "太乙", "side": side})
+        elif d == 8:
+            out.append({"kind": "dui" if zhu else "ge", "label": name + ("對" if zhu else "格"), "from": name, "to": "太乙", "side": side})
+        elif d in (1, 2, 14, 15):
+            where = ("外" if d in (1, 2) else "內") + ("辰" if d in (1, 15) else "宮")
+            out.append({"kind": "po" if zhu else "ji", "label": name + where + ("迫" if zhu else "擊"), "from": name, "to": "太乙", "side": side})
+    for kn, ks, kp in pieces:
+        if ks != "客":
+            continue
+        for zn, zs, zp in pieces:
+            if zs == "主" and zp == kp:
+                out.append({"kind": "guan", "label": kn + "關" + zn, "from": kn, "to": zn, "side": "主"})
+
+    def near(a, b):
+        return (ring.index(b) - ring.index(a)) % 16 in (1, 2)
+
+    def tixie(pos):
+        return "ti" if ring.index(pos) % 2 == 0 else "xie"
+
+    for xn, xs, xp in pieces:          # 被挾者 x:一邊緊挨太乙,另一邊緊挨對方的 y
+        if xp == taiyi_palace:
+            continue
+        for yn, ys, yp in pieces:
+            if ys == xs or yp == taiyi_palace:
+                continue
+            if (near(xp, taiyi_palace) and near(yp, xp)) or (near(taiyi_palace, xp) and near(xp, yp)):
+                k = tixie(yp)
+                out.append({"kind": k, "label": yn + "與太乙" + ("提" if k == "ti" else "挾") + xn, "from": yn, "to": xn, "side": xs})
+    for side in ("主", "客"):          # 同方兩子分居太乙前後
+        mine = [(n, p) for n, s, p in pieces if s == side and p != taiyi_palace]
+        before = [(n, p) for n, p in mine if near(p, taiyi_palace)]
+        after = [(n, p) for n, p in mine if near(taiyi_palace, p)]
+        if before and after:
+            k = "ti" if all(ring.index(p) % 2 == 0 for _, p in before + after) else "xie"
+            label = "、".join(n for n, _ in before) + "與" + "、".join(n for n, _ in after) + ("提" if k == "ti" else "挾") + "太乙"
+            out.append({"kind": k, "label": label, "from": before[0][0], "to": after[0][0], "side": side})
+    return out
+
+
+def situation_text(items):
+    return "、".join(it["label"] for it in items)
+
+
+def generals_fa(items, home_general, away_general):
+    """五將發不發(《太乙局·門發將具》):文昌與主大小將無囚迫挾者為主將發;始擊與客大小將無掩擊格挾者為客將發。
+    主 / 客大將落中五:不出中門,杜塞無門(同書「杜塞」)。"""
+    parts = []
+    both = True
+    for side, gen, bad in (("主", home_general, ("qiu", "po", "ti", "xie")), ("客", away_general, ("yan", "ji", "ge", "ti", "xie"))):
+        if gen == 5:
+            parts.append(side + "將" + side + "參不出中門，杜塞無門")
+            both = False
+            continue
+        hit = [it["label"] for it in items if it["side"] == side and it["kind"] in bad]
+        if hit:
+            parts.append(side + "將不發（" + "、".join(hit) + "）")
+            both = False
+        else:
+            parts.append(side + "將發")
+    return "五將發。" if both else "；".join(parts) + "。"
+
+
+class AccumBeforeEpoch(Exception):
+    """所选流派的积数在这一天之前没有定义(书中起点之前)。消息是给用户看的中文原因。"""
+
 
 class Taiyi:
     """太乙起盤主要函數"""
@@ -122,10 +247,41 @@ class Taiyi:
         return self.cache['lunar_date']
 
     def _taiyi_year(self):
-        """年神虚星(五福/大游/小游)所用的「年」:取农历年,与年家积数同一年口径(保证同盘局数/太岁/游神同年)。"""
+        """年神虚星(五福/大游/小游)所用的「年」:与年计积年同一年口径(随年柱,立春换年),保证同盘局数/太岁/游神同年。"""
         if 'taiyi_year' not in self.cache:
-            self.cache['taiyi_year'] = self._get_lunar_date().get("年")
+            y = self._get_lunar_date().get("年")
+            astro = (y + 1 if y < 0 else y) + self._pillar_shift(0)   # 天文纪年(农历年给 0 的即公元前 1 年)
+            self.cache['taiyi_year'] = astro if astro > 0 else astro - 1   # 回史家纪年:无公元 0 年
         return self.cache['taiyi_year']
+
+    def _pillar_shift(self, ji_style):
+        """积数对齐历上之柱的修正量(年 / 日计;月计直接由月柱推,见 accnum)。
+        诸书积数都与历上干支同步:《太乙统宗宝鉴》积年「以纪法六十去之,命起甲子,即得太岁」、
+        积月取「天正十一月气应积月」(按节气月)、积日「命以纪法,即得天正冬至积日之辰」;
+        《金镜式经》月计「若有闰月,只以逐月节气时刻为正」;计神「岁月日时四计皆同」由入局积数除十二、命起寅逆行。
+        故年 / 月 / 日计的积数须与年柱(立春换年)、月柱(节气换月)、日柱(随子时换日设置)同一交界,
+        否则交界前后局数与太岁、计神错开。这里以未修正的农历 / 民用历积数为底,在 ±2 内找使
+        「积数 - 1」与柱的地支同序(太岁、计神只看地支)的修正量;柱不可得时不修正(返回 0)。"""
+        key = f'pillar_shift_{ji_style}'
+        if key in self.cache:
+            return self.cache[key]
+        shift = 0
+        try:
+            gz = self._get_gangzhi()[{0: 0, 2: 2}[ji_style]]
+            idx = self.jiazi_list.index(gz)
+            ly = self._get_lunar_date().get("年")
+            if ji_style == 0:
+                base = 10153917 + ly + (1 if ly < 0 else 0)
+            else:
+                base = 708010920 + self._civil_day_diff("1900/06/19 00:00:00.00")
+            for d in (0, -1, 1, -2, 2):
+                if (base + d - 1 - idx) % 12 == 0:
+                    shift = d
+                    break
+        except (KeyError, ValueError, TypeError, IndexError):
+            shift = 0
+        self.cache[key] = shift
+        return shift
 
     def jigod(self, ji_style):
         """計神"""
@@ -141,10 +297,24 @@ class Taiyi:
         gang_zhi = self._get_gangzhi()
         return {0: gang_zhi[0][1], 1: gang_zhi[1][1], 2: gang_zhi[2][1], 3: gang_zhi[3][1], 4: gang_zhi[4][1], 5: gang_zhi[0][1]}.get(ji_style)
 
+    def situations(self, ji_style, taiyi_acumyear):
+        """主客諸將處境(逐條依《太乙局》,見 taiyi_situations);按盤上實際落點判,不查局表。"""
+        cache_key = f'situations_{ji_style}_{taiyi_acumyear}'
+        if cache_key not in self.cache:
+            positions = {
+                "文昌": self.skyeyes(ji_style, taiyi_acumyear),
+                "主大將": config.num2gong(self.home_general(ji_style, taiyi_acumyear)),
+                "主參將": config.num2gong(self.home_vgen(ji_style, taiyi_acumyear)),
+                "始擊": self.sf(ji_style, taiyi_acumyear),
+                "客大將": config.num2gong(self.away_general(ji_style, taiyi_acumyear)),
+                "客參將": config.num2gong(self.away_vgen(ji_style, taiyi_acumyear)),
+            }
+            self.cache[cache_key] = taiyi_situations(self.ty_gong(ji_style, taiyi_acumyear), positions)
+        return self.cache[cache_key]
+
     def skyeyes_des(self, ji_style, taiyi_acumyear):
-        """文昌始擊處境"""
-        kook = self.kook(ji_style, taiyi_acumyear)
-        return dict(zip(range(1, 73), config.skyeyes_summary.get(kook.get("文")[0]))).get(kook.get("數"))
+        """處境文字(舊局表 skyeyes_summary 照時計排、陰陽兩表體例不一且多有缺漏,已不用)"""
+        return situation_text(self.situations(ji_style, taiyi_acumyear)) or "無"  # 無處境也成一行,不讓整行消失
 
     def skyeyes(self, ji_style, taiyi_acumyear):
         """文昌(天目)"""
@@ -173,17 +343,35 @@ class Taiyi:
         lunar = self._get_lunar_date()
         lunar_year = lunar.get("年")
         lunar_month = lunar.get("月")
-        lunar_day = lunar.get("日")
 
-        if ji_style == 0:  # 年計
-            result = tn_c + lunar_year + (1 if lunar_year < 0 else 0)
-        elif ji_style == 1:  # 月計
-            accyear = tn_c + lunar_year - 1 + (2 if lunar_year < 0 else 0)
-            result = accyear * 12 + 2 + lunar_month
-        elif ji_style == 2:  # 日計
+        if ji_style == 0:  # 年計(随年柱:立春换年)
+            result = tn_c + lunar_year + (1 if lunar_year < 0 else 0) + self._pillar_shift(0)
+        elif ji_style == 1:  # 月計(随月柱:按节气月,闰月不另计)
+            # 统宗「置所求积年减一,以十二乘之,为所求岁前天正十一月之积月」、太乙局「一年减一,以月法十二乘之……
+            # 另加十一月、十二月、正月三数」:积月 = (年计积年 − 1) × 12 + 2 + 月柱自寅起的月序(寅 1 … 丑 12)。
+            # 年计积年随年柱(立春),月序随月柱(交节),两柱同一交界;月柱不可得才退回农历月。
+            accyear = tn_c + lunar_year + (1 if lunar_year < 0 else 0) + self._pillar_shift(0)
+            try:
+                m = (self.di_zhi.index(self._get_gangzhi()[1][1]) - 2) % 12 + 1
+            except (ValueError, TypeError, IndexError):
+                m = lunar_month
+            result = (accyear - 1) * 12 + 2 + m
+        elif ji_style == 2:  # 日計(连续日数,随日柱换日)
+            # 诸书积日都与日辰同步(统宗「命以纪法,即得天正冬至积日之辰」;太乙局例「天启三年十一月初八甲子日」
+            # 积日 438301、阳遁三十七局;人道命法「满旬周六十去,甲子筭外命冬至」)。金镜积日与日辰同步,且书中
+            # 「积至梁天监三年甲申岁六月八日,凡得七亿七百五十万一千六十一日」与此数只差一天(当时行平朔,朔日常差一天);
+            # 统宗所给常数照字面推出的积日与日辰不同步(与其自言「即得……之辰」不合)、淘金歌无日计法,两档取金镜之数;
+            # 太乙局取以书中该例为锚的连续日数。四家日计逐日同局(各家相差为 360 的倍数);太乙局与另三家相差除 240 余 120,
+            # 八门等另按积数推的项目仍有别。
             diff_val = self._civil_day_diff("1900/06/19 00:00:00.00")
-            config_num = 708011105 - {0: 0, 1: 185, 2: 10153917, 3: 0}.get(taiyi_acumyear, 0)
-            result = config_num + diff_val if taiyi_acumyear != 3 else int(round((lunar_year - 423) * (235 / 19) * 29.5306 + lunar_day, 0))
+            config_num = {0: 708010920, 1: 708010920, 2: 708010920, 3: 539280}.get(taiyi_acumyear, 708010920)
+            result = config_num + diff_val + self._pillar_shift(2)
+            if result <= 0:
+                # 太乙局的积日以书中例(天启三年十一月初八 积日 438301)为锚,第 1 日是公元 423 年 12 月 19 日(儒略历,
+                # 当年冬至前后);更早的日子书里没有积日 —— 此前负数积日照取余数排出一盘(无依据的倒推),
+                # 落到 divide() 的日子还抛 TypeError、整盘只报「参数错误」。改成说清原因与可换的流派
+                raise AccumBeforeEpoch('太乙局的日计积日从公元 423 年 12 月 19 日(当年冬至前后)起算,这一天在它之前、书里没有积日;'
+                                       '可改用金镜 / 统宗 / 淘金歌的日计,或换年计 / 月计 / 时计')
         elif ji_style == 3:  # 時計
             diff_val_two = self._civil_day_diff("1900/12/21 00:00:00.00")
             config_num = 708011105 - {0: 0, 1: 10153917, 2: 10153917, 3: 0}.get(taiyi_acumyear, 0)
@@ -357,8 +545,15 @@ class Taiyi:
         return config.new_list(su_r, dict(zip(range(1, 29), su_r)).get(num))
 
     def sf(self, ji_style, taiyi_acumyear):
-        """始擊落宮"""
-        return dict(zip(range(1, 73), config.sf_list)).get(self.kook(ji_style, taiyi_acumyear).get("數"))
+        """始擊落宮:計神加和德,視天目所臨(shiji_from_jigod);取不到才回落立成始擊表(表按局數、太歲 = 積數之支)。"""
+        cache_key = f'sf_{ji_style}_{taiyi_acumyear}'
+        if cache_key not in self.cache:
+            try:
+                val = shiji_from_jigod(self.skyeyes(ji_style, taiyi_acumyear), self.jigod(ji_style))
+            except Exception:
+                val = ""
+            self.cache[cache_key] = val or dict(zip(range(1, 73), config.sf_list)).get(self.kook(ji_style, taiyi_acumyear).get("數"))
+        return self.cache[cache_key]
 
     def su_obj_num(self, ji_style, taiyi_acumyear, obj):
         if obj!="中":
@@ -409,14 +604,18 @@ class Taiyi:
         return 5 if home_vg == 0 else home_vg
 
     def away_cal(self, ji_style, taiyi_acumyear):
-        """客算(立成表,与客大将同源)"""
+        """客算:從盤上的始擊起數(同主算 / 定算數法,《太乙局》「求客筭者,視始擊所在,亦如主筭法」)。
+        始擊隨計神變,立成表客算一欄按局數排;年 / 月 / 日 / 時計逐局相同(分計常不合),取不到始擊才回落立成表。"""
         kook = self.kook(ji_style, taiyi_acumyear)
-        return config.find_cal(kook.get("文")[0], kook.get("數"))[1]
+        try:
+            val = count_suan_from_mu(self.sf(ji_style, taiyi_acumyear), self.ty_gong(ji_style, taiyi_acumyear))
+        except Exception:
+            val = 0
+        return val or config.find_cal(kook.get("文")[0], kook.get("數"))[1]
 
     def away_general(self, ji_style, taiyi_acumyear):
-        """客大將"""
-        kook = self.kook(ji_style, taiyi_acumyear)
-        away_cal = config.find_cal(kook.get("文")[0], kook.get("數"))[1]
+        """客大將(取客算尾數,客算隨盤上始擊)"""
+        away_cal = self.away_cal(ji_style, taiyi_acumyear)
         return {
             away_cal == 1: 1,
             away_cal < 10: away_cal,
@@ -440,9 +639,17 @@ class Taiyi:
         return dict(zip(config.new_list(self.di_zhi if self.kook(ji_style, taiyi_acumyear).get("文")[0] == "陽" else self.di_zhi_reversed, tiany), general))
 
     def set_cal(self, ji_style, taiyi_acumyear):
-        """定算(立成表,与定大将同源)"""
+        """定算:從盤上的定目起數(與前端 TaiYiCore countSuanFromMu 同一口徑)。
+        《太乙淘金歌·主客定計》「依數筭來太乙前,亦如主客推之法」;《太乙秘書》「計算與主客算同」:
+        自目所在順十六神數到太乙宮前一宮止,正宮加宮數、間神不計,目在間神記一,目落太乙宮取該宮數。
+        定目隨太歲(年 / 月 / 日 / 時 / 分支)變;立成表只按局數(所設太歲 = 積數之支),年 / 月 / 日 / 時計逐局相同,
+        分計太歲取分鐘干支、兩者常不一致,故以定目推為準,取不到才回落立成表。"""
         kook = self.kook(ji_style, taiyi_acumyear)
-        return config.find_cal(kook.get("文")[0], kook.get("數"))[2]
+        try:
+            val = count_suan_from_mu(self.se(ji_style, taiyi_acumyear), self.ty_gong(ji_style, taiyi_acumyear))
+        except Exception:
+            val = 0
+        return val or config.find_cal(kook.get("文")[0], kook.get("數"))[2]
 
     def set_general(self, ji_style, taiyi_acumyear):
         """定大將"""
@@ -488,8 +695,8 @@ class Taiyi:
                      {config.num2gong(config.bigyo_year(self._taiyi_year())):"大游"},
                      {config.num2gong(config.smyo_year(self._taiyi_year())):"小游"},  
                      #{config.leigong(self.ty(ji_style, taiyi_acumyear)):"雷公"},  
-                     {config.yangjiu(self.year, self.month, self.day):"陽九"}, 
-                     {config.baliu(self.year, self.month, self.day):"百六"},
+                     {config.yangjiu(self.year, self.month, self.day, self._taiyi_year()):"陽九"}, 
+                     {config.baliu(self.year, self.month, self.day, self._taiyi_year()):"百六"},
                      #{config.lijin(self.year, self.month, self.day, self.hour, self.minute):"臨津"}, 
                      #{config.lion(self.year, self.month, self.day, self.hour, self.minute):"獅子"}, 
                      #{config.cloud(self.home_general(ji_style, taiyi_acumyear)):"白雲"},
@@ -644,8 +851,8 @@ class Taiyi:
                      {config.num2gong(config.bigyo_year(self._taiyi_year())):"大游"},
                      {config.num2gong(config.smyo_year(self._taiyi_year())):"小游"},  
                      #{config.leigong(self.ty(ji_style, taiyi_acumyear)):"雷公"},  
-                     {config.yangjiu(self.year, self.month, self.day):"陽九"}, 
-                     {config.baliu(self.year, self.month, self.day):"百六"},
+                     {config.yangjiu(self.year, self.month, self.day, self._taiyi_year()):"陽九"}, 
+                     {config.baliu(self.year, self.month, self.day, self._taiyi_year()):"百六"},
                      {config.num2gong(self.ty(ji_style, taiyi_acumyear)):"太乙"}, 
                      ]
         if ji_style == 4:
@@ -690,18 +897,6 @@ class Taiyi:
         """星將描述"""
         alld = self.sixteen_gong(ji_style, taiyi_acumyear)
         return "\n\n".join(f"【{key}】\n{', '.join(value) if value else '無'}" for key, value in alld.items())
-
-    def year_chin(self):
-        """太歲禽星"""
-        chin_28_stars_code = dict(zip(range(1, 29), config.su))
-        lunar = self._get_lunar_date()
-        year = lunar.get("年")
-        month = lunar.get("月")
-        if month in ("十二月", "十一月") and jieqi.jq(self.year, self.month, self.day, self.hour, self.minute) != "立春":
-            get_year_chin_number = (year - 1 + 15) % 28 or 28
-        else:
-            get_year_chin_number = (year + 15) % 28 or 28
-        return chin_28_stars_code.get(get_year_chin_number)
 
     def kingbase(self, ji_style, taiyi_acumyear):
         """君基"""
@@ -1058,15 +1253,8 @@ class Taiyi:
 
     def fivegenerals(self, ji_style, taiyi_acumyear):
         """推五將發不發"""
-        home_general = self.home_general(ji_style, taiyi_acumyear)
-        away_general = self.away_general(ji_style, taiyi_acumyear)
-        if self.skyeyes_des(ji_style, taiyi_acumyear) == "" and home_general != 5 and away_general != 5:
-            return "五將發。"
-        if home_general == 5:
-            return "主將主參不出中門，杜塞無門。"
-        if away_general == 5:
-            return "客將客參不出中門，杜塞無門。"
-        return self.skyeyes_des(ji_style, taiyi_acumyear)+"。五將不發。"
+        return generals_fa(self.situations(ji_style, taiyi_acumyear),
+                           self.home_general(ji_style, taiyi_acumyear), self.away_general(ji_style, taiyi_acumyear))
 
     def wc_n_sj(self, ji_style, taiyi_acumyear):
         """推主客相闗法"""
@@ -1214,27 +1402,11 @@ class Taiyi:
             return [num, config.gua.get(num)]
 
     def year_chin(self):
-        """太歲禽星"""
-        su = config.su
-        chin_28_stars_code = dict(zip(range(1,29), su))
-        year = config.lunar_date_d(self.year, self.month, self.day).get("年")
-        if config.lunar_date_d(self.year, self.month, self.day).get("月") == "十二月" or config.lunar_date_d(self.year, self.month, self.day).get("月") == "十一月":
-            if jieqi.jq(self.year, self.month, self.day, self.hour, self.minute) == "立春":
-                get_year_chin_number = (int(year)+15) % 28 #求年禽之公式為西元年加15除28之餘數
-                if get_year_chin_number == int(0):
-                    get_year_chin_number = int(28)
-                year_chin = chin_28_stars_code.get(get_year_chin_number) #年禽
-            else:
-                get_year_chin_number = (int(year-1)+15) % 28 #求年禽之公式為西元年加15除28之餘數
-                if get_year_chin_number == int(0):
-                    get_year_chin_number = int(28)
-                    year_chin = chin_28_stars_code.get(get_year_chin_number) #年禽
-        if config.lunar_date_d(self.year, self.month, self.day).get("月") != "十二月" or config.lunar_date_d(self.year, self.month, self.day).get("月") == "十一月":
-            get_year_chin_number = (int(year)+15) % 28 #求年禽之公式為西元年加15除28之餘數
-            if get_year_chin_number == int(0):
-                get_year_chin_number = int(28)
-            year_chin = chin_28_stars_code.get(get_year_chin_number) #年禽
-        return year_chin
+        """太歲禽星:西元年加十五、除二十八之餘數(零作二十八)。年取太乙年 —— 隨年柱在立春換年,與太歲同年。
+        (舊寫法本意亦是立春換年,但拿整數月份比「十二月」字串,判斷恒不成立,實際按正月初一換年。)"""
+        y = self._taiyi_year()
+        y = y + 1 if y < 0 else y   # 史家紀年無 0 年,接成連續
+        return dict(zip(range(1, 29), config.su)).get((y + 15) % 28 or 28)
 
     def gen_gong(self, ji_style, taiyi_acumyear, tenching): #有十精1, 無十精0
         res2 = { "午":" ", "未":" ", "申":" ", "酉":" ", "戌":" ", "亥":" ", "子":" ", "丑":" ","寅":" ", "卯":" ", "辰":" ", "巳":" "}
@@ -1505,8 +1677,8 @@ class Taiyi:
                 "黑符":blackfu,
                 "天盤":skypan,
                 "十二命宮排列":dict(zip(arrangelist, twelve_gongs)),
-                "陽九":config.yangjiu(self.year, self.month, self.day),
-                "百六":config.baliu(self.year, self.month, self.day),
+                "陽九":config.yangjiu(self.year, self.month, self.day, self._taiyi_year()),
+                "百六":config.baliu(self.year, self.month, self.day, self._taiyi_year()),
                 "陽九行限": self.yangjiu_xingxian(sex),
                 "百六行限": self.bailiu_xingxian(sex),
                 "太乙落宮":self.ty(0,0),
@@ -1521,8 +1693,9 @@ class Taiyi:
                 "地乙":self.earthyi(0,0),
                 "四神":self.fgd(0,0),
                 "直符":self.zhifu(0,0),
-                "文昌":[self.skyeyes(0,0), self.skyeyes_des(0,0)],
+                "文昌":self.skyeyes(0,0),
                 "始擊":self.sf(0,0),
+                "處境":self.skyeyes_des(0,0),
                 "主算":[self.home_cal(0,0), config.cal_des(self.home_cal(0,0))],
                 "主將":self.home_general(0,0),
                 "主參":self.home_vgen(0,0),
@@ -1572,16 +1745,17 @@ class Taiyi:
                 "太歲":self.taishui(ji_style),
                 "局式":self.kook(ji_style, taiyi_acumyear),
                 "五子元局":self.get_five_yuan_kook(ji_style, taiyi_acumyear),
-                "陽九":config.yangjiu(self.year, self.month, self.day),
-                "百六":config.baliu(self.year, self.month, self.day),
+                "陽九":config.yangjiu(self.year, self.month, self.day, self._taiyi_year()),
+                "百六":config.baliu(self.year, self.month, self.day, self._taiyi_year()),
                 "太乙落宮":self.ty(ji_style, taiyi_acumyear),
                 "太乙":self.ty_gong(ji_style, taiyi_acumyear),
                 "天乙":self.skyyi(ji_style, taiyi_acumyear),
                 "地乙":self.earthyi(ji_style, taiyi_acumyear),
                 "四神":self.fgd(ji_style, taiyi_acumyear),
                 "直符":self.zhifu(ji_style, taiyi_acumyear),
-                "文昌":[self.skyeyes(ji_style, taiyi_acumyear), self.skyeyes_des(ji_style, taiyi_acumyear)],
+                "文昌":self.skyeyes(ji_style, taiyi_acumyear),
                 "始擊":self.sf(ji_style, taiyi_acumyear),
+                "處境":self.skyeyes_des(ji_style, taiyi_acumyear),
                 "主算":[self.home_cal(ji_style, taiyi_acumyear), config.cal_des(self.home_cal(ji_style, taiyi_acumyear))],
                 "主將":self.home_general(ji_style, taiyi_acumyear),
                 "主參":self.home_vgen(ji_style, taiyi_acumyear),

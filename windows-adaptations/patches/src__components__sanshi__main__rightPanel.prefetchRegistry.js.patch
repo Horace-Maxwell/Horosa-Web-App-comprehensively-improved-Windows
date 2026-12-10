@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/sanshi/main/rightPanel.js b/astrostudyui/src/components/sanshi/main/rightPanel.js
-index aea28c0d..32056639 100644
+index 101c1388..303b2a96 100644
 --- a/astrostudyui/src/components/sanshi/main/rightPanel.js
 +++ b/astrostudyui/src/components/sanshi/main/rightPanel.js
 @@ -26,6 +26,7 @@ import { visualFloorPx } from '../../../utils/zoomDomain';
@@ -61,7 +61,7 @@ index aea28c0d..32056639 100644
  								{this.state.taiyi ? (()=>{
  									// 太乙数理/格局/胜负/分野/诸神之算 纯派生(据 kintaiyi pan,零碰后端 golden;与独立 TaiYiMain 同款 compute*)。
 @@ -496,8 +500,10 @@ export const rightPanelMethods = {
- 									<div className="horosa-taiyi-empty">暂无太乙数据</div>
+ 									<div className="horosa-taiyi-empty">{this.state.taiyiUnavailable || '暂无太乙数据'}</div>
  								)}
  						</Card>
 +						)}</FreezeSubTab>

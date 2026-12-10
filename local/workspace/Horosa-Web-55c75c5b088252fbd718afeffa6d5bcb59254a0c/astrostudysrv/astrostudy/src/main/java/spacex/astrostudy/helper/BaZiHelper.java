@@ -327,6 +327,9 @@ public class BaZiHelper {
 	 * 节气窗里的「立春」:ord == 0 的节(南半球只改名、不改 ord),有多个时取离生辰最近的一个;没有则返回 null。
 	 * 不能按固定下标取 —— 节气窗会在生辰前补项以保证包住生辰,二月立春前出生时立春不在 [2]。
 	 */
+	// 平年各月一日以前的天数(只用来粗分「本历年 / 下一年的立春」,差一天无碍)
+	private static final int[] CumulativeMonthDays = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+
 	static Map<String, Object> findLichun(Map<String, Object>[] jieqi, double birthJdn) {
 		Map<String, Object> best = null;
 		double bestDist = Double.MAX_VALUE;
@@ -363,22 +366,38 @@ public class BaZiHelper {
 			zi = BCYearZiRemainder.get(ziremainder);						
 		}
 		
-		// 一、二月出生:早于立春算上一年。一律与窗口里的立春本身比较 —— 儒略历年份(约 800–1582 年)立春落在一月下旬,
-		// 一月不能一律算上一年;窗口里找不到立春才退回旧规则(一月算上一年、二月比 [2])。
+		// 年柱与立春本身比较,不按月份猜。儒略历年份(约 800–1582 年)立春落在一月下旬,一月不能一律算上一年;
+		// 儒略历相对季节约 128 年漂一天,公元前 3200 年前后立春已漂到二月底以后(公元前 5000 年约三月中、
+		// 公元前 12000 年约五月初),那些年份立春前的三~五月也是上一年;按纬度调整节气(±63 天)时立春还会再挪。
+		// 窗口里离生辰最近的立春:落在本历年第 260 天以前的是本历年(属本年)的立春(全域不晚于第 130 天,调整后不晚于七月中),
+		// 早于它算上一年;以后的是下一年的立春(未调整时恒在次年二月;南半球调整后最早到十一月中),已过它算下一年。
+		// 窗口里找不到立春才退回旧规则(一月算上一年、二月比 [2])。
 		boolean prevflag = false;
+		boolean nextflag = false;
 		int m = tmparts[1] - 1;
-		if(m == Calendar.JANUARY || m == Calendar.FEBRUARY) {
-			double jdn = DateTimeUtility.getDateNum(birth, zone);
-			Map<String, Object> lichun = findLichun(jieqi, jdn);
-			if(lichun != null) {
-				prevflag = jdn < ConvertUtility.getValueAsDouble(lichun.get("jdn"));
-			}else if(m == Calendar.JANUARY) {
-				prevflag = true;
+		double jdn = DateTimeUtility.getDateNum(birth, zone);
+		Map<String, Object> lichun = findLichun(jieqi, jdn);
+		if(lichun != null) {
+			double lichunJdn = ConvertUtility.getValueAsDouble(lichun.get("jdn"));
+			double yearStart = jdn - (CumulativeMonthDays[Math.max(0, Math.min(11, m))] + tmparts[2] - 1);
+			if(lichunJdn < yearStart + 260) {
+				prevflag = jdn < lichunJdn;
 			}else {
-				prevflag = jdn < (double) jieqi[2].get("jdn");
+				nextflag = jdn >= lichunJdn;
 			}
+		}else if(m == Calendar.JANUARY) {
+			prevflag = true;
+		}else if(m == Calendar.FEBRUARY) {
+			prevflag = jdn < (double) jieqi[2].get("jdn");
 		}
 		
+		if(nextflag) {
+			int idx = StemBranch.JiaZiIndex.get(gan + zi);
+			idx = (idx + 1) % 60;
+			String ganzi = StemBranch.JiaZi[idx];
+			gan = ganzi.substring(0, 1);
+			zi = ganzi.substring(1);
+		}
 		if(prevflag) {
 			int idx = StemBranch.JiaZiIndex.get(gan + zi);
 			idx = (idx + 59) % 60;

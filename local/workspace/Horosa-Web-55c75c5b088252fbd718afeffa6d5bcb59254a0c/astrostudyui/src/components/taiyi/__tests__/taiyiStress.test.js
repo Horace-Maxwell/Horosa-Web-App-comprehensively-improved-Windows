@@ -1,4 +1,4 @@
-// 太乙穷尽压测:全流派开关笛卡尔(3^6=729,含始击坐标实验开关)× 多基盘 → applyTaiyiSchool 不抛 +
+// 太乙穷尽压测:全流派开关笛卡尔(3^5=243)× 多基盘 → applyTaiyiSchool 不抛 +
 // 默认空操作(字节不变) + 覆盖追踪正确;且每个覆盖盘跑全部断法(数理/格局九式/胜负/分野/诸神之算/
 // 十精/纳音/五子元/六合/古名/厄会/三元)不抛 —— 中右栏+命法盘据此渲染,故覆盖每组合=中右栏全可能性。
 import { applyTaiyiSchool, isDefaultSchool, TAIYI_SCHOOL_OPTIONS, DEFAULT_TAIYI_SCHOOL } from '../core/taiyiSchool';
@@ -24,8 +24,8 @@ const BASE_PANS = [
 	mkPan({ taiyiPalace: '子', taiyiNum: 1, skyeyes: '午', sf: '乾', jigod: '辰', ganzhi: { year: '庚子' }, kook: { num: 1, year: '阴1局' } }),
 ];
 
-const DIMS = ['jishen', 'wenchang', 'keJianChen', 'sanji', 'youshen', 'shijiCoord'];
-const COMBO_N = 729;   // 3^6
+const DIMS = ['jishen', 'wenchang', 'keJianChen', 'sanji', 'youshen'];
+const COMBO_N = 243;   // 3^5
 function allSchoolCombos(){
 	let combos = [{}];
 	DIMS.forEach((dim) => {
@@ -34,7 +34,7 @@ function allSchoolCombos(){
 		combos.forEach((c) => vals.forEach((v) => next.push({ ...c, [dim]: v })));
 		combos = next;
 	});
-	return combos; // 3^6 = 729
+	return combos; // 3^5 = 243
 }
 
 function runAllDuanfa(pan){
@@ -57,13 +57,16 @@ function runAllDuanfa(pan){
 }
 
 describe('太乙穷尽压测 · 全流派开关 × 基盘', () => {
-	test('729 流派组合齐全(6开关³)', () => {
+	test('243 流派组合齐全(5开关³)', () => {
 		expect(allSchoolCombos().length).toBe(COMBO_N);
 	});
 
-	test('729组合 × 3基盘:applyTaiyiSchool 不抛 + 9宫字段齐 + 默认=空操作', () => {
+	test('243组合 × 3基盘:applyTaiyiSchool 不抛 + 9宫字段齐 + 默认=空操作', () => {
 		const combos = allSchoolCombos();
-		let n = 0, defaultSeen = 0;
+		let n = 0, defaultSeen = 0, moved = 0;
+		const TRACKED = [['skyeyes', ['skyeyes']], ['sf', ['sf']], ['jigod', ['jigod']], ['se', ['se']], ['kingbase', ['kingbase']], ['officerbase', ['officerbase']],
+			['bigyoNum', ['bigyoNum', 'bigyoPalace']], ['smyoNum', ['smyoNum', 'smyoPalace']], ['homeCal', ['homeCal']], ['awayCal', ['awayCal']], ['setCal', ['setCal']],
+			['homeGeneral', ['homeGeneral', 'homeVGen']], ['awayGeneral', ['awayGeneral', 'awayVGen']]];
 		BASE_PANS.forEach((bp) => {
 			combos.forEach((school) => {
 				let r = null;
@@ -80,17 +83,22 @@ describe('太乙穷尽压测 · 全流派开关 × 基盘', () => {
 					expect(r.pan.kingbase).toBe(bp.kingbase);
 					expect(r.pan.bigyoNum).toBe(bp.bigyoNum);
 				}else{
-					// 非默认:至少一个覆盖
-					expect(r.overrides.size).toBeGreaterThan(0);
+					// 非默认:记覆盖 ⇔ 值真变了(重算得与底盘同值的不算「流派改了」,不改标不加注)
+					TRACKED.forEach(([k, fs])=>{
+						const changed = fs.some((f)=>String(r.pan[f]) !== String(bp[f]));
+						expect(`${k}:${r.overrides.has(k)}`).toBe(`${k}:${changed}`);
+					});
+					if(r.overrides.size){ moved++; }
 				}
 				n++;
 			});
 		});
 		expect(n).toBe(COMBO_N * 3);
+		expect(moved).toBeGreaterThan((COMBO_N - 1) * 3 / 2);   // 绝大多数非默认组合确实改了盘(判据不是恒假)
 		expect(defaultSeen).toBe(3); // 每基盘一个全 default 组合
 	});
 
-	test('729组合 × 3基盘:每个覆盖盘跑全部断法(含九式/十精/纳音/五子元/六合)(数理/格局/胜负/分野/诸神之算/古名/厄会/三元)不抛(中右栏全可能性)', () => {
+	test('243组合 × 3基盘:每个覆盖盘跑全部断法(含九式/十精/纳音/五子元/六合)(数理/格局/胜负/分野/诸神之算/古名/厄会/三元)不抛(中右栏全可能性)', () => {
 		const combos = allSchoolCombos();
 		let n = 0;
 		BASE_PANS.forEach((bp) => {
@@ -115,8 +123,10 @@ describe('太乙穷尽压测 · 全流派开关 × 基盘', () => {
 		expect(applyTaiyiSchool(bp, { jishen: '逆' }).overrides.has('jigod')).toBe(true);
 		expect(applyTaiyiSchool(bp, { sanji: '金镜' }).pan.kingbase).not.toBe('子');
 		expect(applyTaiyiSchool(bp, { youshen: '顺' }).overrides.has('bigyoNum')).toBe(true);
-		expect(applyTaiyiSchool(bp, { wenchang: '无重留' }).overrides.has('skyeyes')).toBe(true);
-		expect(applyTaiyiSchool(bp, { keJianChen: '无加一' }).overrides.has('awayCal')).toBe(true);
+		// 这一底盘上文昌 / 客算按几何重算恰与底盘同值 → 不记覆盖;底盘换成重算会动的值,才算「改了盘」
+		expect(applyTaiyiSchool(bp, { wenchang: '无重留' }).overrides.has('skyeyes')).toBe(false);
+		expect(applyTaiyiSchool(mkPan({ skyeyes: '乾' }), { wenchang: '无重留' }).overrides.has('skyeyes')).toBe(true);
+		expect(applyTaiyiSchool(mkPan({ awayCal: 99 }), { keJianChen: '无加一' }).overrides.has('awayCal')).toBe(true);
 	});
 
 	test('覆盖盘的数理/胜负随主客算变(计神逆 → 客算重算 → 可能改胜负)', () => {

@@ -16,6 +16,8 @@ import { getLocalStorageSafe, safeStorageSetOn } from './safeStorage';
 // 非预取作用域恒放行 —— 用户真实请求逐字节零行为变化。
 import { guardPrefetchUrl, isInPrefetchScope } from './stepPrefetch';
 import { tagRequestPriority } from './requestPriority';   // 后台预取请求带优先级头
+// 本地计算通道:只在登记过路由的运行环境里生效;桌面版登记表为空,matchLocalComputeRoute 恒 null。
+import { matchLocalComputeRoute, runLocalCompute } from './localCompute';
 
 var tmDelta = 0;
 // eslint-disable-next-line import/no-cycle
@@ -564,7 +566,30 @@ export default async function request(url, options) {
     return requestCore(url, options);
 }
 
+// 本地计算通道的请求:不发网络请求,结果形状与远端一致;失败照远端口径吞错(silent 只留痕不提示)。
+async function requestLocalCompute(url, options, handler) {
+    const silent = !!(options && (options.silent || options.disableLoading));
+    try{
+        return await runLocalCompute(handler, url, options);
+    }catch(e){
+        if(options && options.signal && options.signal.aborted){
+            throw e;
+        }
+        recordRequestFailure({ url, kind: 'local', silent, name: (e && e.name) || '', message: (e && e.message) || '', status: null, code: (e && e.code) || null });
+        if(!silent){
+            innerHandleError(e);
+        }else{
+            console.warn('[request] silent failure', stripUrlQuery(url), 'local', (e && e.message) || '');
+        }
+    }
+    return undefined;
+}
+
 async function requestCore(url, options) {
+    const localHandler = matchLocalComputeRoute(url);
+    if (localHandler) {
+        return requestLocalCompute(url, options, localHandler);
+    }
     // 优先级头已在 request() 入口按同步作用域打好(见上),此处不再判定。
     // 桌面壳提前导航(URL 带 early=1)时,后端可能尚未监听:发 fetch 前按目标根探活排队。
     // 非 early 模式同步 no-op;L1/L2/L3 缓存命中在 dedupedRequest 层先返回,不经此门。

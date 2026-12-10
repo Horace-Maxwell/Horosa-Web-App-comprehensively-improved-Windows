@@ -28,6 +28,8 @@ const ALLOW = [
 	['components/guolao/GuoLaoMoiraPanel.less', '.horosa-guolao-search-empty-icon', '搜索空态的大号装饰图标(旁边另有空态说明字)'],
 	['layouts/app/21-lingqi.less', '.horosa-lingqi-chip.is-ghost .horosa-lingqi-chip-inner', '未起卦时的幽灵棋子(空态示意图形,棋面纹样不是信息字;旁边另有空态说明字)'],
 	['layouts/app/21-lingqi.less', '.horosa-lingqi-chip.is-ghost .horosa-lingqi-chip-face.is-front', '同上:幽灵棋子棋面纹样(亮 / 暗两条)'],
+	['components/dianji/dianjiShelf.less', 'i::after', '书封订线针眼旁的短线头(空内容伪元素,纯装饰笔画)'],
+	['components/dianji/dianjiShelf.less', '| .dianji-ic', '书目表未排序列表头的排序箭头(aria-hidden 的 svg 图标;列名文字本身不淡化,排到该列时箭头转主色不透明)'],
 ];
 
 function walk(dir, out){

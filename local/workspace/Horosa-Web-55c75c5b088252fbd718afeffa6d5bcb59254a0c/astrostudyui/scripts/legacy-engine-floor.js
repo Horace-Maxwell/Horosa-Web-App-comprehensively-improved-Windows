@@ -468,7 +468,8 @@ function listFiles(dir, exts, out = []){
 	return out;
 }
 
-function scanDist(dir){
+// checkRegistry=false:扫桌面壳自己的页面(启动窗口 / 偏好设置 / 诊断中心)—— 那里不载兼容层,:has 一律算未登记,登记表的死条目也不归它管
+function scanDist(dir, { checkRegistry = true } = {}){
 	const violations = [];
 	const stats = { js: 0, css: 0, inlineScripts: 0 };
 	const registryUse = new Set();
@@ -494,7 +495,7 @@ function scanDist(dir){
 		sheets.push({ css: fs.readFileSync(f, 'utf8'), file: path.relative(dir, f) });
 	});
 	violations.push(...scanCssMany(sheets, { registryUse }));
-	HAS_FALLBACKS.forEach((e)=>{ if(!registryUse.has(e.has)){ violations.push({ layer: 'css', id: 'has-registry-dead', file: '(下限表)', detail: `登记项 ${e.has} 在产物里没有用点(死条目:清登记或恢复用点)` }); } });
+	if(checkRegistry){ HAS_FALLBACKS.forEach((e)=>{ if(!registryUse.has(e.has)){ violations.push({ layer: 'css', id: 'has-registry-dead', file: '(下限表)', detail: `登记项 ${e.has} 在产物里没有用点(死条目:清登记或恢复用点)` }); } }); }
 	return { violations, stats };
 }
 
@@ -645,10 +646,14 @@ if(require.main === module){
 		const dir = path.resolve(args[1] || path.join(UI_ROOT, 'dist-file'));
 		if(!fs.existsSync(dir)){ console.error(`legacy-engine-floor:产物目录不存在 ${dir}`); process.exit(1); }
 		report(`--dist ${path.basename(dir)}`, scanDist(dir));
+	}else if(mode === '--shell'){
+		const dir = path.resolve(args[1] || path.join(UI_ROOT, '..', '..', 'Horosa_Desktop_Installer', 'web'));
+		if(!fs.existsSync(dir)){ console.error(`legacy-engine-floor:壳页面目录不存在 ${dir}`); process.exit(1); }
+		report(`--shell ${path.basename(dir)}`, scanDist(dir, { checkRegistry: false }));
 	}else if(mode === '--src'){
 		scanSource(args[1] ? path.resolve(args[1]) : UI_ROOT).then((res)=>report('--src', res), (e)=>{ console.error(e); process.exit(1); });
 	}else{
-		console.error('用法:legacy-engine-floor.js --dist <产物目录> | --src [<astrostudyui 根>] | --self-test');
+		console.error('用法:legacy-engine-floor.js --dist <产物目录> | --shell [<壳页面目录>] | --src [<astrostudyui 根>] | --self-test');
 		process.exit(2);
 	}
 }

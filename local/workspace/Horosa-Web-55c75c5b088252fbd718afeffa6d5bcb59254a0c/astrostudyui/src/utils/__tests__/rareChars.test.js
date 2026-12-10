@@ -2,7 +2,9 @@
 import fs from 'fs';
 import path from 'path';
 import { RARE_CHARS, hasRareChar, rareCharFallback, rareCharGloss, rareSafeText, rareSafeDeep,
-	canRenderRareChar, setRareGlyphProbe } from '../rareChars';
+	canRenderRareChar, setRareGlyphProbe, rareSafeCanvasText } from '../rareChars';
+import { RARE_FONT_CHARS, RARE_FONT_FAMILY } from '../rareFontChars';
+import { DIANJI_FONT_FAMILIES } from '../dianjiTypography';
 import { pdfSafeText } from '../aiExportPdfVector';
 const { readSource } = require('./helpers/sourceSet');
 
@@ -16,7 +18,7 @@ function walk(dir, out){
 			// 简繁转换表里的字是「转换对照」不是给人看的正文;测试夹具不算产品数据
 			if(e.name === '__tests__' || e.name === 'scriptConvert' || e.name.startsWith('.umi') || e.name === 'node_modules'){ return; }
 			walk(p, out);
-		}else if(/\.(js|json)$/.test(e.name) && !/\.test\.js$/.test(e.name) && p !== path.join(SRC, 'utils', 'rareChars.js')){
+		}else if(/\.(js|json)$/.test(e.name) && !/\.test\.js$/.test(e.name) && p !== path.join(SRC, 'utils', 'rareChars.js') && p !== path.join(SRC, 'utils', 'rareFontChars.js')){
 			out.push(p);
 		}
 	});
@@ -116,6 +118,58 @@ describe('落点接线', ()=>{
 		expect(renderPart.replace(/hasResult: !!this\.state\.pan/, '')).not.toMatch(/this\.state\.pan/);
 		expect(read('components/guazhan/LiuYaoZhanLeiView.js').match(/rareSafeText\(r\.text\)/g).length).toBe(2);
 		// 天文馆渲染器的方法按职责拆在同目录各文件里:按天文馆页全集读(登记表 scripts/source-sets.json)
-		expect(readSource(path.join(SRC, 'components/planetarium/PlanetariumBabylon.js'))).toMatch(/const name = rareSafeText\(item\.name \|\| item\.pinyin \|\| ''\)/);
+		// 名牌画在贴图上(画布只用系统字体,软件自带的罕见字字体用不上):走只看系统字体的画布出口
+		expect(readSource(path.join(SRC, 'components/planetarium/PlanetariumBabylon.js'))).toMatch(/const name = rareSafeCanvasText\(item\.name \|\| item\.pinyin \|\| ''\)/);
+	});
+});
+
+describe('随软件带的罕见字字体', ()=>{
+	const read = (rel)=>fs.readFileSync(path.join(SRC, rel), 'utf8');
+	const bundled = new Set(Array.from(RARE_FONT_CHARS));
+
+	test('收字清单:登记表与前端数据里出现的扩展区字一个不漏(漏了 = 重跑 scripts/build-rare-font.py)', ()=>{
+		const want = new Set(Object.keys(RARE_CHARS));
+		walk(SRC, []).forEach((p)=>{
+			(fs.readFileSync(p, 'utf8').match(RARE_G) || []).forEach((ch)=>want.add(ch));
+		});
+		expect(want.size).toBeGreaterThan(20);
+		expect([...want].filter((ch)=>!bundled.has(ch))).toEqual([]);
+		// 清单本身全是扩展区单字、不重复、按码位排好
+		const list = Array.from(RARE_FONT_CHARS);
+		expect(list.every((ch)=>hasRareChar(ch))).toBe(true);
+		expect(new Set(list).size).toBe(list.length);
+		expect(list.map((c)=>c.codePointAt(0))).toEqual(list.map((c)=>c.codePointAt(0)).sort((a, b)=>a - b));
+	});
+
+	test('字体文件在、声明只管扩展区码位,界面字体栈挂上了它', ()=>{
+		const font = fs.readFileSync(path.join(SRC, 'assets', 'horosa-rare-cjk.woff2'));
+		expect(font.slice(0, 4).toString('latin1')).toBe('wOF2');
+		expect(font.length).toBeLessThan(120 * 1024);   // 只截取用到的字:体量要小
+		const css = read('global.css');
+		const face = css.slice(css.indexOf(`font-family: '${RARE_FONT_FAMILY}'`) - 40, css.indexOf(`font-family: '${RARE_FONT_FAMILY}'`) + 400);
+		expect(face).toMatch(/url\('\.\/assets\/horosa-rare-cjk\.woff2'\) format\('woff2'\)/);
+		expect(face).toMatch(/unicode-range: U\+20000-3FFFF;/);
+		// 全站正文字体栈 / 典籍正文 / 典籍嵌在 AI 页里的字体栈:都在通用字族之前挂上它
+		expect(read('layouts/app/01-base.less')).toMatch(/"HorosaRareCJK", sans-serif/);
+		expect(read('components/dianji/dianjiTheme.less')).toMatch(/--dj-serif:[^;]*"HorosaRareCJK", serif;/);
+		expect(read('components/dianji/dianjiInAi.less')).toMatch(/--dj-serif:[^;]*"HorosaRareCJK", serif;/);
+		// 阅读器四种字体(宋 / 楷 / 仿宋 / 黑)各自的栈都要有它:阅读正文用的是 --dj-read-font,不是 --dj-serif
+		DIANJI_FONT_FAMILIES.forEach((f)=>expect({ font: f.value, ok: /"HorosaRareCJK", (sans-)?serif$/.test(f.css) }).toEqual({ font: f.value, ok: true }));
+		// 挂在 body 上的弹层 / 抽屉 / 下拉继承 body 字体 = antd 的 @font-family
+		const umirc = fs.readFileSync(path.resolve(SRC, '..', '.umirc.js'), 'utf8');
+		expect(umirc).toMatch(/'@font-family': "[^"]*'HorosaRareCJK', sans-serif/);
+	});
+
+	test('网页文字:收了的字直接算画得出;画布出口仍只看本机系统字体', ()=>{
+		const ch = '𤣥';
+		expect(bundled.has(ch)).toBe(true);
+		expect(canRenderRareChar(ch)).toBe(true);
+		// 注入「系统画不出」:网页文字的判定以注入为准(测试口径),画布出口换通行写法
+		setRareGlyphProbe(()=>false);
+		expect(rareSafeCanvasText('天𤣥')).toBe('天玄');
+		setRareGlyphProbe(()=>true);
+		expect(rareSafeCanvasText('天𤣥')).toBe('天𤣥');
+		expect(rareSafeCanvasText(null)).toBe(null);
+		expect(rareSafeCanvasText('无罕见字')).toBe('无罕见字');
 	});
 });

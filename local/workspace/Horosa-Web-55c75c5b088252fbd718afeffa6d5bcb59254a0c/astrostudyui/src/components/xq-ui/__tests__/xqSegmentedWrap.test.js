@@ -140,7 +140,7 @@ describe('XQSegmented · 真组件闭环(ResizeObserver 反复回调,折行类�
 		saved.gcs = window.getComputedStyle;
 		saved.rect = window.HTMLElement.prototype.getBoundingClientRect;
 		global.ResizeObserver = class { constructor(cb){ this.cb = cb; observers.push(this); } observe(){} disconnect(){} };
-		// 文字宽 = 字数 × 13;内衬:在已挂 is-wrapped 的组里 6px(22-tail-fixes 的规则),否则按未折行档
+		// 文字宽 = 字数 × 13;内衬:在已挂 is-wrapped 的组里 6px(22b-tail-fixes 的规则),否则按未折行档
 		document.createRange = () => ({ node: null, selectNodeContents(n){ this.node = n; }, getClientRects(){ return [{ width: `${this.node.textContent}`.length * 13 }]; } });
 		window.getComputedStyle = (el) => {
 			const inWrapped = !!(el.closest && el.closest('.xq-segmented.is-wrapped'));

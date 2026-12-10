@@ -38,9 +38,26 @@ def _accday(y, m, d, h, mi, style):
 @pytest.mark.parametrize('style', [2, 3, 4])
 @pytest.mark.parametrize('ymd', DAYS)
 def test_accumulated_day_constant_within_a_civil_day(ymd, style):
-    vals = {_accday(*ymd, h, mi, style) for h, mi in TIMES}
+    # 日计积日随日柱换日(见下条):23 点那一刻在「子时换日」开着时归次日,此处只比 0–22 点
+    times = [t for t in TIMES if not (style == 2 and t[0] == 23)]
+    vals = {_accday(*ymd, h, mi, style) for h, mi in times}
     assert len(vals) == 1, (ymd, style, vals)
     assert next(iter(vals))[1] == 0
+
+
+@pytest.mark.parametrize('ymd', [(2026, 1, 1), (1900, 6, 18), (1500, 3, 1)])
+def test_day_count_follows_day_pillar_at_late_zi(ymd):
+    # 日计太岁取日柱地支,计神由积日推(统宗「四计皆同」);两者须同一换日口径,故积日随「子时换日」设置:
+    # 开(缺省)→ 23 点归次日,与日柱、时计同;关 → 仍算当天
+    from kintaiyi import jieqi
+    y, m, d = ymd
+    try:
+        jieqi.set_after23_new_day(1)
+        assert _acc(y, m, d, 23, 30, 2) == _acc(y, m, d, 12, 30, 2) + 1
+        jieqi.set_after23_new_day(0)
+        assert _acc(y, m, d, 23, 30, 2) == _acc(y, m, d, 12, 30, 2)
+    finally:
+        jieqi.set_after23_new_day(1)
 
 
 @pytest.mark.parametrize('style,step', [(2, 1), (3, 1), (4, 23)])   # 时计比较的是还原出的积日

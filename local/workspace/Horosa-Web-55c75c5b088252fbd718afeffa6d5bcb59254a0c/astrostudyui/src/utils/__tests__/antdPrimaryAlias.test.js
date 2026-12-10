@@ -4,14 +4,14 @@
 //   ③ antd 变量主题里声明的主色 / 信息色变量一个不漏(antd 升级新增变量时这里先红)。
 const fs = require('fs');
 const path = require('path');
-const { sourceSetFiles } = require('./helpers/sourceSet');
+const { sourceSetFiles, readAppSection, readSource } = require('./helpers/sourceSet');
 
 const UI = path.resolve(__dirname, '../../..');
 const read = (rel)=>fs.readFileSync(path.join(UI, rel), 'utf8');
 
 describe('antd 主色族别名到主题金', ()=>{
 	const rc = read('.umirc.js');
-	const tail = read('src/layouts/app/22-tail-fixes.less');
+	const tail = readAppSection('22-tail-fixes.less');   // 22 号区段一组(22 / 22b)按登记次序拼读
 	const block = (()=>{
 		// 取「声明行」那一处(行首缩进后直接是变量名),注释里提到变量名的不算
 		const m = /\n\s*--ant-primary-color:\s*var\(/.exec(tail);
@@ -90,7 +90,8 @@ describe('antd 主色族别名到主题金', ()=>{
 	test('别名块在主题块之外(层叠末端),且 app.less 最后才引它', ()=>{
 		// 区段次序按登记表读(登记次序 = app.less 的 @import 次序,sourceSetManifest 看守两者一致);门面排在清单最后
 		const parts = sourceSetFiles(path.join(UI, 'src/layouts/app.less'));
-		expect(path.basename(parts[parts.length - 2])).toBe('22-tail-fixes.less');
+		expect(path.basename(parts[parts.length - 2])).toMatch(/^22[a-z]?-tail-fixes\.less$/);
+		expect(readSource(parts[parts.length - 2]).includes('--ant-primary-color')).toBe(true);   // 别名块就在最后引的那一个文件(同组前一段不算)
 		expect(read('src/layouts/app/01-base.less').includes('--ant-primary-color')).toBe(false);
 	});
 });

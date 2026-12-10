@@ -2,8 +2,8 @@ cff-version: 1.2.0
 title: Horosa Web App Comprehensively Improved Windows
 message: If you use this repository in academic or technical work, please cite it.
 type: software
-version: 3.16.0
-date-released: 2026-12-02
+version: 3.16.1
+date-released: 2026-12-10
 authors:
   - given-names: Horace
     family-names: Maxwell
@@ -12,7 +12,19 @@ repository-code: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensivel
 url: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows
 license: AGPL-3.0-only
 abstract: >-
-  Horosa for Windows v3.16.0 beta is a local-first metaphysics workstation. This release adds two tools
+  Horosa for Windows v3.16.1 beta is a local-first metaphysics workstation. This release corrects a batch of
+  Tai Yi conventions against the source classics (the fixed count taken from the fixed eye on the board, the
+  first-strike general derived from the counting spirit, the guest count taken from the first strike, the
+  year, month and day accumulations kept in step with the calendar pillars, situations judged clause by
+  clause, and the four pillars used when the birthplace is outside UTC+8); judges year pillars and lunar-year
+  numbering in remote antiquity by the start of spring and the first month themselves; redraws the startup
+  window as a black-and-gold armillary sphere whose outer ring is the progress ring, with the same look on
+  the in-app waiting screen and the update windows; rebuilds the Verify page as a proof desk and the Classics
+  reader and library as a workbench with notes, citations, in-book search and book covers; adds a late-Zi-hour
+  option for Zi Wei that follows the Complete Book; displays rare characters from the classics as themselves
+  through a small bundled font; makes click-opened popovers keyboard-reachable everywhere; and fixes the
+  planetarium ground view, playback races and 3D chart labels.
+  It builds on v3.16.0, which adds two tools
   pages: Classics, a built-in library of 186 public-domain metaphysics classics that can be read (with a
   vertical layout, facsimile pages and an optional pack of original figures), searched, highlighted and
   annotated, and quoted to the AI with word-for-word verification; and Verify, which turns a statement from

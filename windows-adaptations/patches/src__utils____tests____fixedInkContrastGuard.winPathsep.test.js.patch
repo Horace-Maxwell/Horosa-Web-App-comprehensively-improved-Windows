@@ -1,8 +1,8 @@
 diff --git a/astrostudyui/src/utils/__tests__/fixedInkContrastGuard.test.js b/astrostudyui/src/utils/__tests__/fixedInkContrastGuard.test.js
-index 9629b151..6d918616 100644
+index 6b4cef89..99602336 100644
 --- a/astrostudyui/src/utils/__tests__/fixedInkContrastGuard.test.js
 +++ b/astrostudyui/src/utils/__tests__/fixedInkContrastGuard.test.js
-@@ -680,7 +680,10 @@ function classInk(){
+@@ -679,7 +679,10 @@ function classInk(){
  function allHits(){
  	const out = [];
  	FILES.forEach((f)=>{

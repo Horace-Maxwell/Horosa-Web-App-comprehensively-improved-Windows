@@ -359,7 +359,8 @@ apply_patch horosa_guolao_render_slice_v1 astrostudyui/src/components/guolao/mai
 # [#103 预防性换代,v3.10.0] 下三行守卫由 horosa_prefetch_registry_v1(v3.7.1 已被上游收编成家族
 # marker;TaiYiMain 同守卫本轮实炸 #94 三连击)预防换为各补丁独有 marker —— 上游哪天把注册表
 # 注释也收编进这三个文件,补丁不会再被静默跳过。R8 门(guard ∈ patch + 行)常设看护。
-# v3.15.0:主限请求外观 + 预热两件住进 Windows 独有文件 pdWarm.js(上游给页面文件设了 1500 行上限;页面 import 它并登记类)。
+# v3.15.0:主限请求预热两件住进 Windows 独有文件 pdWarm.js(上游给页面文件设了 1500 行上限)。
+# v3.16.1:上游把主限构参搬成纯函数(main/pdRequest.js)⇒ pdWarm 直接调它,页面不再登记类(gotcha #120)。
 cp "$OV/files/astrostudyui/src/components/direction/pdWarm.js" "$WS/astrostudyui/src/components/direction/pdWarm.js" && ok "direction/pdWarm.js"
 apply_patch horosa_pdsphere_lazy_v1        astrostudyui/src/components/direction/AstroDirectMain.js src__components__direction__AstroDirectMain.warmPd.js.patch
 apply_patch warmGermanyMidpoint            astrostudyui/src/components/germany/AstroMidpoint.js src__components__germany__AstroMidpoint.warmMidpoint.js.patch
@@ -776,6 +777,11 @@ apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/scr
 apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/legacyEngineFloor.test.js src__utils____tests____legacyEngineFloor.winShellLayout.test.js.patch
 apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/bootstrapNodeFormula.test.js src__utils____tests____bootstrapNodeFormula.winShellLayout.test.js.patch
 apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/singleSourceHelpers.test.js src__utils____tests____singleSourceHelpers.winShellLayout.test.js.patch
+# v3.16.1(gotcha #120):上游两条新用例载 Tauri 壳的启动窗口 / 更新台账翻译脚本(web/index.html + app.js、web/shell_history.js),本仓库没有这些文件 ⇒ 壳源缺席时跳过。
+apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/launcherActionFailNotice.test.js src__utils____tests____launcherActionFailNotice.winShellLayout.test.js.patch
+apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/shellHistory.test.js src__utils____tests____shellHistory.winShellLayout.test.js.patch
+# 「壳内三页零视口宽高媒体查询」同理:Tauri 壳三页缺席时改查 Windows 壳自带的两页(启动窗口 / 下载进度窗),同一把尺子。
+apply_patch horosa_win_shell_layout_v1      astrostudyui/src/utils/__tests__/viewportMediaQueryWhitelist.test.js src__utils____tests____viewportMediaQueryWhitelist.winShellLayout.test.js.patch
 apply_patch horosa_ws_dirname_agnostic_v1   astrostudyui/src/utils/__tests__/sourceSetManifest.test.js src__utils____tests____sourceSetManifest.wsDirnameAgnostic.test.js.patch
 # 步进预取金标:任务序(近端优先 + 技法端点先于同向 chart)、技法登记方收到【已步进】的 fields
 # (旧版传基准 fields = 预取当前那张盘 = 白打)、每个任务必须自带 path 声明。
@@ -1114,5 +1120,11 @@ apply_patch horosa_sqlite_uri_safe_v1      astropy/astrostudy/xuanshi/db.py     
 apply_patch horosa_win_dianji_data_dir_v1  astropy/astrostudy/dianji/figures.py    astropy__astrostudy__dianji__figures.winDataDir.py.patch
 apply_patch horosa_win_dianji_data_dir_v1  astropy/astrostudy/dianji/scans.py      astropy__astrostudy__dianji__scans.winDataDir.py.patch
 cp "$OV/files/astropy/tests/test_win_sqlite_uri_and_data_dir.py" "$WS/astropy/tests/test_win_sqlite_uri_and_data_dir.py" && ok "test_win_sqlite_uri_and_data_dir.py"
+
+echo "== 42. v3.16.1 启动窗口与主界面启动等待层同款(Windows 壳对拍;gotcha #120)=="
+# 上游的对拍用例按另一种仓库布局找壳页面,在本仓库里恒走空分支;这一份按本仓库布局把 Electron 壳的启动窗口 /
+# 下载进度窗与主界面启动等待层对拍:浑天仪逐字节同画法、标志蒙版同一张、色值与四步同一组(纯新增测试文件)。
+mkdir -p "$WS/astrostudyui/src/components/common/__tests__"
+cp "$OV/files/astrostudyui/src/components/common/__tests__/startupArmillaryWinShellParity.test.js" "$WS/astrostudyui/src/components/common/__tests__/startupArmillaryWinShellParity.test.js" && ok "startupArmillaryWinShellParity.test.js"
 
 echo "== done. Verify: npm run selfcheck (windows-ahead / perf sentinels must all pass). =="

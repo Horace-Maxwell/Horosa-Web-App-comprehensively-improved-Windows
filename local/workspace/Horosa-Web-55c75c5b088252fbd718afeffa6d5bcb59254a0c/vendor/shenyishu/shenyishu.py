@@ -326,16 +326,19 @@ class Shenyishu():
             self.cdate = None
             self.cdate_for_hour = None
         else:
+            # 次日取 sxtwl 自己的下一天:1582 年以前按儒略历(与本引擎其余取日一致);标准库 date 是前推格里历,
+            # 不认儒略闰日(1500-02-29 23 时此前直接报错),1582-10-04 的次日也该是 10-15
             if after23_new_day and hour == 23:
-                from datetime import date as _date, timedelta as _timedelta
-                _nd = _date(year, month, day) + _timedelta(days=1)
-                _cy, _cm, _cd = _nd.year, _nd.month, _nd.day
-            self.cdate = sxtwl.fromSolar(_cy, _cm, _cd)
+                from kin_year_domain import next_civil_day as _next_civil_day
+                _n = _next_civil_day(year, month, day)   # 不存在的日子照旧报错,不悄悄挪日
+                self.cdate = sxtwl.fromSolar(_n.year, _n.month, _n.day)
+            else:
+                self.cdate = sxtwl.fromSolar(_cy, _cm, _cd)
             # 時柱跨日：hour==23 且晚子时开关开 → 按"次日日干"起子時;开关关则守当日干。
             if hour == 23 and late_zi_next_day:
-                from datetime import date as _date2, timedelta as _timedelta2
-                _td = _date2(year, month, day) + _timedelta2(days=1)
-                self.cdate_for_hour = sxtwl.fromSolar(_td.year, _td.month, _td.day)
+                from kin_year_domain import next_civil_day as _next_civil_day
+                _n = _next_civil_day(year, month, day)
+                self.cdate_for_hour = sxtwl.fromSolar(_n.year, _n.month, _n.day)
             else:
                 self.cdate_for_hour = self.cdate
 
@@ -352,8 +355,14 @@ class Shenyishu():
         mTG = Gan[self.cdate.getMonthGZ().tg] + Zhi[self.cdate.getMonthGZ().dz]
         # 交节当日按精确交节时刻校正年 / 月柱(sxtwl 日级)。23 时日柱进位次日不影响年月柱:按钟面日期判
         try:
-            from kin_year_domain import jie_exact_year_month as _jie_exact
-            yTG, mTG = _jie_exact(self.year, self.month, self.day, self.hour, self.minute, yTG, mTG)
+            if self.year < 1900:
+                # sxtwl 1900 年以前的日级月柱与交节日对不上(差一两天):由钟面那一刻的太阳视黄经定节气月、
+                # 立春兼定年柱(各 kin 引擎同一共享件)
+                from kin_year_domain import sun_year_month as _sun_ym
+                yTG, mTG = _sun_ym(self.year, self.month, self.day, self.hour, self.minute)
+            else:
+                from kin_year_domain import jie_exact_year_month as _jie_exact
+                yTG, mTG = _jie_exact(self.year, self.month, self.day, self.hour, self.minute, yTG, mTG)
         except ImportError:
             pass
         dTG = Gan[self.cdate.getDayGZ().tg] + Zhi[self.cdate.getDayGZ().dz]

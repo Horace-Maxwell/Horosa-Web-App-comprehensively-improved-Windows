@@ -56,7 +56,7 @@ describe('风水理气工作台的数字框与同栏下拉同高', ()=>{
 describe('紫微「资料参考」内层页签条吸顶', ()=>{
 	it('组件打类,样式给吸顶与面板底色', ()=>{
 		expect(jsxElements(read('components/ruleziwei/ZWRuleMain.js'), 'Tabs').map((t)=>t.className)).toContain('horosa-zw-rule-tabs');
-		const less = read('layouts/app/22-tail-fixes.less');
+		const less = require('../../../utils/__tests__/helpers/sourceSet').readAppSection('22-tail-fixes.less');
 		const at = less.indexOf('.horosa-workspace-shell .horosa-zw-rule-tabs > .ant-tabs-nav {');
 		expect(at).toBeGreaterThan(0);
 		const rule = less.slice(at, less.indexOf('}', at));

@@ -204,7 +204,7 @@ describe('行星轨迹只补轨迹', ()=>{
 		expect(fin).toMatch(/const ms = this\.renderer\.applyPlanetTrails\(data\);\s*\n\s*if\(ms >= 0\)\{/);
 		expect(fin).toMatch(/data = \{ \.\.\.this\.state\.data, trails: data\.trails \};/);
 		// 走不了快路径(只补轨迹 / 只换星表)→ 整场重建,并记下这份数据的请求指纹
-		expect(fin).toMatch(/if\(trailsOnly \|\| starsOnly\)\{[^}]*\}else if\(this\.renderer\)\{\s*\n\s*this\._sceneDataSig = sig \|\| null;[^\n]*\n\s*renderMs = this\.renderer\.updateData\(data, this\.state\.layers\)/);
+		expect(fin).toMatch(/if\(trailsOnly \|\| starsOnly\)\{[^}]*\}else if\(this\.renderer\)\{\s*\n\s*this\._sceneDataSig = sig \|\| null;[^\n]*\n\s*this\._jumpFullPending = false;\s*\n\s*renderMs = this\.renderer\.updateData\(data, this\.state\.layers\)/);
 		// 发起点带着原因
 		expect(host).toMatch(/requestState\(\{ requestKind: 'full', reason: 'planet-trails'/);
 	});

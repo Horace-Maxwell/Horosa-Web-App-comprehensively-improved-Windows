@@ -248,3 +248,10 @@ export function easeInOutCubic(t){
 export function lerpNumber(a, b, t){
 	return a + (b - a) * t;
 }
+
+// 脚下补地(见 rendererScene.createNadirCap):地平下 NADIR_FADE_TOP 起渐显,到 NADIR_SOLID_FROM 已不透明(盖过全景下沿 -72°)
+export const NADIR_FADE_TOP = -62;
+export const NADIR_SOLID_FROM = -74;
+// 补地贴图取全景照片的哪一块(贴图坐标,照片上方为 0):近处地面中段的一块方形
+//(照片 4096×1024:横 0.08 ≈ 328 像素、竖 0.32 ≈ 328 像素),碟的边缘对到这块的边
+export const NADIR_PATCH = { u: 0.5, v: 0.82, du: 0.04, dv: 0.16 };

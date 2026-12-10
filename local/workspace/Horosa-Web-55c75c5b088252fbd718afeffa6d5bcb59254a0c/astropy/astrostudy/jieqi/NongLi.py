@@ -220,20 +220,23 @@ class NongLi:
             months[sidx - 1]['name'] = MonthNames[nidx - 1]
 
     def computeYearGanZi(self, months):
-        currY = int(self.year)
-        sz = len(months)
-        for i in range(0, sz):
-            mon = months[i]
-            tm = mon['tm']
-            tmlist = tm.getLocalGregoDate()
-            year = tmlist[0]
-            if year < currY:
-                mon['year'] = jieqiconst.getYearGanZi(year)
+        """农历年干支:正月(非闰)起换年,正月之前的月份(冬月、腊月,远古还有更早的)归上一年。
+        农历年号 = 该年正月朔所在的历年(正月含雨水,全域都在本历年里)。
+        此前写死「月表前三项里的冬月 / 腊月归上一年」:儒略历相对季节约 128 年漂一天,公元前 3200 年以前
+        冬至漂到一月以后,月表从去年冬至日期前 30 天起排,立春前的腊月排到第三项以后,就被标成了下一年。"""
+        def civil_year(mon):
+            return mon['tm'].getLocalGregoDate()[0]
+        zheng = [i for i, mon in enumerate(months) if mon.get('name') == MonthNames[0] and not mon.get('leap')]
+        for i, mon in enumerate(months):
+            prior = [k for k in zheng if k <= i]
+            if prior:
+                lunar_year = civil_year(months[prior[-1]])
+            elif zheng:
+                first = civil_year(months[zheng[0]])
+                lunar_year = -1 if first == 1 else first - 1   # 历史纪年无 0 年:公元 1 年的上一年是公元前 1 年
             else:
-                if i < 3 and (mon['name'] == MonthNames[10] or mon['name'] == MonthNames[11]):
-                    mon['year'] = jieqiconst.getYearGanZi(year-1)
-                else:
-                    mon['year'] = jieqiconst.getYearGanZi(year)
+                lunar_year = civil_year(mon)
+            mon['year'] = jieqiconst.getYearGanZi(lunar_year)
 
 
     def compute(self):

@@ -23,7 +23,7 @@ const optionsOf = (config, school)=>{
 	if(legacy){ Object.keys(legacy).forEach((k)=>{ if(!Object.prototype.hasOwnProperty.call(o, k)){ out[k] = legacy[k]; } }); }
 	return Object.keys(out).length ? out : undefined;
 };
-// 方案里存着、却交不回 search_zeri 的页面口径(如太乙的流派六轴是一整个对象):如实列出名字,
+// 方案里存着、却交不回 search_zeri 的页面口径(如太乙的流派五轴是一整个对象):如实列出名字,
 // 不再一声不响地丢掉 —— 用方案的条件交回时,这几项按出厂口径扫,结果可能与当时在页面上不同
 const notReplayableOf = (config)=>{
 	const o = config && typeof config === 'object' && config.options && typeof config.options === 'object' ? config.options : null;

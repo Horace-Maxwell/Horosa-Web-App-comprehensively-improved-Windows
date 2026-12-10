@@ -62,7 +62,7 @@ describe('天文馆空格键暂停 / 恢复', ()=>{
 		});
 	});
 	test('非零速率进 changeSpeed 就记下;空格在「暂停 ↔ 上次速率」间切,从没播过按 1x', ()=>{
-		expect(methodBody('changeSpeed')).toMatch(/if\(speed\)\{ this\.lastPlaySpeed = speed; \}/);
+		expect(methodBody('changeSpeed')).toMatch(/if\(speed\)\{\s*\n\s*this\.lastPlaySpeed = speed;/);
 		const down = methodBody('_onPlaybackKeyDown');
 		expect(down).toMatch(/e\.preventDefault\(\);/);
 		expect(down).toMatch(/if\(e\.repeat\)\{ return; \}/);

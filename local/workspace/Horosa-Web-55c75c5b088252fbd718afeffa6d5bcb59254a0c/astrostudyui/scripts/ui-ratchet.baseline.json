@@ -43,7 +43,7 @@
    "layouts/app/18-ziwei.less": 3,
    "layouts/app/19-cnx-divination.less": 4,
    "layouts/app/20-india-prashna.less": 7,
-   "layouts/app/22-tail-fixes.less": 46
+   "layouts/app/22b-tail-fixes.less": 46
   },
   "zIndexLiteral": {},
   "fontLiteral": {
@@ -92,7 +92,7 @@
    "layouts/app/19-cnx-divination.less": 22,
    "layouts/app/20-india-prashna.less": 5,
    "layouts/app/21-lingqi.less": 21,
-   "layouts/app/22-tail-fixes.less": 9
+   "layouts/app/22b-tail-fixes.less": 9
   },
   "colorLiteral": {
    "components/aianalysis/AIAnalysisMain/chat.less": 18,
@@ -145,7 +145,7 @@
    "layouts/app/19-cnx-divination.less": 30,
    "layouts/app/20-india-prashna.less": 56,
    "layouts/app/21-lingqi.less": 166,
-   "layouts/app/22-tail-fixes.less": 3
+   "layouts/app/22b-tail-fixes.less": 3
   },
   "rawAntd": {},
   "nativeInput": {
@@ -168,7 +168,6 @@
    "components/astro3d/pdSphere/selection.js": 7,
    "components/common/ChartCaptureMount.js": 3,
    "components/common/ChartServiceErrorModal.js": 3,
-   "components/common/StartupGate.js": 12,
    "components/fengshui/engine/constants.js": 28,
    "components/germany/UranianDial.js": 3,
    "components/guazhan/LiuYaoBoard.js": 5,
@@ -280,7 +279,6 @@
    "components/common/ChartServiceErrorModal.js": 4,
    "components/common/RecordRevisionsModal.js": 1,
    "components/common/RecordToolsModals.js": 3,
-   "components/common/StartupGate.js": 9,
    "components/common/TechniqueErrorBoundary.js": 6,
    "components/common/UpdatingBadge.js": 1,
    "components/commtools/InverseBazi.js": 1,
@@ -333,10 +331,9 @@
    "components/ruleziwei/RuleSihua.js": 4,
    "components/ruleziwei/RuleStars.js": 1,
    "components/sanshi/SanShiZiWeiSihua.js": 6,
-   "components/sanshi/main/inputPanel.js": 1,
    "components/sanshi/main/rightPanel.js": 23,
    "components/shusuan/HeLuoMain.js": 2,
-   "components/taiyi/TaiYiMain.js": 5,
+   "components/taiyi/TaiYiMain.js": 4,
    "components/tarot/CardDetailDrawer.js": 4,
    "components/tarot/main/inputPanel.js": 5,
    "components/tarot/main/rightPanel.js": 13,

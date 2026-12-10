@@ -35,6 +35,7 @@ public class NongliHelper {
 	private static final class JieqiYearData {
 		Map<String, Map<String, Object>> byDate = new HashMap<String, Map<String, Object>>();
 		List<Map<String, Object>> jieList = new ArrayList<Map<String, Object>>();
+		List<Map<String, Object>> allList = new ArrayList<Map<String, Object>>();   // 24 气全部(节与中气)
 	}
 
 	private static final class NongliBatchContext {
@@ -226,6 +227,7 @@ public class NongliHelper {
 			String time = (String) jieqi.get("time");
 			String[] parts = StringUtility.splitString(time, ' ');
 			data.byDate.put(parts[0], jieqi);
+			data.allList.add(jieqi);
 			
 			boolean jieflag = (boolean) jieqi.get("jie");
 			if(jieflag) {
@@ -273,6 +275,37 @@ public class NongliHelper {
 		return jie;
 	}
 	
+	// 某一时刻(jdn)正当令的节气,节与中气都算:本年 24 气里交气时刻早于它的最后一个,本年没有就取上一年的。
+	// 用处:前端本地节气表只覆盖公元 1–9999 年,域外(公元前 / 万年以后)靠计算服务给的「当日 0 点当令节气」
+	// 加当日交气(jieqi / jieqiTime)比钟表时刻定当令节气 —— 此前域外只有 jiedelta「某节后第 N 天」,只认节、不认中气,
+	// 中气到下一个节之间的半个月,按中气换将的月将(金口诀)晚一宫。
+	private static Map<String, Object> getJieqiInEffect(String year, String zone, int ad, String lon, double jdn, NongliBatchContext ctx){
+		Map<String, Object> hit = lastJieqiBefore(getJieqiYearData(year, zone, ad, lon, ctx).allList, jdn);
+		if(hit != null) {
+			return hit;
+		}
+		int y = ConvertUtility.getValueAsInt(year) - 1;
+		if(y == 0) {
+			y = -1;
+		}
+		String prevYear = String.valueOf(y);
+		int prevAd = prevYear.startsWith("-") ? -1 : 1;
+		return lastJieqiBefore(getJieqiYearData(prevYear, zone, prevAd, lon, ctx).allList, jdn);
+	}
+
+	private static Map<String, Object> lastJieqiBefore(List<Map<String, Object>> list, double jdn){
+		Map<String, Object> best = null;
+		double bestJdn = -Double.MAX_VALUE;
+		for(Map<String, Object> jieqi : list) {
+			double j = (double) jieqi.get("jdn");
+			if(j < jdn && j > bestJdn) {
+				best = jieqi;
+				bestJdn = j;
+			}
+		}
+		return best;
+	}
+
 	private static String convertZoneToLon(String zone) {
 		String[] parts = StringUtility.splitString(zone, ':');
 		int degint =  ConvertUtility.getValueAsInt(parts[0]) * 15;
@@ -299,8 +332,8 @@ public class NongliHelper {
 	}
 
 	// 八字 / 六壬等控制器结果缓存的历法口径代次:这些结果缓存在本地文件里(1 天,跨版本保留),键里带上它;
-	// 历法口径一变就升一格,升级后不再返回旧口径的缓存结果。cal2 = 时刻串秒数进位 / 农历随时间算法 / 交节精确时刻 / 北京农历表;cal3 = 置闰按日期定冬至所在月;cal4 = 年柱 / 月柱 / 起运 / 节气按出生的绝对时刻比交节(真太阳时只改日柱时柱)、八字卦释配卦表。
-	public static final String CALENDAR_CACHE_REV = "cal4";
+	// 历法口径一变就升一格,升级后不再返回旧口径的缓存结果。cal2 = 时刻串秒数进位 / 农历随时间算法 / 交节精确时刻 / 北京农历表;cal3 = 置闰按日期定冬至所在月;cal4 = 年柱 / 月柱 / 起运 / 节气按出生的绝对时刻比交节(真太阳时只改日柱时柱)、八字卦释配卦表;cal5 = 农历加「当日 0 点当令节气」字段(公元前 / 万年以后的金口诀月将按中气换将要用);cal6 = 年柱与本历年立春本身比(上半年都比,不只一、二月)、农历年号从正月起换(公元前 3200 年以前立春漂到二月底以后)。
+	public static final String CALENDAR_CACHE_REV = "cal6";
 
 	// 农历编算用的标准时区(北京时间);逐日农历一律查这份朔日表。
 	private static final String NONGLI_TABLE_ZONE = "+08:00";
@@ -447,6 +480,8 @@ public class NongliHelper {
 		to.chef = from.chef;
 		to.jiedelta = from.jiedelta;
 		to.jieord = from.jieord;
+		to.jieqiAtDayStart = from.jieqiAtDayStart;
+		to.jieqiAtDayStartTime = from.jieqiAtDayStartTime;
 		if(to.yearJieqi != null) {
 			to.jieqiYearNaying = StemBranch.getNaYing(to.yearJieqi);
 			to.jieqiYearNayingElement = StemBranch.getNaYingElement(to.yearJieqi).toString();
@@ -562,7 +597,9 @@ public class NongliHelper {
 				nextnongli.birth = nongli.birth;
 				nextnongli.time = nongli.time;
 				nextnongli.date = nongli.date;
-				nextnongli.jiedelta = nongli.jiedelta;
+				// 交节相关字段(节气年、月柱、当日交气、当日 0 点当令节气、节后天数、司令、节序)都是这一天这一刻的,一并取当天那份
+				// (此前只拷 jiedelta:次日若交节,当日交气 / 月柱会错成次日的;当日 0 点当令节气又是当天的,两者一拼按钟表时刻比就错一气)
+				copyJieqiFields(nextnongli, nongli);
 				
 				return nextnongli;
 			}
@@ -692,6 +729,12 @@ public class NongliHelper {
 				res.put("jieqi", jieqi.get("jieqi"));
 				res.put("jieqiTime", jieqi.get("time"));
 				res.put("jieqiJdn", jieqi.get("jdn"));
+			}
+			// 当日 0 点(当地)正当令的节气(含中气);只看日期,与出生时刻无关(本结果按日期缓存)
+			Map<String, Object> dayStartJieqi = getJieqiInEffect(yearStr, zone, ad, lon, dateNum, ctx);
+			if(dayStartJieqi != null) {
+				res.put("jieqiAtDayStart", dayStartJieqi.get("jieqi"));
+				res.put("jieqiAtDayStartTime", dayStartJieqi.get("time"));
 			}
 			
 			Map<String, Object> monthjie = getMonthJie(yearStr, zone, ad, lon, birthjdn, ctx);

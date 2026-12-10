@@ -1,16 +1,17 @@
 diff --git a/astrostudyui/src/components/planetarium/babylon/stateFlow.js b/astrostudyui/src/components/planetarium/babylon/stateFlow.js
-index cf14f5a0..0e0ac69e 100644
+index 3d5488ac..bbbccaa2 100644
 --- a/astrostudyui/src/components/planetarium/babylon/stateFlow.js
 +++ b/astrostudyui/src/components/planetarium/babylon/stateFlow.js
-@@ -5,12 +5,32 @@ import { fetchPlanetariumState } from '../../../services/planetarium';
+@@ -5,6 +5,8 @@ import { fetchPlanetariumState } from '../../../services/planetarium';
  import { PLANETARIUM_PERF_KEY } from './constants';
  import { nowMs } from './skyMath';
- import { starLimitForMag, buildRequestParams, buildInitialSceneParams, cachePlanetariumState, getCachedPlanetariumState, cachedStateMatches, sceneRequestSignature, isStarOnlyReason } from './sceneParams';
+ import { starLimitForMag, buildRequestParams, buildInitialSceneParams, cachePlanetariumState, getCachedPlanetariumState, cachedStateMatches, sceneRequestSignature, isStarOnlyReason, STALE_SCENE_SIG } from './sceneParams';
 +import { markPanelReady } from '../../../utils/perfMark';
 +import { planetariumRenderGatingEnabled } from '../../../utils/perfFlags';
  
- export const stateFlowMethods = {
- 	markInteraction(){
+ // 用户主动的离散大跳(回到命盘 / 跳到给定时刻、换盘、改时间)发起的全量重取
+ const USER_JUMP_REASONS = new Set(['jump', 'fields', 'time-edit']);
+@@ -14,6 +16,24 @@ export const stateFlowMethods = {
  		this.lastInteractionAt = nowMs();
  	},
  
@@ -35,7 +36,7 @@ index cf14f5a0..0e0ac69e 100644
  	scheduleBackgroundFull(options = {}){
  		if(this._isUnmounted){
  			return;
-@@ -157,6 +177,9 @@ export const stateFlowMethods = {
+@@ -175,6 +195,9 @@ export const stateFlowMethods = {
  				catalogCount: data.meta ? data.meta.renderedCatalogCount : 0,
  			},
  		}), ()=>{
@@ -43,9 +44,9 @@ index cf14f5a0..0e0ac69e 100644
 +			// 播放帧的 setState({time}) 不经此路,不会刷样本;归属键=页签键 'planetarium'。
 +			markPanelReady('planetarium');
  			this.requestInFlight = false;
- 			this.flushPendingRequest();
- 			if(followupFull && !this._isUnmounted){
-@@ -311,6 +334,9 @@ export const stateFlowMethods = {
+ 			// 整场落地:回包是发请求那一刻的 —— 播放中场景早已走到更后(高速档几百毫秒 = 几十天),暂停中也可能在途期间播过 / 停在别处:按画面时刻补校准。
+ 			// 放在提交之后:首载时提交前 this.state.data 还是空,校准会直接退出
+@@ -358,6 +381,9 @@ export const stateFlowMethods = {
  				syncing: false,
  				syncLabel: '',
  				error: data && data.err ? data.err : '天文馆数据载入失败',

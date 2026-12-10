@@ -166,7 +166,7 @@ export const HELP_BOOK = {
 									{ name: '置闰天数', values: '与奇门页同', def: '9', effect: '只在「置闰」× 时家 / 刻家时出现' },
 									{ name: '报数', values: '数字', def: '—', effect: '起局选阴盘时输入' },
 									{ name: '盘式', values: '转盘(排宫)/ 飞盘(飞宫)/ 飞转(混合)', def: '取左栏', effect: '星门神的布法' },
-									{ name: '值使', values: '天禽值符-死门 / 天禽值符-阴阳遁 / 天禽值符-节气', def: '取左栏', effect: '只在转盘下可改' },
+									{ name: '值使', values: '天禽值符-死门 / 天禽值符-阴阳遁 / 天禽值符-节气 / 天禽值符-阳遁死门·阴遁生门', def: '取左栏', effect: '只在转盘下可改' },
 									{ name: '月家起局', values: '与奇门页同', def: '年符头', effect: '只在月家排盘下可改' },
 									{ name: '空亡 / 驿马', values: '日空 · 时空 / 日马 · 时马', def: '取左栏', effect: '宫位标记的取法' },
 									{ name: '移星', values: '原宫 / 顺转 N 宫', def: '原宫', effect: '与奇门页同' },

@@ -143,6 +143,57 @@ def test_search_filters_and_empty_query():
     assert q.normalize_queries(" 羊 刃 ", ["陽刃", "羊刃", "", None]) == ["羊刃", "陽刃"]
 
 
+def test_search_also_words_and_paragraph_texts():
+    """「同一段里还得有」(also)与关系图谱要的命中段原文(texts)。"""
+    base = q.search("羊刃", ["陽刃"], limit=200)
+    both = q.search("羊刃", ["陽刃"], also=[["飛刃", "飞刃"]], limit=200)
+    # 只剩同段也有「飛刃」的段;计数、分面都按这批段算(与列出的一致)
+    assert 0 < both["totalParas"] < base["totalParas"] and both["also"] == [["飛刃", "飞刃"]]
+    for h in both["hits"]:
+        whole = q.chapter(h["bookId"], h["chapter"])["reading"][h["paragraph"]]
+        assert "飛刃" in whole or "飞刃" in whole
+    for k in ("category", "era", "book"):
+        assert sum(x["count"] for x in both["facets"][k]) == both["totalParas"]
+    # 组组都得有;同段没有的词 → 零段,分面空
+    none = q.search("羊刃", also=[["飛刃"], ["這幾個字書裏沒有"]])
+    assert none["totalParas"] == 0 and none["facets"] == {"category": [], "era": [], "book": []}
+    # 单个字符串也认;空组、重复组去掉;至多 ALSO_MAX 组
+    assert q.normalize_also("飛刃") == [["飛刃"]] and q.normalize_also(None) == []
+    assert q.normalize_also([["", "x"], ["甲"], ["甲"]]) == [["x"], ["甲"]]
+    assert len(q.normalize_also([[str(i) * 2] for i in range(9)])) == q.ALSO_MAX
+    # 不要原文时不多回;要时按列出的先后、至多 texts 段,长段截一窗(含首处命中)
+    assert "paraTexts" not in base
+    t = q.search("羊刃", ["陽刃"], limit=5, texts=30)
+    assert len(t["paraTexts"]) == 30 and t["textsTruncated"] and t["hits"][0]["paragraph"] == t["paraTexts"][0]["paragraph"]
+    for x in t["paraTexts"]:
+        assert len(x["text"]) <= q.TEXT_WINDOW and ("羊刃" in x["text"] or "陽刃" in x["text"])
+        assert isinstance(x["chapterTitle"], str)   # 图谱卡上写「出自哪卷」
+    assert t["paraTexts"][0]["chapterTitle"] == t["hits"][0]["chapterTitle"]
+    assert len(q.search("甲", limit=1, texts=10 ** 6)["paraTexts"]) == q.TEXTS_MAX
+    # 原文固定按相关度取:换个排序,图谱数的是同一批段
+    key = lambda r: [(x["bookId"], x["chapter"], x["paragraph"]) for x in r["paraTexts"]]
+    rel = key(q.search("羊刃", ["陽刃"], limit=1, texts=40))
+    assert key(q.search("羊刃", ["陽刃"], limit=1, texts=40, sort="book")) == key(q.search("羊刃", ["陽刃"], limit=1, texts=40, sort="era")) == rel
+    # 每段带显示段号(篇名 / 题署 / 原书图不编号,其余 1、2、3…,与阅读器页边段号同一编法)、块类与所属篇名
+    many = q.search("羊刃", ["陽刃"], limit=1, texts=300)
+    for x in many["paraTexts"][:120]:
+        blocks = q.chapter(x["bookId"], x["chapter"])["blocks"]
+        no = 0
+        want = 0
+        for i, b in enumerate(blocks):
+            if b.get("k") not in ("h", "by", "f"):
+                no += 1
+            if i == x["paragraph"]:
+                want = no if b.get("k") not in ("h", "by", "f") else 0
+                assert x["kind"] == b.get("k")
+        assert x["no"] == want
+        assert (x["head"] == "") if x["kind"] == "h" else isinstance(x["head"], str)
+    # 长段截窗:首尾对齐到小句分界(不留半句),命中还在窗里
+    t2 = q._text_window("甲乙丙丁," * 400 + "羊刃在此。" + "戊己庚辛," * 400, 2000)
+    assert len(t2) <= q.TEXT_WINDOW and "羊刃在此" in t2 and t2.startswith("甲乙丙丁") and t2.endswith("戊己庚辛")
+    assert q._text_window("短段羊刃", 2) == "短段羊刃"
+
+
 def test_about_lists_open_sources():
     a = q.about()
     assert a["license"] == "CC BY-SA 4.0"
@@ -272,6 +323,9 @@ def test_service_endpoints_and_error_shape(srv):
     req.json = {"q": "羊刃", "q_any": ["陽刃"], "per_book": 1, "limit": 3}
     got = json.loads(s.search())
     assert got["totalHits"] > 0 and sum(len(g["items"]) for g in got["books"]) <= 3
+    req.json = {"q": "羊刃", "q_any": ["陽刃"], "limit": 3, "also": [["飛刃"]], "texts": 5}
+    got = json.loads(s.search())
+    assert got["also"] == [["飛刃"]] and 0 < len(got["paraTexts"]) <= 5
     req.json = {"id": "nope"}
     assert json.loads(s.book()) == {"err": "dianji.book.not_found"}
     req.json = {}

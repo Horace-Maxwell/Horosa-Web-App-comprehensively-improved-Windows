@@ -11,8 +11,8 @@
 //   variant='theme' 表格用。跟随 App 主题(它所在的右栏报表区就是跟随主题的)——
 //                   零额外 less:继承通用 popover 的 var(--horosa-text) 本来就是对的。
 // 两档的字号 / 间距 / 描边 / 标题层级完全一致,由本文件的常量单点决定。
-import { Popover, Button, Select } from 'antd';
-import { XQCheckbox } from '../xq-ui';
+import { Button, Select } from 'antd';
+import { XQCheckbox, XQPopover } from '../xq-ui';
 import {
 	PD_SIGNIFICATOR_OPTIONS,
 	PD_PROMISSOR_TYPE_OPTIONS,
@@ -214,8 +214,9 @@ export default function PdExtensionPanel({
 	);
 
 	return (
-		<Popover
-			trigger='click'
+		// 键盘可达浮层(XQPopover):打开焦点进去、Tab 在里面转、Esc 关(里面下拉展开时先收下拉)、关后回「扩展」按钮
+		<XQPopover
+			ariaLabel='主限法扩展:应星 / 迫星 / 附加促发'
 			placement={placement}
 			// 🔴 dark 档必须带这个 overlayClassName。病史:本弹层因下面的 getPopupContainer 挂进
 			// .horosa-pdsphere-chrome,而 antd Checkbox 的 wrapper 本身是 <label> → 被工具条那条
@@ -228,6 +229,6 @@ export default function PdExtensionPanel({
 			<Button size={buttonSize} style={buttonStyle}>
 				扩展{count > 0 ? `·${count}` : ''}
 			</Button>
-		</Popover>
+		</XQPopover>
 	);
 }

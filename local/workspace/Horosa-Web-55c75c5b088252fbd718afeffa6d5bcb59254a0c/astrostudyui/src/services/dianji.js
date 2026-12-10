@@ -53,7 +53,19 @@ async function cached(action, payload){
 	if(cache.size > 80){ cache.delete(cache.keys().next().value); }
 	return res;
 }
-export function __resetDianjiCacheForTests(){ cache.clear(); }
+// 带命中段原文的检索(关系图谱用,一包几百 KB):不进全站共享的三级缓存(那里有 32MB 的本机持久预算,几十次检索就会把别的技法挤掉),
+// 只在这里记最近几次(来回点分布、去掉小签时不重取)
+const bigCache = new Map();
+const BIG_KEEP = 8;
+async function postBig(action, payload){
+	const key = `${action}:${JSON.stringify(payload || {})}`;
+	if(bigCache.has(key)){ const v = bigCache.get(key); bigCache.delete(key); bigCache.set(key, v); return v; }
+	const res = await postRaw(action, payload);
+	bigCache.set(key, res);
+	while(bigCache.size > BIG_KEEP){ bigCache.delete(bigCache.keys().next().value); }
+	return res;
+}
+export function __resetDianjiCacheForTests(){ cache.clear(); bigCache.clear(); }
 
 export const fetchDianjiCatalog = ()=>cached('catalog', {});
 export const fetchDianjiBook = (id)=>cached('book', { id });
@@ -62,19 +74,25 @@ export const fetchDianjiAbout = ()=>cached('about', {});
 
 // 检索词连同它的简体 / 繁体写法一起发(库里简繁混存:搜「羊刃」也要出「陽刃」);转换器按需加载,没加载到就只发原词。
 // exact = 只搜原词(不带另一种写法);categories / eras / books 多选筛选;sort = relevance / era / book;bodyOnly = 只搜正文不搜小注。
-export async function searchDianji({ q, category, book, books, categories, eras, sort, bodyOnly, exact, offset, limit, perBook }){
+// also = 同一段里还得有的词(每个词同样连同简繁写法一起发,exact 时只发原词);texts = 另要排在前面的这么多段原文(关系图谱数同段一起出现的词)。
+export async function searchDianji({ q, category, book, books, categories, eras, sort, bodyOnly, exact, offset, limit, perBook, also, texts }){
 	const text = `${q || ''}`.trim();
 	if(!text){ return { queries: [], totalHits: 0, bookHits: 0, books: [], hits: [], facets: { category: [], era: [], book: [] }, titleHits: [], truncated: false, elapsedMs: 0 }; }
-	let alts = [];
+	const list = (v)=>(Array.isArray(v) ? v.filter(Boolean) : []);
 	if(!exact){
 		try{ await ensureScriptConverter(); }catch(e){ /* 没加载到:只按原词搜 */ }
-		try{ alts = scriptQueryVariants(text, { anyScript: true }) || []; }catch(e){ alts = []; }
 	}
-	const list = (v)=>(Array.isArray(v) ? v.filter(Boolean) : []);
-	return post('search', {
+	const variants = (w)=>{
+		if(exact){ return []; }
+		try{ return scriptQueryVariants(w, { anyScript: true }) || []; }catch(e){ return []; }
+	};
+	const alts = variants(text);
+	const alsoGroups = list(also).map((w)=>`${w}`.trim()).filter(Boolean).map((w)=>[w].concat(variants(w).filter((v)=>v !== w)));
+	return (texts ? postBig : post)('search', {
 		q: text, ...(alts.length ? { q_any: alts } : {}), ...(category ? { category } : {}), ...(book ? { book } : {}),
 		...(list(books).length ? { books: list(books) } : {}), ...(list(categories).length ? { categories: list(categories) } : {}), ...(list(eras).length ? { eras: list(eras) } : {}),
 		...(sort ? { sort } : {}), ...(bodyOnly ? { body_only: true } : {}), ...(offset ? { offset } : {}),
+		...(alsoGroups.length ? { also: alsoGroups } : {}), ...(texts ? { texts } : {}),
 		limit: limit || 60, per_book: perBook || 5,
 	});
 }

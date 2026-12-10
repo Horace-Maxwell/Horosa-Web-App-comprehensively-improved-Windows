@@ -359,7 +359,9 @@ def _compute_four_pillars(
     # 23點後進入翌日子時
     calc_year, calc_month, calc_day, calc_hour = year, month, day, hour
     if hour == 23:
-        dt = date(year, month, day) + timedelta(days=1)
+        # 次日按儒略 / 格里历分界取(标准库 date 不认儒略闰日,1582-10-04 次日应是 10-15)
+        from kin_year_domain import next_civil_day as _next_civil_day
+        dt = _next_civil_day(year, month, day)
         calc_year, calc_month, calc_day = dt.year, dt.month, dt.day
         calc_hour = 0
 
@@ -386,6 +388,18 @@ def _compute_four_pillars(
             if cdate.getJieQi() == 3:  # 立春 → 年柱回退前一年
                 _ygz = _prev.getYearGZ(False)
                 y_stem, y_branch = TIANGAN[_ygz.tg], DIZHI[_ygz.dz]
+    # 上面取自 sxtwl 的日级月柱仍可能偏一天(交节前一整天也算新月;23 点取的是次日):按钟面时刻对下一个节再校一次。
+    # 1900 年以前 sxtwl 日级月柱与交节日对不上(差一两天):改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(共享件)
+    try:
+        if year < 1900:
+            from kin_year_domain import sun_year_month as _sun_ym
+            _ygz2, _mgz2 = _sun_ym(year, month, day, hour, minute)
+        else:
+            from kin_year_domain import jie_eve_fix as _jie_eve
+            _ygz2, _mgz2 = _jie_eve(year, month, day, hour, minute, y_stem + y_branch, m_stem + m_branch)
+        y_stem, y_branch, m_stem, m_branch = _ygz2[0], _ygz2[1], _mgz2[0], _mgz2[1]
+    except ImportError:
+        pass
 
     # 日柱
     dgz_raw = cdate.getDayGZ()

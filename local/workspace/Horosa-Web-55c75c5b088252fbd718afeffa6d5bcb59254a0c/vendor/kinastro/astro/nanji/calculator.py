@@ -477,7 +477,9 @@ class NanJiShenShu:
             #   after23_new_day=0「24点算第二天」= 23時仍守今、24時才換日柱(辛丑)
             calc_year, calc_month, calc_day, calc_hour = year, month, day, hour
             if hour == 23 and after23_new_day:
-                dt = date(year, month, day) + timedelta(days=1)
+                # 次日按儒略 / 格里历分界取(标准库 date 不认儒略闰日,1582-10-04 次日应是 10-15)
+                from kin_year_domain import next_civil_day as _next_civil_day
+                dt = _next_civil_day(year, month, day)
                 calc_year, calc_month, calc_day = dt.year, dt.month, dt.day
                 calc_hour = 0
 
@@ -498,7 +500,9 @@ class NanJiShenShu:
             # 0=跟日柱(今日干)起子時(讀全局「晚子时」;after23=1 時日柱已進位,兩檔同值)。
             if hour == 23 and not after23_new_day and hour_gan_use_next_day:
                 # after23=0 日柱守今但時柱用次日干起子時
-                _td = date(year, month, day) + timedelta(days=1)
+                # 次日按儒略 / 格里历分界取(标准库 date 不认儒略闰日,1582-10-04 次日应是 10-15)
+                from kin_year_domain import next_civil_day as _next_civil_day
+                _td = _next_civil_day(year, month, day)
                 _cdate_for_hour = _sxtwl_fromSolar(_td.year, _td.month, _td.day)
                 _hgz = _cdate_for_hour.getDayGZ()
                 _hour_start_gan = WUSHU_DUN[TIANGAN[_hgz.tg]]

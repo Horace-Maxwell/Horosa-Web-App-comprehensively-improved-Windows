@@ -1,11 +1,10 @@
 // 六壬未起课:中栏不能是一片空白,提示落在舞台正中(与遁甲 / 三式 / 六爻同一个空态组件)。
 // 盘组件照常挂着(起课后原地画),空态只是盖在空 svg 上的一层、不接指针。
-import fs from 'fs';
 import path from 'path';
 
-const { readSource } = require('../../../utils/__tests__/helpers/sourceSet');
+const { readSource, readAppSection } = require('../../../utils/__tests__/helpers/sourceSet');
 const SRC = readSource(path.resolve(__dirname, '..', 'LiuRengMain.js'));
-const LESS = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'layouts', 'app', '22-tail-fixes.less'), 'utf8');
+const LESS = readAppSection('22-tail-fixes.less');
 
 describe('六壬中栏空态', ()=>{
 	test('未起课显示居中提示,用全站统一的空态组件', ()=>{

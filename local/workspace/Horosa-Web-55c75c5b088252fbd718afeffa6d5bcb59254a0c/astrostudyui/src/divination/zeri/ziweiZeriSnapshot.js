@@ -3,7 +3,7 @@
 import { ziweiLeafSummary } from './ziweiZeriConditionTypes';
 import { JOINER_CN } from './conditionTypes';
 import { appendZeriHitRows, zeriCancelledEmptyText } from './zeriExplainText';
-import { ZWEngineOptions, ZIWEI_ZERI_SCAN_FIELDS, LATE_ZI_OPTIONS } from '../../components/ziwei/ziweiOptions';
+import { ZWEngineOptions, ZIWEI_ZERI_SCAN_FIELDS, LATE_ZI_OPTIONS, lunarBasisFromLateZi } from '../../components/ziwei/ziweiOptions';
 
 function treeLines(node, depth, index, out){
 	if(!node){
@@ -36,7 +36,7 @@ const zwOptionLabel = (f, v)=>{
 const zwDisplayValue = (f, g)=>{
 	const v = g[f.key];
 	if(v !== undefined && v !== null){ return v; }
-	if(f.key === 'ziweiLunarBasis'){ return (!g.lateZi || g.lateZi === 'global') ? 'calendar' : 'ziwei'; }
+	if(f.key === 'ziweiLunarBasis'){ return lunarBasisFromLateZi(g.lateZi); }
 	return f.dv;
 };
 export function ziweiZeriCalibreLine(options, engine){

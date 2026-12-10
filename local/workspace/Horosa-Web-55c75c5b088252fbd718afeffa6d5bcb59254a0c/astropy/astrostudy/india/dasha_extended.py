@@ -20,7 +20,7 @@ B. Chara 大运（Jaimini，权威口径变体）：12 连续星座；lagna 奇�
 全局口径开关：
   - YEAR_MODE：年制(默认 solar 365.2425 日；savana=360 日复现古例)。
   - AD_START：子运起序(默认 self = 从本主自身起，与 Vimshottari 同；可选 next)。
-  - CHARA_VARIANT：Chara 双主宫取主变体(默认 'classic' 节点占座优先；可选 'stronger' 用行星 5 级强弱序)。
+  - CHARA_VARIANT：Chara 双主宫取主变体(默认 'classic' 一主在本座取在外者、都在外取传统主；可选 'stronger' 用行星 5 级强弱序)。
 
 不变量自检（模块导入即跑）：8 式各「主运年数之和 == 该式总年」。
 """
@@ -461,9 +461,9 @@ def build_all_conditional_dashas(moon_lon, moon_nak_index, moon_nak_remaining_ra
 # 奇足/偶足定向。这是两套不同 dasha，勿混。期长口径与 Narayana 的「数到主星宫 −1」
 # 同核(故复用 rasi_dasha 的强主/旺落判定)，但 **数的方向按各宫自身奇偶**(非奇足)。
 
-# classic 变体双主宫取主：Sc = Ketu(若占座/较强)否则 Mars；Aq = Rahu 否则 Saturn。
+# 双主宫的两位主:(交点, 传统主)。Sc = 计都 / 火;Aq = 罗睺 / 土。
 _CHARA_DUAL_CLASSIC = {
-    const.SCORPIO: (const.SOUTH_NODE, const.MARS),   # (优先节点, 否则传统主)
+    const.SCORPIO: (const.SOUTH_NODE, const.MARS),   # (交点, 传统主)
     const.AQUARIUS: (const.NORTH_NODE, const.SATURN),
 }
 
@@ -472,7 +472,8 @@ def _chara_lord(sign, planet_signs, planet_lons=None, strength_order='standard')
     """Chara 某宫之主。
 
     单主宫直接返回。双主宫(Sc/Aq)按变体取主：
-      - classic(默认)：节点若占该座 → 取节点；否则取传统主(火/土)。
+      - classic(默认)：一主在本座、一主在外 → 取在外的那一主(数到它);两主同在本座 → 本座(12 年);
+                       都在外 → 取传统主(火/土)。「一在一外取在外者」依 BPHS 46.158–166(此前一在一外时恒取在本座的那一主、记 12 年,无出处、与原文相反)。
       - stronger     ：用 rasi_dasha 行星 5 级强弱序择强主(_stronger_lord)。
     """
     if sign not in _CHARA_DUAL_CLASSIC:
@@ -480,10 +481,13 @@ def _chara_lord(sign, planet_signs, planet_lons=None, strength_order='standard')
     if CHARA_VARIANT == 'stronger':
         return _stronger_lord(sign, planet_signs, planet_lons=planet_lons, order=strength_order)
     node, trad = _CHARA_DUAL_CLASSIC[sign]
-    # classic：节点占该座(罗/计落在本宫)→ 取节点，否则取传统主。
-    if planet_signs.get(node) == sign:
-        return node
-    return trad
+    in_node = planet_signs.get(node) == sign
+    in_trad = planet_signs.get(trad) == sign
+    if in_node and not in_trad:
+        return trad                                 # 交点在本座、传统主在外 → 数到传统主
+    if in_trad and not in_node:
+        return node                                 # 传统主在本座、交点在外 → 数到交点
+    return trad                                     # 同在本座(数到本座 = 12 年)或都在外(经典口径取传统主)
 
 
 def _chara_lord_bphs(sign, planet_signs, planet_lons=None, strength_order='standard'):

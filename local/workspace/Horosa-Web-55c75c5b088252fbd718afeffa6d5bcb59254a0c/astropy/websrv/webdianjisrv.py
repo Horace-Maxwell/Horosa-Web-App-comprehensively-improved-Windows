@@ -5,6 +5,7 @@
 异常回 ``{'err': str(e)}``。库只读,绝不写库;图版(可选数据)装在本机数据目录,只收库里登记过、内容指纹与文件名一致的图(见 ``astrostudy.dianji.figures``)。
 """
 
+import json
 import traceback
 from urllib.parse import urlsplit
 
@@ -75,6 +76,19 @@ def _reply(fn):
         return jsonpickle.encode({"err": str(e)}, unpicklable=False)
 
 
+def _reply_utf8(fn):
+    """同 _reply,但汉字原样写出(不转成 \\uXXXX)、自己编成 UTF-8 字节并写明类型 —— 检索回包(带关系图谱要的原文)用。"""
+    try:
+        body = json.dumps(fn(), ensure_ascii=False)
+    except FileNotFoundError:
+        body = json.dumps({"err": "dianji.data.missing"})
+    except Exception as e:  # noqa: BLE001 - 同 _reply
+        traceback.print_exc()
+        body = json.dumps({"err": str(e)}, ensure_ascii=False)
+    cherrypy.response.headers["Content-Type"] = "application/json; charset=utf-8"
+    return body.encode("utf-8")
+
+
 class DianJiSrv:
     exposed = True
 
@@ -126,7 +140,8 @@ class DianJiSrv:
     @cherrypy.tools.json_in()
     def search(self, **kwargs):
         """全文检索(阅读层):q 检索词,q_any 同一个词的其它写法(简繁 / 异体),任一命中即算。
-        筛选 categories / eras / books(多选),body_only 只搜正文;sort = relevance / era / book;offset + limit 翻页。"""
+        筛选 categories / eras / books(多选),body_only 只搜正文;sort = relevance / era / book;offset + limit 翻页;
+        also = 同一段里还得有的词(每组 [词, 别的写法…]);texts = 另回前这么多段的原文(关系图谱用)。"""
         if enable_crossdomain():
             return ""
 
@@ -135,8 +150,9 @@ class DianJiSrv:
             return dj.search(_str(d, "q", ""), d.get("q_any"), category=_str(d, "category"), book_id=_str(d, "book"),
                              categories=d.get("categories"), eras=d.get("eras"), books=d.get("books"),
                              sort=_str(d, "sort", "relevance"), body_only=bool(d.get("body_only") or d.get("bodyOnly")),
-                             offset=_int(d, "offset", 0), limit=_int(d, "limit", 60), per_book=_int(d, "per_book", _int(d, "perBook", 5)))
-        return _reply(run)
+                             offset=_int(d, "offset", 0), limit=_int(d, "limit", 60), per_book=_int(d, "per_book", _int(d, "perBook", 5)),
+                             also=d.get("also"), texts=_int(d, "texts", 0))
+        return _reply_utf8(run)
 
     @cherrypy.expose
     @cherrypy.tools.json_in()

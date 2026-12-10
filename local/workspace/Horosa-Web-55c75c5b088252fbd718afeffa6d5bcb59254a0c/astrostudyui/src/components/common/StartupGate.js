@@ -5,6 +5,8 @@ import { markServiceOnline } from '../../utils/serviceStatus';
 import { renegotiateLocalServerRoot } from '../../utils/backendIdentity';
 import { bootContext } from '../../utils/backendBootGate';   // 壳送来的启动上下文(early / 更新后首启 / 壳启动时刻)
 import { invokeLightServiceRestart } from '../../utils/serviceRecovery';
+import { renderArmillary } from './startupArmillary';
+import glyphMask from '../../assets/horosa-glyph-mask.png';
 
 // 2026-07-04 事故复盘:探测地址必须每次从活绑定 ServerRoot 现算——旧版 useMemo 把 URL 冻结,
 // 服务地址自愈换根后本组件仍对旧(毒)端口无限轮询。
@@ -145,112 +147,224 @@ export default function StartupGate() {
 
   if (ready) return null;
 
-  // 分阶段文案：6s 内首次启动正常等；6-15s 提示在解压；15-30s 提示首启较慢；30s+ 提示可能需手动重启
-  let mainMsg = '首次启动需准备本地排盘引擎,通常约 10 秒,请稍候。';
+  // 分阶段文案:6 秒内正常等;6–15 秒提示在准备;15–30 秒提示首启较慢;30 秒以上提示可以重启本地服务
+  const firstLaunch = !!bootCtxRef.current.firstLaunch;
+  let mainMsg = firstLaunch && elapsed < 15
+    ? '更新已完成，正在恢复启动，通常十秒左右。'   // 更新后首启:壳以前把这句写在启动页上,现在提前进界面,由本层顶着同一句
+    : '正在连接本地排盘服务，通常十秒左右。';
   let extraMsg = null;
-  if (bootCtxRef.current.firstLaunch && elapsed < 15) {
-    // 更新后首启:壳以前把这句写在启动页上;现在提前进界面,由本层顶着同一句。
-    mainMsg = '更新已完成,正在恢复启动,通常约 10 秒,请稍候。';
-  }
   if (elapsed >= 30) {
-    mainMsg = '本地服务长时间未就绪 (已等待 ' + elapsed + 's)。';
-    extraMsg = '建议:点「重启后端」让 app 重新启动本地服务；若仍无效请打开诊断中心查看日志或重启 星阙 整体。';
+    mainMsg = '本地服务一直没有就绪（已等 ' + elapsed + ' 秒）。';
+    extraMsg = '点「重启本地服务」让星阙重新启动它；还不行就打开「诊断」看看日志，或退出星阙再打开。';
   } else if (elapsed >= 15) {
-    mainMsg = '首次启动较慢 (已等待 ' + elapsed + 's)。';
-    extraMsg = '正在解压运行时 (~2GB),首次安装/升级后耗时 20-60 秒属正常。如长时间无响应可点「重启后端」。';
+    mainMsg = '这次启动比平时慢（已等 ' + elapsed + ' 秒）。';
+    extraMsg = '首次安装或刚升级时要解压运行环境（约 2GB），20 到 60 秒都算正常；一直没反应可以点「重启本地服务」。';
   } else if (elapsed >= 6) {
-    mainMsg = '正在准备本地服务 (' + elapsed + 's)…';
-    extraMsg = '若超过 30 秒仍未就绪,可点「重试」或下方「重启后端」。';
+    mainMsg = '正在准备本地服务（已等 ' + elapsed + ' 秒）。';
+    extraMsg = '超过 30 秒还没好，可以点「重试」或「重启本地服务」。';
   }
-
-  // 🔴 视觉与壳启动页(Horosa_Desktop_Installer/web)同款:品牌墨绿 + 暗色 hero + 星点。
-  // 缘由:壳的 early_nav 在后端就绪【之前】就把 webview 导航到前端(温启提速的关键),
-  // 于是那张美观启动页只闪 ~0.5s,余下十秒全由本组件顶着——本组件若长得完全两样,
-  // 用户看到的就是「启动画面没了」(真机实告)。此处对齐配色与结构,让跳转前后视觉连续;
-  // early_nav 本身不动(关掉会把启动拉回 10 秒)。
-  const BRAND = '#0f6e56';
-  const overlay = {
-    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 'var(--horosa-z-startup)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'linear-gradient(145deg, #0e1414 0%, #101717 100%)',
-    color: '#fff',
-  };
-  const card = {
-    position: 'relative', textAlign: 'center', padding: '34px 42px 30px', borderRadius: 18, maxWidth: 460,
-    background: 'radial-gradient(circle at 80% 28%, rgba(255,255,255,0.08), transparent 28%), linear-gradient(145deg, #121a19 0%, #0f1615 100%)',
-    border: '1px solid rgba(255,255,255,0.09)',
-    boxShadow: '0 18px 48px rgba(0,0,0,0.45)',
-    overflow: 'hidden',
-  };
-  // 星点层(壳 .brand-card::after 同款)
-  const starfield = {
-    position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.7,
-    background: 'radial-gradient(circle at 20% 24%, rgba(255,255,255,0.62) 0 1px, transparent 1.5px), radial-gradient(circle at 74% 21%, rgba(255,255,255,0.42) 0 1px, transparent 1.5px), radial-gradient(circle at 88% 68%, rgba(255,255,255,0.34) 0 1px, transparent 1.5px)',
-  };
-  const spinner = {
-    margin: '0 auto 16px', width: 34, height: 34, borderRadius: '50%',
-    border: '3px solid rgba(255,255,255,0.14)',
-    borderTopColor: BRAND, animation: 'horosaStartupSpin 0.8s linear infinite',
-  };
-  const btnPrimary = {
-    fontSize: 13, padding: '5px 18px', borderRadius: 8, cursor: 'pointer',
-    border: `1px solid ${BRAND}`,
-    background: 'rgba(15,110,86,0.18)',
-    color: '#8fe3c9',
-  };
-  const btnSecondary = {
-    fontSize: 12, padding: '4px 12px', borderRadius: 6, cursor: 'pointer',
-    border: '1px solid rgba(255,255,255,0.16)',
-    background: 'transparent',
-    color: '#a5a8a8',
-    marginLeft: 8,
-  };
 
   return (
-    <div style={overlay} aria-live="polite" role="status">
-      <div style={card}>
-        <div style={starfield} />
-        <div style={{ position: 'relative' }}>
-        <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: 6, marginBottom: 14, color: '#f3f7f5' }}>星阙</div>
-        <div style={spinner} />
-        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6, color: '#eef4f2' }}>正在连接本地服务…</div>
-        <div style={{ fontSize: 12.5, color: '#a0a3a3', lineHeight: 1.6 }}>
-          {mainMsg}
+    <StartupGateView
+      firstLaunch={firstLaunch}
+      mainMsg={mainMsg}
+      extraMsg={extraMsg}
+      elapsed={elapsed}
+      showElapsed={!!bootCtxRef.current.early}
+      hasTauri={hasTauri}
+      restarting={restarting}
+      restartMsg={restartMsg}
+      probeUrl={elapsed >= 30 ? currentProbeUrl() : ''}
+      onRetry={manualRetry}
+      onRestart={restartBackend}
+      onDiagnostics={openDiagnostics}
+    />
+  );
+}
+
+// ── 视觉:与壳启动窗口「请稍候」那一态同款(浑天仪居中 · 黑金 · 跟随系统明暗) ──
+// 壳的提前导航在后端就绪【之前】就把窗口切进主界面(温启提速的关键),壳启动窗口只闪约半秒,余下十秒左右由本层顶着;
+// 两边必须长得一样,否则用户看到的就是「画面跳了」。浑天仪画法与壳同一份(startupArmillary.js,对拍测试锁住),
+// 配色取壳 style.css 的同一组色值,版面比例(仪器宽 = 窗高 × 0.5 等)也照壳那页。
+// 此时主界面主题样式还没就绪,所以不读主题变量,按系统明暗(prefers-color-scheme)取色 —— 与壳启动窗口同一个依据。
+const STEP_NAMES = ['检查程序', '本机组件', '排盘服务', '进入主界面'];
+export const PALETTE = {
+  dark: { rn: '#c7a26a', rf: '#3a3022' },
+  light: { rn: '#8a6a3c', rf: '#ddd0b6' },
+};
+// 样式:接收标志蒙版地址(打包时是资源地址;HTML 模板里的启动骨架内联 data URI)
+export const sgStyle = (glyphUrl) => `
+.horosa-sg {
+  --sg-bg: #f6f2e9; --sg-fg: #1f1a14; --sg-mut: #6b6257; --sg-line: rgba(31,26,20,.14); --sg-line-strong: rgba(31,26,20,.32);
+  --sg-well: rgba(31,26,20,.05); --sg-acc: #94631f; --sg-acc-text: #7a541c; --sg-on-acc: #ffffff; --sg-good: #3f7a3a; --sg-warn: #8f5310;
+  --sg-trk: #cbbb9c; --sg-prog: #a4661a; --sg-cap: #6e4f22; --sg-glyph: #7a541c;
+  --arm-trk: var(--sg-trk);   /* 引擎给外圈暗轨写的是 var(--arm-trk)(与壳启动窗口同名) */
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: var(--horosa-z-startup);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--sg-bg); color: var(--sg-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  letter-spacing: 0; -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+  .horosa-sg {
+    --sg-bg: #0f0e0c; --sg-fg: #efe4d2; --sg-mut: #a39a8e; --sg-line: rgba(239,228,210,.14); --sg-line-strong: rgba(239,228,210,.3);
+    --sg-well: rgba(239,228,210,.06); --sg-acc: #e7bd75; --sg-acc-text: #f2cf91; --sg-on-acc: #1a1408; --sg-good: #9fcf9a; --sg-warn: #e8a35c;
+    --sg-trk: #3d3429; --sg-prog: #f4cb80; --sg-cap: #e9c890; --sg-glyph: #efe4d2;
+  }
+}
+.horosa-sg-tools { position: absolute; top: 12px; right: 16px; display: flex; gap: 4px; }
+.horosa-sg-tool { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px;
+  background: none; color: var(--sg-mut); font: inherit; font-size: 12.5px; cursor: pointer; }
+.horosa-sg-tool:hover { color: var(--sg-fg); background: var(--sg-well); }
+.horosa-sg-tool svg { width: 15px; height: 15px; }
+.horosa-sg-stage { display: grid; justify-items: center; align-content: center; grid-template-areas: "art" "main" "steps"; padding: 0 32px; }
+.horosa-sg[data-layout="row"] .horosa-sg-stage { grid-template-areas: "art main" "art steps"; grid-template-columns: auto minmax(0, 460px);
+  align-items: center; column-gap: 44px; }
+.horosa-sg[data-layout="row"] .horosa-sg-main { align-items: flex-start; text-align: left; align-self: end; justify-self: start; }
+.horosa-sg[data-layout="row"] .horosa-sg-steps { justify-content: flex-start; justify-self: start; align-self: start; }
+.horosa-sg[data-layout="row"] .horosa-sg-kicker { margin-top: 0; }
+.horosa-sg-art { grid-area: art; position: relative; aspect-ratio: 360 / 340; }
+.horosa-sg-art .lx-arm-svg, .horosa-sg-art .lx-arm-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+.horosa-sg-art .ag { fill: none; stroke: var(--sg-bg); stroke-linecap: butt; }
+.horosa-sg-art .al { fill: none; stroke-linecap: butt; }
+.horosa-sg-art .ag.tip, .horosa-sg-art .al.tip { stroke-linecap: round; }
+.horosa-sg-art .acap { fill: var(--sg-cap); stroke: var(--sg-bg); }
+.horosa-sg-art .lx-arc { fill: none; stroke: var(--sg-prog); stroke-dasharray: 20 100; }
+.horosa-sg-art .lx-head, .horosa-sg-art .lx-stop { display: none; }
+.horosa-sg-art .lx-glyph { position: absolute; display: block; background: var(--sg-glyph);
+  -webkit-mask: url("${glyphUrl}") center / contain no-repeat; mask: url("${glyphUrl}") center / contain no-repeat; }
+.horosa-sg-main { grid-area: main; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; max-width: 640px; }
+.horosa-sg-kicker { margin-top: 16px; font-size: 12.5px; letter-spacing: .28em; color: var(--sg-acc-text); }
+.horosa-sg-title { margin: 6px 0 8px; font-weight: 500; line-height: 1.3; font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+  letter-spacing: .08em; color: var(--sg-fg); }
+.horosa-sg-num { font-weight: 400; line-height: 1.3; font-family: "Songti SC", "STSong", "Noto Serif SC", serif; letter-spacing: .12em; color: var(--sg-fg); }
+.horosa-sg-sub { margin: 8px 0 0; max-width: 46ch; font-size: 13.5px; line-height: 1.65; color: var(--sg-mut); white-space: pre-line; }
+.horosa-sg-note { margin: 10px 0 0; max-width: 46ch; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.6; color: var(--sg-warn); text-align: left; }
+.horosa-sg-note::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; transform: translateY(-1px); }
+.horosa-sg-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }
+.horosa-sg[data-layout="row"] .horosa-sg-acts { justify-content: flex-start; }
+.horosa-sg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 16px; border-radius: 8px;
+  border: 1px solid var(--sg-line-strong); background: none; color: var(--sg-fg); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.horosa-sg-btn:hover { border-color: var(--sg-acc); }
+.horosa-sg-btn--pri { background: var(--sg-acc); border-color: var(--sg-acc); color: var(--sg-on-acc); }
+.horosa-sg-btn:disabled { opacity: .5; cursor: default; }
+.horosa-sg-msg { margin: 10px 0 0; max-width: 46ch; font-size: 12.5px; line-height: 1.6; color: var(--sg-mut); }
+.horosa-sg-addr { margin: 10px 0 0; font: 11.5px/1.5 "SF Mono", ui-monospace, Menlo, monospace; color: var(--sg-mut); word-break: break-all; }
+.horosa-sg-steps { grid-area: steps; list-style: none; margin: 14px 0 0; padding: 4px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 24px; }
+.horosa-sg-step { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--sg-mut); white-space: nowrap; }
+.horosa-sg-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--sg-line-strong); display: grid; place-items: center; color: var(--sg-on-acc); }
+.horosa-sg-mark svg { width: 11px; height: 11px; }
+.horosa-sg-step.is-done { color: var(--sg-fg); } .horosa-sg-step.is-done .horosa-sg-mark { background: var(--sg-acc); border-color: var(--sg-acc); }
+.horosa-sg-step.is-active { color: var(--sg-fg); }
+.horosa-sg-step.is-active .horosa-sg-mark { border-color: var(--sg-acc); box-shadow: inset 0 0 0 3px var(--sg-bg), inset 0 0 0 9px var(--sg-acc); }
+.horosa-sg-foot { position: absolute; left: 22px; bottom: 12px; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; color: var(--sg-mut); }
+.horosa-sg-foot svg { flex: none; width: 15px; height: 15px; color: var(--sg-good); }
+.horosa-sg :focus-visible { outline: 2px solid var(--sg-acc); outline-offset: 2px; }
+`;
+
+const SG_STYLE = sgStyle(glyphMask);
+
+// 版面量:由覆盖层实测的布局宽高(不经缩放换算)算出版式与尺寸 —— 与壳启动窗口同一组比例
+// (仪器宽 = 窗高 × 0.5,夹在 220–520;窄 / 矮窗口改左右排)。HTML 模板里的启动骨架直接内联本函数源码,同一份算法。
+export function sgMetrics(w, h) {
+  var row = h < 640 || w < 1000;
+  return {
+    row: row,
+    artW: row ? Math.max(170, Math.min(340, h * 0.56, w * 0.34)) : Math.max(220, Math.min(520, h * 0.5)),
+    titleSize: Math.max(22, Math.min(34, h * 0.03)),
+    numSize: Math.max(28, Math.min(44, h * 0.04))
+  };
+}
+
+function prefersDark() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (_) { return true; }
+}
+
+// 具名导出只为离屏截图与单测(把各阶段的样子单独渲染出来看);页面里只经 StartupGate 使用
+export function StartupGateView(props) {
+  const { firstLaunch, mainMsg, extraMsg, elapsed, showElapsed, hasTauri, restarting, restartMsg, probeUrl, onRetry, onRestart, onDiagnostics } = props;
+  const rootRef = React.useRef(null);
+  const artRef = React.useRef(null);
+  const [dark, setDark] = React.useState(prefersDark);
+  const [box, setBox] = React.useState({ w: 1480, h: 960 });
+
+  // 版面尺寸直接量覆盖层本身(position:fixed 铺满 = 布局空间),不经缩放换算
+  React.useEffect(() => {
+    const measure = () => {
+      const el = rootRef.current;
+      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) setBox({ w: el.offsetWidth, h: el.offsetHeight });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    let mq = null;
+    const onScheme = () => setDark(prefersDark());
+    try { mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', onScheme); } catch (_) { mq = null; }
+    return () => {
+      window.removeEventListener('resize', measure);
+      if (mq && mq.removeEventListener) mq.removeEventListener('change', onScheme);
+    };
+  }, []);
+
+  const armHtml = React.useMemo(() => renderArmillary({ uid: 'sg', palette: dark ? PALETTE.dark : PALETTE.light }), [dark]);
+
+  // 外圈一段金光绕圈流动(SVG 自带动画,用户坐标);系统设了「减少动态效果」就停在原处
+  React.useEffect(() => {
+    const host = artRef.current;
+    const anim = host && host.querySelector('.lx-orbit');
+    let reduce = false;
+    try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { reduce = false; }
+    if (anim && anim.beginElement && !reduce) anim.beginElement();
+    return () => { if (anim && anim.endElement) anim.endElement(); };
+  }, [armHtml]);
+
+  const { row, artW, titleSize, numSize } = sgMetrics(box.w, box.h);
+  const sub = showElapsed ? `${mainMsg}\n已用时 ${elapsed} 秒` : mainMsg;
+
+  return (
+    <div className="horosa-sg" ref={rootRef} data-horosa-startup-gate="" data-layout={row ? 'row' : 'column'} role="status" aria-live="polite">
+      <style>{SG_STYLE}</style>
+      {hasTauri ? (
+        <div className="horosa-sg-tools">
+          <button type="button" className="horosa-sg-tool" onClick={onDiagnostics}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <span>诊断</span>
+          </button>
         </div>
-        {bootCtxRef.current.early ? (
-          <div style={{ fontSize: 12, color: '#949898', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
-            已用时 {elapsed} 秒
-          </div>
-        ) : null}
-        {extraMsg ? (
-          <div style={{ fontSize: 12, color: '#b3b6b5', lineHeight: 1.55, marginTop: 8, padding: '6px 10px', background: 'rgba(255,255,255,0.06)', borderRadius: 6 }}>
-            {extraMsg}
-          </div>
-        ) : null}
-        {elapsed >= 6 ? (
-          <div style={{ marginTop: 14 }}>
-            <button type="button" onClick={manualRetry} style={btnPrimary}>重试</button>
-            {hasTauri && elapsed >= 15 ? (
-              <button type="button" onClick={restartBackend} disabled={restarting} style={btnSecondary}>🔧 重启后端</button>
-            ) : null}
-            {hasTauri && elapsed >= 30 ? (
-              <button type="button" onClick={openDiagnostics} style={btnSecondary}>🔍 诊断</button>
-            ) : null}
-          </div>
-        ) : null}
-        {restartMsg ? (
-          <div style={{ marginTop: 10, fontSize: 12, color: 'rgba(255,255,255,0.72)', lineHeight: 1.55 }}>
-            {restartMsg}
-          </div>
-        ) : null}
-        {elapsed >= 30 && currentProbeUrl() ? (
-          <div style={{ marginTop: 12, fontSize: 11, color: '#848887', wordBreak: 'break-all' }}>
-            后端地址: {currentProbeUrl()}
-          </div>
-        ) : null}
+      ) : null}
+      <div className="horosa-sg-stage">
+        <div className="horosa-sg-art" ref={artRef} style={{ width: artW }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: armHtml }} />
+        <div className="horosa-sg-main">
+          <div className="horosa-sg-kicker">{firstLaunch ? '版本更新' : '日常启动'}</div>
+          <h1 className="horosa-sg-title" style={{ fontSize: titleSize }}>{firstLaunch ? '正在恢复启动' : '正在打开星阙'}</h1>
+          <div className="horosa-sg-num" style={{ fontSize: numSize }}>请稍候</div>
+          <p className="horosa-sg-sub">{sub}</p>
+          {extraMsg ? <p className="horosa-sg-note">{extraMsg}</p> : null}
+          {elapsed >= 6 ? (
+            <div className="horosa-sg-acts">
+              <button type="button" className="horosa-sg-btn horosa-sg-btn--pri" onClick={onRetry}>重试</button>
+              {hasTauri && elapsed >= 15 ? (
+                <button type="button" className="horosa-sg-btn" onClick={onRestart} disabled={restarting}>重启本地服务</button>
+              ) : null}
+            </div>
+          ) : null}
+          {restartMsg ? <p className="horosa-sg-msg">{restartMsg}</p> : null}
+          {probeUrl ? <p className="horosa-sg-addr">后端地址：{probeUrl}</p> : null}
         </div>
-        <style>{'@keyframes horosaStartupSpin{to{transform:rotate(360deg)}}'}</style>
+        <ol className="horosa-sg-steps" aria-label="启动步骤">
+          {STEP_NAMES.map((name, i) => (
+            <li key={name} className={`horosa-sg-step${i < 2 ? ' is-done' : i === 2 ? ' is-active' : ''}`} aria-current={i === 2 ? 'step' : undefined}>
+              <span className="horosa-sg-mark" aria-hidden="true">
+                {i < 2 ? <svg viewBox="0 0 10 10"><path d="M2 5.2 4 7 8 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}
+              </span>
+              <span>{name}</span>
+            </li>
+          ))}
+        </ol>
       </div>
+      <p className="horosa-sg-foot">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19 6v5.2c0 4.4-2.7 7.5-7 9.3-4.3-1.8-7-4.9-7-9.3V6l7-2.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><path d="m8.8 12 2.1 2.1 4.5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+        <span>只做检查，不改动你的命盘、事盘和设置。</span>
+      </p>
     </div>
   );
 }

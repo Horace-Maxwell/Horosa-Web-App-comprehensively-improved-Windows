@@ -29,6 +29,15 @@ describe('aiChat/shortCall', ()=>{
 		expect(body.providerOptions.requestTimeoutMs).toBe(30000);
 	});
 
+	test('中止信号交给服务出口的第二个参数(options.signal),不混进请求体', async ()=>{
+		mockChat.mockResolvedValue({ Result: { content: 'x' } });
+		const ac = new AbortController();
+		await requestShortCompletion({ profile: PROFILE, model: 'm', kind: 'dianji', system: 's', user: 'u', signal: ac.signal });
+		const [body, opts] = mockChat.mock.calls[0];
+		expect(opts && opts.signal).toBe(ac.signal);
+		expect(Object.prototype.hasOwnProperty.call(body, 'signal')).toBe(false);
+	});
+
 	test('「辅助」槽:槽空 = 用传入的档案 / 模型、选项逐字节同不给槽;填了槽 = 改走该槽的档案与模型,并回报实际所用模型', async ()=>{
 		const { writeModelRoutes, clearModelRoutes, ROUTE_SLOTS } = require('../aiModelRouting');
 		expect(ROUTE_SLOTS).toContain('utility');

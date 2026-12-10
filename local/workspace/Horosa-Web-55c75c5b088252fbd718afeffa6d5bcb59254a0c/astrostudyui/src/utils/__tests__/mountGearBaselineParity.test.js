@@ -1,6 +1,6 @@
 // 挂载齿轮「外层判已改」与「内层合并剪枝」同锚(同一个 effectiveMountBaseline),以及基线 = 构造器真正读的存档值:
 // ① record 类技法:外层判为覆盖的每一项,合并后都真写进记录(不被内层二次剪掉);
-// ② 太乙 / 三式合一流派六轴:存档是对象,基线按摊平值;③ 宿占事盘:平铺键缺席时读存档选项;
+// ② 太乙 / 三式合一流派五轴:存档是对象,基线按摊平值;③ 宿占事盘:平铺键缺席时读存档选项;
 // ④ 显示条件与页面同判据(奇门家别 / 起局 / 盘式;空亡计三王星)。
 import {
 	TECHNIQUE_SETTINGS_SCHEMA, hasMountSettingsFields, effectiveMountBaseline, pruneOptionsToNonDefault,
@@ -38,7 +38,7 @@ describe('① record 类:外层判已改的覆盖,内层合并一项不丢', ()=
 	});
 });
 
-describe('② 太乙 / 三式合一流派六轴:基线按存档对象摊平', ()=>{
+describe('② 太乙 / 三式合一流派五轴:基线按存档对象摊平', ()=>{
 	const ax = Object.keys(TAIYI_SCHOOL_OPTIONS).find((a)=>(TAIYI_SCHOOL_OPTIONS[a] || []).some((o)=>o.value !== 'default'));
 	const v = TAIYI_SCHOOL_OPTIONS[ax].find((o)=>o.value !== 'default').value;
 	test('独立太乙事盘 options.school 对象', ()=>{

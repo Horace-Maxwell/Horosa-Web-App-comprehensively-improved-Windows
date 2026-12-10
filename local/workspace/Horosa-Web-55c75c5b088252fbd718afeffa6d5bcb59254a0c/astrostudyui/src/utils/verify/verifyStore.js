@@ -16,6 +16,7 @@ import { fingerprint } from '../../../headless/verifyKernel';
 import { castBlocked, runIsPartial, runConclusive, anonymizeText, entryNameIndex, anonymizedClaim } from './claimDraft';
 import { mergeClaimEntries } from './claimMerge';
 import * as RD from './runDetails';
+import { resolveAnchor } from '../dianjiNotes';
 
 export const VERIFY_CLAIMS_KEY = 'horosa.verify.claims.v1';
 export const VERIFY_CLAIMS_MAX = 500;
@@ -654,17 +655,39 @@ export function duplicateClaim(id){
 	return saveClaim({ title: `${c.title}(副本)`.slice(0, 120), claim: JSON.parse(JSON.stringify(c.claim)), source: c.source, quote: c.quote });
 }
 
-// 同一处原文(典籍里同一段同几个字)已有断语:回最近的那条(「验证这句」先打开已有的,不重复建)
-export function findClaimFromSource(source, quote){
-	if(!source || !source.book){ return null; }
+// 同一处原文(典籍里同一段同几个字)已有断语:回最近的那条(「验证这句」先打开已有的,不重复建)。
+// 在给定的断语清单里找(阅读器订阅着断语库,手里已经有清单,不必每张笔记卡都重读一遍存储)。
+// 两边都带锚点的按「同一处」认:字相同、且落在同一段同一字位(同一卷里两处划了同样的字是两条);
+// texts(可选)= 这一卷各段原文:给了就先把两边的锚点按原文找回再比(书库更新后段号变了照样认得出是同一处);
+// 没给原文(别的卷的笔记)而坐标对不上时,再比一次前后文(两边都记着、且都一样才算同一处 —— 与按原文找回锚点认同一处的依据一致),
+// 且两边记下的段号至多差 CLAIM_ANCHOR_DRIFT_MAX 段(书库更新时前面增删几段的那种挪动;同一卷里隔得远的两处一字不差的重出段不混成一条)。
+// 只有一边没有锚点(早先只记了原句的)才退回按原句比。
+export const CLAIM_ANCHOR_DRIFT_MAX = 3;
+export function matchClaimFromSource(list, source, quote, texts){
+	if(!source || !source.book || !Array.isArray(list)){ return null; }
 	const a = source.anchor || {};
 	const q = `${quote || ''}`.trim();
-	return listClaims().find((c)=>{
-		const s = c.source;
-		if(!s || s.book !== source.book || s.mine !== !!source.mine || s.chapter !== (Number.isInteger(source.chapter) ? source.chapter : 0)){ return false; }
+	const chapter = Number.isInteger(source.chapter) ? source.chapter : 0;
+	const found = (anc)=>{
+		if(!Array.isArray(texts) || !anc || !anc.exact){ return null; }
+		const r = resolveAnchor(anc, texts);
+		return r && r.status !== 'lost' ? r : null;
+	};
+	let ra;   // 这一处找回后的位置:要比的时候才算一次
+	return list.find((c)=>{
+		const s = c && c.source;
+		if(!s || s.book !== source.book || s.mine !== !!source.mine || s.chapter !== chapter){ return false; }
 		const b = s.anchor || {};
-		const sameAnchor = !!(a.exact && b.exact && b.exact === a.exact && b.para === a.para);
-		return sameAnchor || (!!q && `${c.quote || ''}`.trim() === q);
+		if(a.exact && b.exact){
+			if(b.exact !== a.exact){ return false; }
+			if(ra === undefined){ ra = found(a); }
+			const rb = ra ? found(b) : null;
+			if(ra && rb){ return ra.para === rb.para && ra.start === rb.start; }
+			if(b.para === a.para && (!Number.isInteger(a.start) || !Number.isInteger(b.start) || a.start === b.start)){ return true; }
+			const near = Number.isInteger(a.para) && Number.isInteger(b.para) && Math.abs(a.para - b.para) <= CLAIM_ANCHOR_DRIFT_MAX;
+			return !ra && near && !!a.prefix && !!a.suffix && a.prefix === b.prefix && a.suffix === b.suffix;
+		}
+		return !!q && `${c.quote || ''}`.trim() === q;
 	}) || null;
 }
 

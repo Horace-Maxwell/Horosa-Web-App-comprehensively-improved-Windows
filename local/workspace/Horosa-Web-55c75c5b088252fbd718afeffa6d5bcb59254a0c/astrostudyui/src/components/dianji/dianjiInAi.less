@@ -40,7 +40,7 @@
 		line-height: 1.6;
 		display: grid;
 		gap: 6px;
-		.dianji-cite-card-head { display: flex; align-items: baseline; gap: 8px; b { color: var(--horosa-accent-strong); font-weight: 600; white-space: nowrap; } span { font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif; font-size: var(--horosa-fs-body); } }
+		.dianji-cite-card-head { display: flex; align-items: baseline; gap: 8px; b { color: var(--horosa-accent-strong); font-weight: 600; white-space: nowrap; } span { font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", "HorosaRareCJK", serif; font-size: var(--horosa-fs-body); } }
 		.dianji-cite-card-note { color: var(--horosa-text-soft); }
 		&.is-ok .dianji-cite-card-note { color: var(--horosa-jade, var(--horosa-text-soft)); }
 		&.is-bad .dianji-cite-card-note { color: var(--horosa-danger); }
@@ -49,7 +49,7 @@
 			padding: 6px 8px;
 			border-radius: var(--horosa-radius-xs);
 			background: var(--horosa-panel-soft);
-			font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+			font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", "HorosaRareCJK", serif;
 			font-size: var(--horosa-fs-body);
 			line-height: 1.8;
 			user-select: text;
@@ -61,7 +61,7 @@
 	.dianji-peek .ant-drawer-content, .dianji-peek .ant-drawer-header { background: var(--horosa-surface-solid, var(--horosa-surface)); }
 	// AI 分析页右侧「典籍」抽屉(在弹层里,不在 .dianji-app 之内):正文块的样式在这里给一份精简版
 	.dianji-peek {
-		--dj-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+		--dj-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", "HorosaRareCJK", serif;
 		.dianji-peek-body { display: grid; gap: 10px; }
 		.dianji-peek-head { display: flex; align-items: baseline; gap: 8px; b { font-family: var(--dj-serif); font-size: var(--horosa-fs-title-sm); } span { color: var(--horosa-muted); font-size: var(--horosa-fs-small); } }
 		.dianji-peek-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -1,0 +1,252 @@
+// 典籍 · 全文检索(D4)的样式:分布即筛选(按门类 / 按时代 / 按书)、这次检索范围的小签、右栏关系图谱,
+// 以及实体卡上新加的几行(原文怎么说 / 这次的数 / 全库分布 —— 卡在阅读器与图谱里是同一个部件,这几行两处共用)。
+// 由 layouts/app.less 紧跟 dianjiTheme / dianjiWorkbench @import(全局样式,:global 包裹);只用全站令牌与 .dianji-app 上的 --dj-*;
+// 不写视口媒体查询(宽窄由组件量宽度后决定图谱常驻还是浮出)。图上的字不描边:线上的字垫一块纸色底。
+:global {
+	.dianji-app {
+		// ── 这次检索的范围:勾的门类 / 时代 / 书 与「同段还要有」,一个一枚小签,× 去掉 ──
+		.dianji-search-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 10px; }
+		.dianji-search-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 2px;
+			min-height: 26px;
+			padding: 0 2px 0 10px;
+			border: 1px solid var(--horosa-accent);
+			border-radius: 999px;
+			background: var(--horosa-accent-soft);
+			color: var(--horosa-accent-strong);
+			font-size: var(--horosa-fs-small);
+			> span { font-family: var(--dj-serif); }
+			> button {
+				width: 22px;
+				height: 22px;
+				border: 0;
+				border-radius: 50%;
+				background: transparent;
+				color: inherit;
+				font-size: var(--horosa-fs-body);
+				line-height: 1;
+				cursor: pointer;
+				&:hover { background: var(--dj-hover); }
+				&:focus-visible { outline: 2px solid var(--horosa-focus-ring, var(--horosa-accent)); outline-offset: 1px; }
+			}
+		}
+
+		// ── 分布即筛选:三组并排(放不下就折行),每一条是按钮 ──
+		.dianji-dists {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(~"min(230px, 100%)", 1fr));
+			gap: 10px;
+			margin: 0 0 var(--horosa-space-5);
+		}
+		.dianji-dist {
+			min-width: 0;
+			padding: 10px 12px 8px;
+			border: 1px solid var(--dj-line);
+			border-radius: var(--horosa-radius-sm);
+			background: var(--dj-paper);
+			h3 {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: baseline;
+				gap: 2px 8px;
+				margin: 0 0 6px;
+				font-size: var(--horosa-fs-small);
+				font-weight: 600;
+				color: var(--horosa-text);
+				i { font-style: normal; font-weight: 400; font-size: var(--horosa-fs-caption); color: var(--horosa-muted); }
+			}
+			.ant-input-affix-wrapper { margin-bottom: 6px; }
+			> .dianji-link { margin-top: 4px; font-size: var(--horosa-fs-caption); }
+		}
+		.dianji-dist-bars { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; }
+		.dianji-dist-bar {
+			display: grid;
+			grid-template-columns: minmax(3em, 8em) minmax(24px, 1fr) auto;
+			align-items: center;
+			gap: 8px;
+			width: 100%;
+			min-height: 24px;
+			padding: 1px 6px;
+			border: 1px solid transparent;
+			border-radius: var(--horosa-radius-xs);
+			background: transparent;
+			color: var(--horosa-text);
+			font-size: var(--horosa-fs-small);
+			text-align: left;
+			cursor: pointer;
+			> i { min-width: 2.5em; font-style: normal; font-size: var(--horosa-fs-caption); font-variant-numeric: tabular-nums; color: var(--horosa-muted); text-align: right; }
+			&:hover { background: var(--dj-hover); }
+			&.is-on { border-color: var(--horosa-accent); background: var(--horosa-accent-soft); color: var(--horosa-accent-strong); > i { color: inherit; } }
+			&:focus-visible { outline: 2px solid var(--horosa-focus-ring, var(--horosa-accent)); outline-offset: 1px; }
+		}
+		.dianji-dist-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.dianji-dist-track {
+			height: 6px;
+			border-radius: 3px;
+			background: var(--horosa-border);
+			overflow: hidden;
+			> span { display: block; height: 100%; border-radius: 3px; background: var(--horosa-accent); }
+		}
+		// 按时代:竖柱,从早到晚排;柱高按段数
+		.dianji-dist-cols {
+			display: flex;
+			align-items: stretch;
+			gap: 4px;
+			height: 136px;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			> li { flex: 1 1 0; min-width: 0; display: flex; }
+		}
+		.dianji-dist-col {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: flex-end;
+			gap: 3px;
+			width: 100%;
+			min-width: 0;
+			padding: 2px 1px;
+			border: 1px solid transparent;
+			border-radius: var(--horosa-radius-xs);
+			background: transparent;
+			color: var(--horosa-text);
+			cursor: pointer;
+			> i { font-style: normal; font-size: var(--horosa-fs-caption); font-variant-numeric: tabular-nums; color: var(--horosa-muted); }
+			.dianji-dist-label { max-width: 100%; min-height: 2.4em; font-size: var(--horosa-fs-caption); line-height: 1.2; color: var(--horosa-text-soft); white-space: normal; word-break: break-all; text-align: center; }
+			&:hover { background: var(--dj-hover); }
+			&.is-on { border-color: var(--horosa-accent); background: var(--horosa-accent-soft); .dianji-dist-label, > i { color: var(--horosa-accent-strong); } }
+			&:focus-visible { outline: 2px solid var(--horosa-focus-ring, var(--horosa-accent)); outline-offset: 1px; }
+		}
+		.dianji-dist-colbar {
+			flex: 1 1 0;
+			min-height: 0;
+			overflow: hidden;
+			width: ~"min(26px, 70%)";
+			display: flex;
+			align-items: flex-end;
+			> span { display: block; width: 100%; border-radius: 2px 2px 0 0; background: var(--horosa-accent); }
+		}
+		.dianji-dist-none { margin: 4px 0 0; color: var(--horosa-muted); font-size: var(--horosa-fs-caption); }
+		.dianji-results-h { margin-top: 0; }
+
+		// ── 关系图谱:宽时常驻右栏,窄时浮在右侧 ──
+		.dianji-graph-wrap {
+			flex: 0 0 400px;
+			width: 400px;
+			min-height: 0;
+			overflow-y: auto;
+			border-left: 1px solid var(--horosa-border);
+			background: var(--horosa-panel-soft);
+			&.is-float {
+				position: absolute;
+				z-index: 4;
+				top: 0;
+				right: 0;
+				bottom: 0;
+				width: ~"min(420px, 100%)";
+				background: var(--horosa-surface-solid, var(--horosa-surface));
+				box-shadow: var(--horosa-shadow);
+			}
+		}
+		.dianji-graph {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: var(--horosa-space-4) var(--horosa-space-5) var(--horosa-space-6);
+			&:focus { outline: none; }
+		}
+		.dianji-graph-head {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			h2 { margin: 0; font-size: var(--horosa-fs-subtitle); font-weight: 600; color: var(--horosa-text); span { font-family: var(--dj-serif); } }
+		}
+		.dianji-graph-legend {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px 14px;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			font-size: var(--horosa-fs-caption);
+			color: var(--horosa-muted);
+			li { display: inline-flex; align-items: center; gap: 5px; }
+			span { width: 9px; height: 9px; border: 1.5px solid var(--horosa-accent-strong); background: var(--horosa-surface-solid, var(--horosa-surface)); }
+			.is-person { border-radius: 50%; }
+			.is-term { transform: rotate(45deg) scale(.85); }
+			.is-source { background: var(--horosa-accent); }
+		}
+		.dianji-graph-hint, .dianji-graph-foot { margin: 0; font-size: var(--horosa-fs-caption); line-height: 1.6; color: var(--horosa-text-soft); }
+		.dianji-graph-foot { color: var(--horosa-muted); }
+		.dianji-graph-box { display: grid; gap: 8px; min-height: 120px; }
+		.dianji-graph-state { margin: var(--horosa-space-6) 0; text-align: center; color: var(--horosa-muted); font-size: var(--horosa-fs-small); }
+		.dianji-graph-svg {
+			display: block;
+			max-width: 100%;
+			height: auto;
+			font-family: var(--dj-serif);
+			-webkit-user-select: none;
+			user-select: none;
+		}
+		.dianji-graph-edge { stroke: var(--horosa-border-strong, var(--horosa-border)); &.is-source { stroke: var(--horosa-accent); stroke-opacity: .55; } &.is-on { stroke: var(--horosa-accent-strong); stroke-opacity: 1; } }
+		.dianji-graph-elabel {
+			rect { fill: var(--horosa-surface-solid, var(--horosa-surface)); stroke: var(--horosa-border); }
+			text { fill: var(--horosa-text-soft); }
+			&.is-on { rect { stroke: var(--horosa-accent); } text { fill: var(--horosa-accent-strong); } }
+		}
+		.dianji-graph-center {
+			polygon { fill: var(--horosa-accent); stroke: var(--horosa-accent-strong); stroke-width: 1.5; }
+			text { fill: var(--horosa-on-accent); font-weight: 600; }
+			text.dianji-graph-sub { fill: var(--horosa-muted); font-weight: 400; }
+		}
+		.dianji-graph-node {
+			cursor: pointer;
+			outline: none;
+			.dianji-graph-hit { fill: transparent; stroke: none; }
+			.dianji-graph-shape { fill: var(--horosa-surface-solid, var(--horosa-surface)); stroke: var(--horosa-accent-strong); stroke-width: 1.5; }
+			&.is-source .dianji-graph-shape { fill: var(--horosa-accent); }
+			.dianji-graph-word { fill: var(--horosa-text); }
+			.dianji-graph-sub { fill: var(--horosa-muted); }
+			&:hover .dianji-graph-hit { fill: var(--horosa-accent-soft); }
+			&:focus-visible .dianji-graph-hit { fill: var(--horosa-accent-soft); stroke: var(--horosa-focus-ring, var(--horosa-accent)); stroke-width: 2; }
+			&.is-on .dianji-graph-shape { fill: var(--horosa-accent-soft); stroke-width: 2.5; }
+			&.is-on.is-source .dianji-graph-shape { fill: var(--horosa-accent-strong); }
+			&.is-on .dianji-graph-word { fill: var(--horosa-accent-strong); font-weight: 600; }
+		}
+		// 选中一个节点:别的节点、线淡下去(图形用透明度);字不用透明度淡化,换成次级字色(仍够对比度)
+		.dianji-graph-svg.has-pick {
+			.dianji-graph-node:not(.is-on) .dianji-graph-shape, line.dianji-graph-edge:not(.is-on), .dianji-graph-elabel:not(.is-on) rect { fill-opacity: .3; stroke-opacity: .3; }
+			.dianji-graph-node:not(.is-on) .dianji-graph-word, .dianji-graph-elabel:not(.is-on) text { fill: var(--horosa-muted); }
+		}
+		.dianji-graph-dock .dianji-selbar { position: static; max-width: none; margin: 0; }
+
+		// ── 实体卡上的几行(阅读器与图谱共用)──
+		.dianji-entcard-rel { margin: 0; color: var(--horosa-text); line-height: 1.7; > span { font-family: var(--dj-serif); } .dianji-link { margin-left: 6px; } }
+		.dianji-entcard-fact { margin: 0; color: var(--horosa-text-soft); }
+		.dianji-entcard-countrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+		.dianji-entcard-dist {
+			display: grid;
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+			gap: 4px 16px;
+			font-size: var(--horosa-fs-caption);
+			color: var(--horosa-text-soft);
+		}
+		.dianji-entcard-dist-h { margin-bottom: 4px; color: var(--horosa-muted); }
+		.dianji-entcard-dist-bars, .dianji-entcard-dist-eras { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+		.dianji-entcard-dist-bars li {
+			display: grid;
+			grid-template-columns: minmax(3em, 7em) minmax(20px, 1fr) auto;
+			align-items: center;
+			gap: 6px;
+			> span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dj-serif); }
+			> span:nth-child(2) { height: 5px; border-radius: 3px; background: var(--horosa-border); overflow: hidden; > span { display: block; height: 100%; border-radius: 3px; background: var(--horosa-accent); } }
+		}
+		.dianji-entcard-dist-eras li { display: flex; justify-content: space-between; gap: 8px; }
+		.dianji-entcard-dist i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--horosa-muted); }
+		.dianji-entcard-dist-more { margin-top: 2px; color: var(--horosa-muted); }
+	}
+}

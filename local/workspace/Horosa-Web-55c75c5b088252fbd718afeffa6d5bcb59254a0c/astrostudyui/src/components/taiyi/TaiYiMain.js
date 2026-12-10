@@ -34,8 +34,7 @@ import {
 	buildTaiyiSnapshotText,
 	getStyleLabel,
 	getMethodLabel,
-	getMethodSource,
-} from './TaiYiCalc';
+	getMethodSource, taiyiFailReason } from './TaiYiCalc';
 import { openKentangCaseDrawer, getKentangSavedCasePayload, getKentangSavedCaseFieldsPatch } from '../../utils/kentangCaseSave';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../../utils/dayBoundary';
 import { chartDrawGuardEnabled, stepPrefetchEnabled, kentangCacheEnabled, stepSelectPrefetchEnabled } from '../../utils/perfFlags';
@@ -199,7 +198,7 @@ class TaiYiMain extends Component {
 			};
 			// 择日宿主载入存案时调:本页按 fields 引用变化才还原,宿主传下的 fields 走记忆化、载入事盘时引用不变 → 此前不还原
 			this.props.hook.restoreCase = () => (this.unmounted ? false : this.restoreFromCurrentCase(false));
-			// 择日宿主取当前页面选项(流派六轴 school / 换日 / 晚子时…):扫描与所见盘同口径。
+			// 择日宿主取当前页面选项(流派五轴 school / 换日 / 晚子时…):扫描与所见盘同口径。
 			this.props.hook.getOptions = () => ({ ...(this.state.options || {}) });
 			// R4-B3(A6):太乙同为【两段式】—— stage-1(/nongli/time)先回来盘才能推。
 			// 与主 /chart 无关,在 /chart 返回之前并行发出即把 stage-1 摘出关键路径
@@ -653,7 +652,7 @@ class TaiYiMain extends Component {
 			console.warn('kintaiyi backend failed', e);
 			pan = null;
 			if(!this.unmounted && reqSeq === this.taiyiRequestSeq){
-				message.error('太乙计算失败：本地太乙服务不可用');
+				message.error(`太乙计算失败：${taiyiFailReason(e)}`);
 			}
 		}
 		if(this.unmounted || reqSeq !== this.taiyiRequestSeq){
@@ -1037,7 +1036,7 @@ class TaiYiMain extends Component {
 
 				{!isLifeStyle && (
 					<XQSideSection iconName="taiyi" title="流派设置" storageKey="taiyi.school" className="horosa-taiyi-input-section">
-						<div style={{ fontSize: 11, color: 'var(--horosa-text-secondary, #8a8a8a)', marginBottom: 4 }}>默认＝从盘，不改原盘；改文昌重留 / 计神方向 / 客算间辰 / 始击坐标任一项时，主客算改按古法几何逐宫重算；三基、游神只改所涉神煞的落处</div>
+						<div style={{ fontSize: 11, color: 'var(--horosa-text-secondary, #8a8a8a)', marginBottom: 4 }}>默认＝从盘，不改原盘；改文昌重留 / 计神方向 / 客算间辰任一项时，主客算改按古法几何逐宫重算（始击随文昌、计神重推）；三基、游神只改所涉神煞的落处</div>
 						<div className="horosa-taiyi-select-grid">
 							{/* 古法公式(积年常数派)归流派设置分组;命法style下前面已隐藏本整段 */}
 							<label className="horosa-taiyi-select-field">
@@ -1046,12 +1045,11 @@ class TaiYiMain extends Component {
 									{METHOD_OPTIONS.map((item) => <Option key={item.value} value={item.value}>{item.label}</Option>)}
 								</Select>
 							</label>
-							{[['jishen', '计神方向'], ['wenchang', '文昌重留'], ['keJianChen', '客算间辰'], ['sanji', '三基起宫'], ['youshen', '游神方向'], ['shijiCoord', '始击坐标']].map(([k, label]) => {
+							{[['jishen', '计神方向'], ['wenchang', '文昌重留'], ['keJianChen', '客算间辰'], ['sanji', '三基起宫'], ['youshen', '游神方向']].map(([k, label]) => {
 								const active = ((opt.school || {})[k] || 'default') !== 'default';
-								const isExp = k === 'shijiCoord';
 								return (
 									<label className="horosa-taiyi-select-field" key={`school-${k}`}>
-										<span>{label}{isExp ? <span style={{ marginLeft: 4, fontSize: 10, padding: '0 4px', borderRadius: 6, border: '1px solid var(--horosa-danger, #c0563a)', color: 'var(--horosa-danger, #c0563a)' }} title="始击坐标系二式未核实,实验开关;默认仍从盘,勿据以论断">存疑·待源</span> : null}</span>
+										<span>{label}</span>
 										<Select dropdownMatchSelectWidth={false} dropdownClassName="horosa-taiyi-field-dropdown" value={(opt.school || {})[k] || 'default'} onChange={(v) => this.onOptionChange('school', { ...normalizeTaiyiSchool(opt.school), [k]: v }, { subKey: k })} style={active ? { fontWeight: 600 } : undefined}>
 											{TAIYI_SCHOOL_OPTIONS[k].map((it) => <Option key={it.value} value={it.value}>{it.label}</Option>)}
 										</Select>

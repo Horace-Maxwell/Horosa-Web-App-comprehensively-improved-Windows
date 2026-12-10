@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/planetarium/PlanetariumBabylon.js b/astrostudyui/src/components/planetarium/PlanetariumBabylon.js
-index b31fcbce..b55eed62 100644
+index 104690df..4c6079d0 100644
 --- a/astrostudyui/src/components/planetarium/PlanetariumBabylon.js
 +++ b/astrostudyui/src/components/planetarium/PlanetariumBabylon.js
 @@ -2,6 +2,8 @@ import { Component, createRef,  } from 'react';
@@ -11,7 +11,7 @@ index b31fcbce..b55eed62 100644
  import GeoCoordModal from '../amap/GeoCoordModal';
  import XQIcon from '../xq-icons';
  import { QuickTimeText } from '../comp/QuickTimeField';
-@@ -176,7 +178,11 @@ class PlanetariumBabylon extends Component{
+@@ -180,7 +182,11 @@ class PlanetariumBabylon extends Component{
  		if(Object.keys(DEFAULT_LAYERS).some((k)=>savedView.layers[k] !== DEFAULT_LAYERS[k])){ restore.layers = { ...DEFAULT_LAYERS, ...savedView.layers }; }
  		if(savedView.viewMode !== this.state.viewMode){ restore.viewMode = savedView.viewMode; }
  		if(Object.keys(restore).length){ this.setState(restore); }
@@ -23,7 +23,7 @@ index b31fcbce..b55eed62 100644
  	}
  
  	componentDidUpdate(prevProps, prevState){
-@@ -208,6 +214,8 @@ class PlanetariumBabylon extends Component{
+@@ -212,6 +218,8 @@ class PlanetariumBabylon extends Component{
  		}
  		if(prevState.speed !== this.state.speed){
  			this.setupPlayback();
@@ -32,7 +32,7 @@ index b31fcbce..b55eed62 100644
  		}
  		if(prevState.viewMode !== this.state.viewMode && this.renderer){
  			this.renderer.setViewMode(this.state.viewMode);
-@@ -238,6 +246,14 @@ class PlanetariumBabylon extends Component{
+@@ -244,6 +252,14 @@ class PlanetariumBabylon extends Component{
  			document.removeEventListener('fullscreenchange', this._onFullscreenChange);
  			this._onFullscreenChange = null;
  		}
@@ -46,4 +46,4 @@ index b31fcbce..b55eed62 100644
 +		}
  		this.pushPerfLog('release', { canvasReleased: true });
  		if(this.playTimer){
- 			cancelAnimationFrame(this.playTimer);
+ 			this.cancelPlaybackFrame(this.playTimer);

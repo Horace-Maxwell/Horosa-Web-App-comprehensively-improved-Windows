@@ -24,6 +24,9 @@ export function ensureAstroFont(){
 		const face = new FontFace('ywastrochart', `url(${astroFontUrl})`);
 		fontReadyPromise = face.load().then((loaded)=>{
 			document.fonts.add(loaded);
+			// 字体到位前已画出的标签是系统字体兜底(占星字形显示成拉丁字母),就绪后全部重画一遍;
+			// 宿主随后在同一条 then 链上补帧(setupTeardown 的 wake),画面即换成正确字形
+			repaintTextSprites();
 		}).catch(()=>{ fontReadyPromise = null; /* 字体加载失败:本次 canvas 落系统字体兜底;不缓存失败,下次再试 */ });
 	}catch(e){
 		fontReadyPromise = Promise.resolve();
@@ -80,6 +83,9 @@ export function liftLuma(hexColor, minLuma){
  *                       color:'#rrggbb'|number, fontFamily, weight,
  *                       minLuma:0-1 亮度下限(深色符号黑底可读;0/缺省=原色零回归),
  *                       glow:true=同色柔光晕两遍绘制(自发光观感,黑底醒目) }
+ * 标某个点的名牌可在 sprite.userData.labelSide = { side:'above'|'below', gap:字高的倍数 } 注明:
+ * 名牌沿径向往外放,从球外看与点错开,从球心看(视线与径向重合)却正压在点上;
+ * 站在球心看的宿主按它把名牌挪到点的上方 / 下方(只改 sprite.center,不动位置),桌面不读这个字段
  */
 export function makeTextSprite(text, opt = {}){
 	const worldSize = opt.worldSize || 5;
@@ -92,12 +98,7 @@ export function makeTextSprite(text, opt = {}){
 	color = liftLuma(color, opt.minLuma);
 
 	// 高分辨率画布(×8 过采样,远景缩小后仍锐利;上限防超大文本爆显存)
-	let px = 128; // 64 时大 worldSize 拉伸发糊(用户实测反馈)
-	let pad = opt.glow ? Math.ceil(px * 0.24) : 4; // 光晕要出血位,防裁边
 	const canvas = document.createElement('canvas');
-	const ctx = canvas.getContext('2d');
-	ctx.font = `${weight} ${px}px ${fontFamily}`;
-	let metrics = ctx.measureText(text);
 	// 🔴 画布宽须兜住【实际墨迹包围盒】,而非 advance width——ywastrochart 部分字形(如 'e'=狮子)
 	//   advance≈0 却墨迹居中很宽(overflow 数十 px),只按 metrics.width 定宽会把字形裁成一条竖线
 	//   (用户实测「狮子座 glyph 被挤掉」)。取 advance 与 (inkL+inkR) 较大者兜住全部墨迹。
@@ -106,25 +107,36 @@ export function makeTextSprite(text, opt = {}){
 		const r = Number.isFinite(m.actualBoundingBoxRight) ? m.actualBoundingBoxRight : (m.width || 0);
 		return { l, r, w: Math.max(m.width || 0, l + r) };
 	};
-	let ink = inkOf(metrics);
-	// fit-to-width:长文本超画布上限曾被硬裁(播放大字卡尾巴被截,用户实测)——
-	// 按比例缩字号重测,保证整句完整;sprite 世界尺寸由 worldSize 控制,观感不变。
-	if(Math.ceil(ink.w) + pad * 2 > 2048){
-		px = Math.max(32, Math.floor(px * (2048 - pad * 2) / ink.w));
-		pad = opt.glow ? Math.ceil(px * 0.24) : 4;
+	// 量尺寸:建 sprite 时量一次;字体到位 / 简繁切换后重画前再量一次(兜底字体量出的墨迹框套不住真字形)
+	const layout = ()=>{
+		let px = 128; // 64 时大 worldSize 拉伸发糊(用户实测反馈)
+		let pad = opt.glow ? Math.ceil(px * 0.24) : 4; // 光晕要出血位,防裁边
+		const ctx = canvas.getContext('2d');
 		ctx.font = `${weight} ${px}px ${fontFamily}`;
-		metrics = ctx.measureText(text);
-		ink = inkOf(metrics);
-	}
-	// 绘制原点右移:令最左墨迹(−inkL)恰落在 pad 处,右侧墨迹亦在画布内 → 居中/溢出型字形完整不裁。
-	const drawX = pad + Math.max(0, ink.l);
-	const w = Math.min(2048, Math.ceil(ink.w) + pad * 2);
-	const h = Math.ceil(px * 1.3) + (opt.glow ? pad : 0);
-	canvas.width = w;
-	canvas.height = h;
+		let ink = inkOf(ctx.measureText(text));
+		// fit-to-width:长文本超画布上限曾被硬裁(播放大字卡尾巴被截,用户实测)——
+		// 按比例缩字号重测,保证整句完整;sprite 世界尺寸由 worldSize 控制,观感不变。
+		if(Math.ceil(ink.w) + pad * 2 > 2048){
+			px = Math.max(32, Math.floor(px * (2048 - pad * 2) / ink.w));
+			pad = opt.glow ? Math.ceil(px * 0.24) : 4;
+			ctx.font = `${weight} ${px}px ${fontFamily}`;
+			ink = inkOf(ctx.measureText(text));
+		}
+		// 绘制原点右移:令最左墨迹(−inkL)恰落在 pad 处,右侧墨迹亦在画布内 → 居中/溢出型字形完整不裁。
+		return {
+			px, pad,
+			drawX: pad + Math.max(0, ink.l),
+			w: Math.min(2048, Math.ceil(ink.w) + pad * 2),
+			h: Math.ceil(px * 1.3) + (opt.glow ? pad : 0),
+		};
+	};
+	let L = layout();
+	canvas.width = L.w;
+	canvas.height = L.h;
 	// 尺寸设置会重置 ctx 状态,重设字体
 	const ctx2 = canvas.getContext('2d');
 	const paint = ()=>{
+		const { px, pad, drawX } = L;
 		ctx2.clearRect(0, 0, canvas.width, canvas.height);
 		ctx2.font = `${weight} ${px}px ${fontFamily}`;
 		ctx2.textBaseline = 'top';
@@ -150,9 +162,25 @@ export function makeTextSprite(text, opt = {}){
 	material.mtype = 'TextSpriteMesh';   // disposeMesh 的 traverse 按 mtype 归类清理
 	const sprite = new THREE.Sprite(material);
 	// 世界尺寸:高=worldSize,宽按画布纵横比;对齐旧 TextGeometry size 的观感
-	sprite.scale.set(worldSize * (w / h), worldSize, 1);
-	// 界面简繁切换后重画(canvas 上的字画好就不会自己变):登记重画函数,材质释放时摘掉
-	const repaint = ()=>{ paint(); texture.needsUpdate = true; };
+	sprite.scale.set(worldSize * (L.w / L.h), worldSize, 1);
+	// 界面简繁切换 / 字体到位后重画(canvas 上的字画好就不会自己变):登记重画函数,材质释放时摘掉。
+	// 重画前重新量:画布尺寸变了就换尺寸、释放旧显存纹理,sprite 只改宽(保持当前高与宿主乘上去的倍数,
+	// 宿主记的视距补偿基准 __vsBase 同步改宽);尺寸没变 = 与原先一样只重画
+	const repaint = ()=>{
+		const next = layout();
+		if(next.w !== L.w || next.h !== L.h){
+			const aspect = next.w / next.h;
+			canvas.width = next.w;
+			canvas.height = next.h;
+			texture.dispose();
+			sprite.scale.x = sprite.scale.y * aspect;
+			const base = sprite.userData && sprite.userData.__vsBase;
+			if(base){ base.x = base.y * aspect; }
+		}
+		L = next;
+		paint();
+		texture.needsUpdate = true;
+	};
 	textSpritePainters.add(repaint);
 	if(typeof material.addEventListener === 'function'){ material.addEventListener('dispose', ()=>textSpritePainters.delete(repaint)); }
 	return sprite;

@@ -10,10 +10,10 @@ export const TAIYI_STRESS_SHARDS = 6;
 const ZONE = '+08:00';
 const GEO = { zone: ZONE, lon: '120e00', lat: '30n00', gpsLon: 120, gpsLat: 30, ad: 1, gender: 1 };
 const WIN36 = { startDate: '2026-05-14', startTime: '00:00', endDate: '2026-05-15', endTime: '11:59' };
-// 阴遁窗(冬半年):阴遁对齐补丁面(taiyiPalace 翻宫+布神三表重建)必须在阴遁局上跑过恒等
+// 阴遁窗(冬半年):阴遁局上扫描判定与单点复算恒等(落宫由太乙数派生,与后端同一映射)
 const WIN_YIN = { startDate: '2026-11-20', startTime: '00:00', endDate: '2026-11-21', endTime: '11:59' };
 
-// 阴遁窗逐时辰断言「太乙落 X 宫 ⟺ X 宫布神含太乙」——补丁只翻一处时此处必红(审查实抓病的封棺钉)
+// 阴遁窗逐时辰断言「太乙落 X 宫 ⟺ X 宫布神含太乙」——落宫与布神表两处只改一处时此处必红
 function yinPalaceSelfConsistency(){
 	const GONG16 = ['子', '丑', '艮', '寅', '卯', '辰', '巽', '巳', '午', '未', '坤', '申', '酉', '戌', '乾', '亥'];
 	const bad = [];
@@ -91,12 +91,12 @@ function buildCases(kit){
 		});
 	}
 
-	const S4 = 'S4 阴遁窗(对齐补丁面:taiyi_gong 与 gong16_has 同引擎自洽)';
+	const S4 = 'S4 阴遁窗(taiyi_gong 与 gong16_has 同引擎自洽)';
 	add(S4, 'S4·阴遁·taiyi_gong 全宫恒等', ()=>{
 		const leaf = newTaiyiLeaf('taiyi_gong');
 		return kit.scanAndSweep('S4·yin·taiyi_gong', { ...newTaiyiGroup('all'), children: [leaf] }, {}, WIN_YIN);
 	});
-	add(S4, 'S4·阴遁·gong16_has 太乙(布神表同步面;曾只翻 taiyiPalace 互斥)', ()=>{
+	add(S4, 'S4·阴遁·gong16_has 太乙(布神表同步面;落宫与布神表须同源)', ()=>{
 		const leaf = newTaiyiLeaf('gong16_has');
 		leaf.params = { ...leaf.params, names: ['太乙'] };
 		return kit.scanAndSweep('S4·yin·gong16_has', { ...newTaiyiGroup('all'), children: [leaf] }, {}, WIN_YIN);

@@ -1,4 +1,4 @@
-// AI 对话·非流式短调用薄封装(对话压缩摘要 / 个人口径草稿 / 记忆提炼 三种辅助调用共用)。
+// AI 对话·非流式短调用薄封装(对话压缩摘要 / 个人口径草稿 / 记忆提炼 / 行动计划 / 典籍就地问 共用)。
 // 与自动命名同路径(services/aianalysis.requestAIAnalysisChat);system 首行固定带调用类型标记,
 // 让 假上游按 system 特征把它识别为辅助请求(不计入场景轮计划),也让 requestTelemetry 留痕可分类。
 // 全部只由用户显式动作触发(按钮/命令),不在任何自动路径上花钱。
@@ -11,6 +11,7 @@ export const SHORT_CALL_MARKERS = Object.freeze({
 	init: '【口径草稿】',
 	memory: '【记忆提炼】',
 	plan: '【行动计划】',   // /plan 规划调用:只看工具目录摘要列步骤,不执行任何工具
+	dianji: '【典籍就地问】',   // 典籍笔记卡上「问 AI」就地答:只带那一段原文,答案回到卡下
 });
 export const SHORT_CALL_DEFAULT_TIMEOUT_MS = 30000;
 
@@ -44,8 +45,7 @@ export async function requestShortCompletion({ profile, model, kind, system, use
 				{ role: 'system', content: sys },
 				{ role: 'user', content: `${user || ''}` },
 			],
-			signal,
-		});
+		}, { signal });   // 中止信号走第二个参数(服务出口只认 options.signal;放进请求体既中止不了,还会被序列化进请求)
 		const result = rsp && rsp.Result ? rsp.Result : null;
 		const content = result && result.content ? `${result.content}` : '';
 		return { ok: !!content, content, usage: result && result.usage ? result.usage : null, raw: rsp, error: content ? null : 'empty', model: target.model };

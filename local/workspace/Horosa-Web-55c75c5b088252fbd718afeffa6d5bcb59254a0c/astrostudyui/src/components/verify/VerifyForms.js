@@ -1,8 +1,9 @@
 import React from 'react';
-import { Popover } from 'antd';
-import { XQButton, XQInput, XQSelect, XQSegmented, XQInputNumber } from '../xq-ui';
+import { XQButton, XQInput, XQSelect, XQSegmented, XQInputNumber, XQPopover } from '../xq-ui';
+import { tabStopsIn } from '../xq-ui/XQPopover';
+import { focusSoft } from '../../utils/focusReturn';
 import XQIcon from '../xq-icons';
-import { techniqueSpec, SAMPLE_PRESETS, CASE_FIELDS, COMMON_EVENT_TYPES, ALL_EVENT_TYPES, eventTypeLabel, eventTypeHits } from '../../utils/verify/claimDraft';
+import { techniqueSpec, SAMPLE_PRESETS, CASE_FIELDS, ALL_EVENT_TYPES, EVENT_SELECT_OPTIONS, eventTypeLabel, eventTypeHits } from '../../utils/verify/claimDraft';
 import { predKind, predPhrase, wordsOf, wordsToRegex, wordsOfRegex } from '../../utils/verify/claimText';
 import { pointerLocalRatio } from '../../utils/zoomDomain';
 import { myChartFieldCatalog, casesFromMyCharts, EVENT_PREFIX } from '../../utils/verify/myCharts';
@@ -13,85 +14,42 @@ const CTL_W = 268;
 // 「验证」页一句话命题里的词块与它们的编辑框。
 
 const PRED_SOURCES = [{ value: 'technique', label: '盘面文字' }, { value: 'event', label: '生平事件' }, { value: 'field', label: '资料' }];
-// 事件下拉:先常见的几十种,再「其余类型」(常见表已列的不重复列)
-const EVENT_OPTIONS = (()=>{
-	const common = new Set(COMMON_EVENT_TYPES.map((t)=>t.value));
-	return [{ label: '常见', options: COMMON_EVENT_TYPES.map((t)=>({ value: t.value, label: t.label })) }, { label: '其余类型', options: ALL_EVENT_TYPES.filter((x)=>!common.has(x.value)).map((t)=>({ value: t.value, label: t.label })) }];
-})();
+// 事件下拉(常见在前、其余在后)与典籍笔记卡上起断语同一份,在 claimDraft 里
+const EVENT_OPTIONS = EVENT_SELECT_OPTIONS;
 const ALL_EVENT_VALUES = new Set(ALL_EVENT_TYPES.map((t)=>t.value));
 
-// 浮层里能用 Tab 走到的控件(没选中的单选不在 Tab 顺序里)
-const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const tabbables = (root)=>Array.from(root.querySelectorAll(TABBABLE)).filter((el)=>!(el.type === 'radio' && !el.checked) && el.getClientRects().length > 0);
-
-// 句子里的一个词块:点开就地编辑(浮层宽度按内容定)。
-//   主句里的词块:浮层从整句下沿弹出,不盖住正在拼的句子;打开后焦点进浮层第一个控件,Esc 收起并把焦点还给词块;
-//   在浮层最后一个控件上按 Tab = 收起并走到词块后面的下一个控件,在第一个上按 ⇧Tab = 收起回到词块
-//   (非模态对话框,W3C APG Dialog 模式:浮层挂在页面末尾,不接住 Tab 的话焦点会掉到页面最后;antd 的 Popover 自己不处理 Esc)
+// 句子里的一个词块:点开就地编辑(浮层宽度按内容定)。走统一件 XQPopover 的非模态走法(tabOut):
+//   主句里的词块:浮层从整句下沿弹出,不盖住正在拼的句子;打开后焦点先给当前选中的那一项(几选一的按钮 / 单选);
+//   Esc 收起并把焦点还给词块(里面下拉展开时先收下拉);在浮层最后一个控件上按 Tab = 收起并走到词块后面的下一个控件,
+//   在第一个上按 ⇧Tab = 收起回到词块(W3C APG Dialog 模式;浮层挂在页面末尾,不接住 Tab 的话焦点会掉到页面最后)
+// 焦点先给选中项:落在没选中的「从哪看」单选上,一按空格就换了来源、现有判据当场清空
+const tokenInitialFocus = (pop)=>pop.querySelector('[aria-pressed="true"], input[type="radio"]:checked') || tabStopsIn(pop).find((x)=>!(x.type === 'radio' && !x.checked)) || null;
 export function Token({ text, empty, placeholder = '＋ 选一个条件', label, render, wide }){
 	const [open, setOpen] = React.useState(false);
 	const [dy, setDy] = React.useState(0);
 	const btnRef = React.useRef(null);
-	const boxRef = React.useRef(null);
-	const close = (to)=>{
+	// 浮层里的控件自己要收起(如选完一项):收起并把焦点还给词块
+	const close = ()=>{
 		setOpen(false);
-		setTimeout(()=>{
-			const btn = btnRef.current;
-			if(!btn){ return; }
-			if(to === 'next'){
-				const all = tabbables(document.body).filter((el)=>!el.closest('.ant-popover'));
-				const i = all.indexOf(btn);
-				if(i >= 0 && all[i + 1]){ all[i + 1].focus(); return; }
-			}
-			btn.focus();
-		}, 0);
+		setTimeout(()=>{ if(btnRef.current){ focusSoft(btnRef.current); } }, 0);
 	};
 	const onOpenChange = (v)=>{
 		if(v){
 			const btn = btnRef.current;
 			const sent = btn && btn.closest ? btn.closest('.verify-sent-main') : null;
-			// 浮层顶边让到句子下面那一行「问法 · 样本 · 判得」之下(再留一点缝):要么整行不碰,不留半截字被拦腰切掉
-			const card = sent && sent.closest ? sent.closest('.verify-sent') : null;
-			const sub = card ? card.querySelector('.verify-sent-sub') : null;
-			if(btn && sent){ const br = btn.getBoundingClientRect(); const { ky } = pointerLocalRatio(btn, br); setDy(Math.max(0, ((sub || sent).getBoundingClientRect().bottom - br.bottom) * ky + (sub ? 4 : 0))); }
+			// 句子里的词块(方向、对照比例):浮层顶边让到整句之下,不把句子后半截盖住
+			if(btn && sent){ const br = btn.getBoundingClientRect(); const { ky } = pointerLocalRatio(btn, br); setDy(Math.max(0, (sent.getBoundingClientRect().bottom - br.bottom) * ky)); }
 			else{ setDy(0); }
 		}
 		setOpen(v);
 	};
-	React.useEffect(()=>{
-		if(!open){ return undefined; }
-		// 焦点先给当前选中的那一项(几选一的按钮 / 单选),没有就给第一个不是「没选中的单选」的控件
-		// (落在没选中的「从哪看」单选上,一按空格就换了来源、现有判据当场清空)
-		const t = setTimeout(()=>{
-			const box = boxRef.current;
-			if(!box){ return; }
-			const el = box.querySelector('[aria-pressed="true"], input[type="radio"]:checked') || Array.from(box.querySelectorAll('input:not([disabled]), button:not([disabled]), textarea:not([disabled])')).find((x)=>!(x.type === 'radio' && !x.checked));
-			if(el && el.focus){ el.focus(); }
-		}, 60);
-		return ()=>clearTimeout(t);
-	}, [open]);
-	const onKey = (e)=>{
-		if(e.nativeEvent.isComposing || e.keyCode === 229){ return; }
-		if(e.key === 'Tab'){
-			const box = boxRef.current;
-			const list = box ? tabbables(box) : [];
-			if(!list.length){ return; }
-			if(!e.shiftKey && document.activeElement === list[list.length - 1]){ e.preventDefault(); close('next'); }
-			else if(e.shiftKey && document.activeElement === list[0]){ e.preventDefault(); close(); }
-			return;
-		}
-		if(e.key !== 'Escape'){ return; }
-		if(e.target && e.target.closest && e.target.closest('.ant-select-open')){ return; }   // 先关开着的下拉
-		e.stopPropagation();
-		close();
-	};
 	return (
-		<Popover trigger="click" open={open} onOpenChange={onOpenChange} placement="bottomLeft" align={{ offset: [0, 4 + dy] }} overlayClassName={`verify-pop${wide ? ' is-wide' : ''}${dy > 0 ? ' is-below' : ''}`} destroyTooltipOnHide
-			content={<div ref={boxRef} role="dialog" aria-label={label} onKeyDown={onKey}>{render(()=>close())}</div>}>
-			<button ref={btnRef} type="button" data-tok={label} className={`verify-tok${empty ? ' is-empty' : ''}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}:${empty ? `${placeholder}`.replace(/^＋\s*/, '') : text}(点开修改)`}>
+		<XQPopover open={open} onOpenChange={onOpenChange} ariaLabel={label} tabOut initialFocus={tokenInitialFocus} placement="bottomLeft" align={{ offset: [0, 4 + dy] }} overlayClassName={`verify-pop${wide ? ' is-wide' : ''}${dy > 0 ? ' is-below' : ''}`} destroyTooltipOnHide
+			content={render(()=>close())}>
+			<button ref={btnRef} type="button" data-tok={label} className={`verify-tok${empty ? ' is-empty' : ''}`} aria-label={`${label}:${empty ? `${placeholder}`.replace(/^＋\s*/, '') : text}(点开修改)`}>
 				{empty ? placeholder : text}
 			</button>
-		</Popover>
+		</XQPopover>
 	);
 }
 

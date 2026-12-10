@@ -218,7 +218,9 @@ def _gangzhi(year: int, month: int, day: int, hour: int) -> List[str]:
     # 時辰 23 點後進入翌日子時
     calc_year, calc_month, calc_day, calc_hour = year, month, day, hour
     if hour == 23:
-        dt = date(year, month, day) + timedelta(days=1)
+        # 次日按儒略 / 格里历分界取(标准库 date 不认儒略闰日,1582-10-04 次日应是 10-15)
+        from kin_year_domain import next_civil_day as _next_civil_day
+        dt = _next_civil_day(year, month, day)
         calc_year, calc_month, calc_day, calc_hour = (
             dt.year, dt.month, dt.day, 0
         )

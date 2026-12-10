@@ -175,7 +175,7 @@ export function installLegacyHasFallback(){
 /* ── 3) 不认的选择器 → 文档根标记类 ──────────────────────────────────
    样式里判不了「内核认不认某个选择器」(@supports selector(…) 会让构建链的前缀插件编译失败),
    改由这里在不认的内核上给 <html> 打标记类,样式在标记类底下补同义规则(例:antd 把 :focus-visible 与 :hover 写在同一列表里,
-   不认 :focus-visible 的内核整条丢弃,layouts/app/22-tail-fixes.less 在 html.horosa-legacy-no-focus-visible 底下补 :hover)。
+   不认 :focus-visible 的内核整条丢弃,layouts/app/22b-tail-fixes.less 在 html.horosa-legacy-no-focus-visible 底下补 :hover)。
    登记与 scripts/legacy-engine-floor.js 的 SELECTOR_ROOT_FLAGS 逐条相同(jest 核)。 */
 export const LEGACY_SELECTOR_ROOT_FLAGS = [
     { token: ':focus-visible', rootClass: 'horosa-legacy-no-focus-visible' },

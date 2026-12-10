@@ -58,10 +58,24 @@ function fnBody(src, decl){
 }
 const hasSignal = (text)=>/\bsignal\b/.test(`${text || ''}`);
 
+// 服务出口只认第二个参数里的 signal(放进请求体的中止不了任何请求,还会被序列化进请求)
 function signalOfChatCall(call){
-	const body = call && call[0];
 	const opts = call && call[1];
-	return (opts && opts.signal) || (body && body.signal) || (body && body.providerOptions && body.providerOptions.signal) || null;
+	return (opts && opts.signal) || null;
+}
+// 调用参数原文按顶层逗号切开(括号 / 花括号 / 方括号配平)
+function topLevelArgs(text){
+	const out = [];
+	let depth = 0;
+	let cur = '';
+	for(const ch of `${text || ''}`){
+		if(ch === '(' || ch === '{' || ch === '['){ depth += 1; }
+		else if(ch === ')' || ch === '}' || ch === ']'){ depth -= 1; }
+		if(ch === ',' && depth === 0){ out.push(cur); cur = ''; continue; }
+		cur += ch;
+	}
+	if(cur.trim()){ out.push(cur); }
+	return out;
 }
 
 describe('Q1 · 行为层', ()=>{
@@ -81,7 +95,11 @@ describe('Q1 · 源码结构层(剥注释)', ()=>{
 	it('shortCall.requestShortCompletion 的短调用带 signal(正面样板,不许退化)', ()=>{
 		const args = callArgs(readStripped('shortCall'), 'requestAIAnalysisChat');
 		expect(args).not.toBe(null);
-		expect(hasSignal(args)).toBe(true);
+		const parts = topLevelArgs(args);
+		// signal 必须在第二个参数(options)里;第一个(请求体)里不许有
+		expect(parts.length).toBeGreaterThanOrEqual(2);
+		expect(hasSignal(parts[1])).toBe(true);
+		expect(hasSignal(parts[0])).toBe(false);
 	});
 
 	it('🔴 useChatOrchestrate.shortJson 的短调用带 signal', ()=>{

@@ -793,7 +793,7 @@
 
     // 下拉选项 CJK 断行:keep-all 令 CJK 词不逐字拆、只在开括号「（」前换行——「（默认）」整体落第二行,不被拆半;
     // 整串没有断点又放不下(「天顶为10宫中点等宫制」「荀爽距星(19年测)」)时 overflow-wrap:anywhere 兜底按字断,不再被省略号截掉。
-    // 折行本身(white-space:normal)在 22-tail-fixes;这里是全站唯一一处写选项的 overflow-wrap / word-break,别处再写须严格更高权重。
+    // 折行本身(white-space:normal)在 22b-tail-fixes;这里是全站唯一一处写选项的 overflow-wrap / word-break,别处再写须严格更高权重。
     .ant-select-dropdown .ant-select-item-option-content,
     .ant-select-item-option-content {
         word-break: keep-all;

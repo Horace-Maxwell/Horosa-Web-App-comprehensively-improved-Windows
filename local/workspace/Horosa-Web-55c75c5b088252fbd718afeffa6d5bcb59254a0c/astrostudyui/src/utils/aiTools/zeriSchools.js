@@ -46,9 +46,14 @@ const SPECS = {
 				registry: ct.ZIWEI_CONDITION_TYPES, compile: ct.compileZiweiTree, scan: eng.scanZiwei, explain: eng.explainZiweiAt,
 				// 本命与扫描用同一份口径:这一次给了工作台参数(年界 / 闰月 / 晚子时…)就按合并后的那一份排本命(与紫微择日页上两者恒同源一致)
 				natalUsesOptions: true,
-				resolveNatal: (n, o)=>host.resolveNatal(n, eng.ziweiPageScanOptions(o ? { ...engine(), ...o } : engine())),
+				// 显式给了安星农历(扫描照它走)就本命也照它,不按晚子时重推 —— 本命与扫描同一份口径
+				resolveNatal: (n, o)=>{
+					const natalOpts = eng.ziweiPageScanOptions(o ? { ...engine(), ...o } : engine());
+					if(o && o.ziweiLunarBasis){ natalOpts.ziweiLunarBasis = o.ziweiLunarBasis; }
+					return host.resolveNatal(n, natalOpts);
+				},
 				// 只改了晚子时、没给安命农历日口径:按页面同一条规则(ziweiPageScanOptions)从晚子时推出来,不留着页面原值
-				afterOptions: (o, applied)=>((applied && 'lateZi' in applied && !('ziweiLunarBasis' in applied)) ? { ...o, ziweiLunarBasis: (!o.lateZi || o.lateZi === 'global') ? 'calendar' : 'ziwei' } : o),
+				afterOptions: (o, applied)=>((applied && 'lateZi' in applied && !('ziweiLunarBasis' in applied)) ? { ...o, ziweiLunarBasis: zo.lunarBasisFromLateZi(o.lateZi) } : o),
 				defaults: ()=>host.ziweiZeriScanOptions(host.ziweiZeriFullDefaultOptions(), engine()),
 				calibreOf: (o)=>`工作台出厂参数;${zo.ziweiZeriCalibreText(o)}`,
 			};

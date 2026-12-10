@@ -1,5 +1,5 @@
 // 本地引擎↔后端 kentang parity 网格金标(决策10:扫描用本地引擎的接入门槛)。
-// 真值采集:2026-08-28 后端 /taiyi/pan 实采五锚(键名 year/month/day/hour/minute 数值形——
+// 真值采集:2026-08-28 后端 /taiyi/pan 实采五锚;2026-12-08 按归正后的后端重采(阴遁太乙落宫由太乙数派生、定算从定目起数)(键名 year/month/day/hour/minute 数值形——
 // 首采曾用 date/time 串形被后端静默忽略、三时刻同盘,判别纪律当场抓获假请求)。
 // 五锚判别力自证:换刻变盘/tn 档变盘/style 档变盘(定案19 三层断言之「确不同」)。
 // 失败=本地引擎与后端漂移,先修引擎再谈扫描(dunjiaBackendParity 同律);勿改锚将就。
@@ -13,11 +13,11 @@ const pan = (dateStr, timeStr, options)=>computeTaiyiScanPan({ zone: '+08:00', a
 // 后端真值(2026-08-28 实采):[date,time,opts,期望]
 const ANCHORS = [
 	['2026-01-01', '12:30:00', { style: 3, tn: 0 }, { kook: '陽遁六十七局', taiyiPalace: '子', taiyiNum: 8, skyeyes: '巽', sf: '戌', homeCal: 25, awayCal: 2, setCal: 26, homeGeneral: 5, awayGeneral: 2, jigod: '申', hegod: '未', wufuNum: 1 }],
-	['2026-07-01', '09:30:00', { style: 3, tn: 0 }, { kook: '陰遁六局', taiyiPalace: '午', taiyiNum: 8, skyeyes: '巳', sf: '辰', homeCal: 17, awayCal: 26, setCal: 10, homeGeneral: 7, awayGeneral: 6, jigod: '卯', hegod: '申', wufuNum: 1 }],
+	['2026-07-01', '09:30:00', { style: 3, tn: 0 }, { kook: '陰遁六局', taiyiPalace: '子', taiyiNum: 8, skyeyes: '巳', sf: '辰', homeCal: 17, awayCal: 26, setCal: 30, homeGeneral: 7, awayGeneral: 6, jigod: '卯', hegod: '申', wufuNum: 1 }],
 	['2015-12-22', '13:00:00', { style: 3, tn: 0 }, { kook: '陽遁三十二局', taiyiPalace: '艮', taiyiNum: 3, skyeyes: '巳', sf: '子', homeCal: 25, awayCal: 8, setCal: 24, homeGeneral: 5, awayGeneral: 8, jigod: '未', hegod: '午', wufuNum: 5 }],
 	['2026-01-01', '12:30:00', { style: 3, tn: 1 }, { kook: '陽遁十九局', taiyiPalace: '子', taiyiNum: 8, skyeyes: '申', sf: '艮', homeCal: 8, awayCal: 32, setCal: 14, homeGeneral: 8, awayGeneral: 2, jigod: '申', hegod: '未', wufuNum: 1 }],
-	['2026-08-15', '15:30:00', { style: 3, tn: 0 }, { kook: '陰遁四十五局', taiyiPalace: '子', taiyiNum: 2, skyeyes: '坤', sf: '酉', homeCal: 38, awayCal: 31, setCal: 25, homeGeneral: 8, awayGeneral: 1, jigod: '子', hegod: '巳', wufuNum: 1 }],
-	['2026-09-10', '11:00:00', { style: 3, tn: 0 }, { kook: '陰遁六十七局', taiyiPalace: '子', taiyiNum: 2, skyeyes: '乾', sf: '戌', homeCal: 25, awayCal: 26, setCal: 26, homeGeneral: 5, awayGeneral: 6, jigod: '寅', hegod: '未', wufuNum: 1 }],
+	['2026-08-15', '15:30:00', { style: 3, tn: 0 }, { kook: '陰遁四十五局', taiyiPalace: '午', taiyiNum: 2, skyeyes: '坤', sf: '酉', homeCal: 38, awayCal: 31, setCal: 25, homeGeneral: 8, awayGeneral: 1, jigod: '子', hegod: '巳', wufuNum: 1 }],
+	['2026-09-10', '11:00:00', { style: 3, tn: 0 }, { kook: '陰遁六十七局', taiyiPalace: '午', taiyiNum: 2, skyeyes: '乾', sf: '戌', homeCal: 25, awayCal: 26, setCal: 26, homeGeneral: 5, awayGeneral: 6, jigod: '寅', hegod: '未', wufuNum: 1 }],
 ];
 // 积日基准日(1900-12-21)以前:后端积日按民用日序整天相减(旧写法向零取整,钟点 ≥ 01:00 多一天、差 12 局号)。
 // 真值为后端修正后实采;pytest test_kintaiyi_accum_day_ordinal 以同一组时刻锁后端积数 == 本地,两边任何一边改取整都红。

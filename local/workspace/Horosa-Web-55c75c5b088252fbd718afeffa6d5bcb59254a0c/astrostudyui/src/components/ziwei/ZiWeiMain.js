@@ -975,6 +975,9 @@ class ZiWeiMain extends Component{
 							{this.state.result && this.state.result.localEngineSkipped ? (
 								<div className="horosa-ziwei-engine-note" role="status">本盘年份超出本地排盘范围(公元 1~9999 年):左栏的排盘设置(大限跨度、天马、闰月、晚子时等)本盘未生效,按缺省口径排。</div>
 							) : null}
+							{chart && chart.quanshuHai ? (
+								<div className="horosa-ziwei-engine-note" role="note">晚子时照《全书》:本盘生于 23 点段,安星按亥时(不换日);四柱的时柱仍写子时。</div>
+							) : null}
 							<div className="horosa-ziwei-chart-viewport" data-capture-chart-only>
 								<ZiWeiChart
 									onTaijiChange={this.onTaijiChange}

@@ -1,16 +1,16 @@
 diff --git a/astrostudyui/src/components/planetarium/babylon/observerControls.js b/astrostudyui/src/components/planetarium/babylon/observerControls.js
-index 60fcf9a8..54396eba 100644
+index 6e9b30df..00f8f60c 100644
 --- a/astrostudyui/src/components/planetarium/babylon/observerControls.js
 +++ b/astrostudyui/src/components/planetarium/babylon/observerControls.js
-@@ -4,6 +4,7 @@
- import { convertLatToStr, convertLonToStr } from '../../astro/AstroHelper';
+@@ -5,6 +5,7 @@ import { convertLatToStr, convertLonToStr } from '../../astro/AstroHelper';
  import { dstAwareZoneAt } from '../../../utils/timezone';
  import { fixedPopupFrame } from '../../../utils/zoomDomain';
+ import { STALE_SCENE_SIG } from './sceneParams';
 +import { planetariumTimeEditDebounceEnabled } from '../../../utils/perfFlags';
  
  export const observerControlMethods = {
  	getEffectiveFields(){
-@@ -118,12 +119,27 @@ export const observerControlMethods = {
+@@ -174,12 +175,27 @@ export const observerControlMethods = {
  			document.removeEventListener('mousedown', this._onTimeEditorDocMouseDown, true);
  		}
  		this.playbackLastFrameTime = null;   // 换了时刻:上次播放 / 暂停那一帧作废(见 setupPlayback 暂停分支)

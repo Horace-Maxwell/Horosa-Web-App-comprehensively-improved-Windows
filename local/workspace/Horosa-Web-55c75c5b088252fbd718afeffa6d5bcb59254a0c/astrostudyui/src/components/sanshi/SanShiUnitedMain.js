@@ -61,6 +61,7 @@ class SanShiUnitedMain extends Component{
 			liureng: null,
 			dunjia: null,
 			taiyi: null,
+			taiyiUnavailable: '',	// 太乙这一块没排时的原因(所选流派 / 计式在这一天没有积数);奇门 / 六壬照出
 			castChart: null,	// 这一课所用的参照盘(与 nongli / dunjia / taiyi / liureng 同一次落定;盘面外圈 / 七政 / 快照都读它)
 			lessonSig: '',	// 屏上这一课的起课签名(时刻 + 地点)
 			lrLayout: null,

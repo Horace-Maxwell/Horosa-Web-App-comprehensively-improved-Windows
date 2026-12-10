@@ -3,7 +3,8 @@ import { message } from 'antd';
 import { XQButton, XQDrawer, XQSearch, XQState, XQSegmented } from '../xq-ui';
 import { fetchDianjiBook, fetchDianjiChapter, searchDianji, dianjiErrorText } from '../../services/dianji';
 import { AI_ANALYSIS_STORES, getStoreRecord } from '../../utils/aiAnalysisStore';
-import { splitUserBook, splitParagraphs } from '../../utils/dianjiText';
+import { rareSafeText } from '../../utils/rareChars';
+import { splitUserBook, splitParagraphs, snippetTail, snippetHead } from '../../utils/dianjiText';
 import { formatDianjiCitation, DIANJI_CITE_FORMATS, DIANJI_CITE_FORMAT_LABELS } from '../../utils/dianjiCiteFormat';
 import { copyTextSmart } from '../../utils/clipboardText';
 import { BlockView, blocksFromParagraphs, blockPlain, blockPages, pageAtOffset, displayNumbers } from './reader/blocks';
@@ -103,7 +104,7 @@ export default function DianJiPeek({ open, at, onClose, onOpenFull, onAt, onInse
 						{!hits.hits.length ? <li className="dianji-side-hint">没有找到</li> : null}
 						{hits.hits.map((h, i)=>(
 							<li key={i}><button type="button" className="horosa-script-keep" onClick={()=>{ setHits(null); onAt({ book: h.bookId, mine: false, chapter: h.chapter, paragraph: h.paragraph }); }}>
-								<b>《{h.bookTitle}》{h.chapterTitle}</b><span>…{h.before.slice(-12)}<mark>{h.match}</mark>{h.after.slice(0, 16)}…</span>
+								<b>《{h.bookTitle}》{h.chapterTitle}</b><span>…{snippetTail(h.before, 12)}<mark>{rareSafeText(h.match)}</mark>{snippetHead(h.after, 16)}…</span>
 							</button></li>
 						))}
 					</ul>

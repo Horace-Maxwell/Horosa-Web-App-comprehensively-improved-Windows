@@ -1,5 +1,6 @@
 // 典籍正文的纯函数:段落归类(正文 / 小标题 / 图注 / 表)、检索词高亮切片、自己加的书怎么分卷、引用文字怎么写。
 // 不碰存储、不碰网络;界面与 AI 工具共用。
+import { rareSafeText } from './rareChars';
 
 // 一段是什么:heading 小标题(### / ####)· figure 原书图的图注 · table 表(等宽原样)· verse 段内有换行(歌诀、条目)· text 普通段
 export function classifyParagraph(p){
@@ -42,6 +43,10 @@ export function splitByQueries(text, queries){
 }
 
 // 字数的人话:6,073,912 → 「607 万字」;19,474 → 「1.9 万字」;856 → 「856 字」
+// 检索摘录的前后文按「字」截(扩展区汉字在字串里占两个码元,按码元截会把它劈成半个、画成乱码),再过一遍罕见字回退显示
+export function snippetTail(s, n){ const a = Array.from(`${s || ''}`); return rareSafeText(a.slice(Math.max(0, a.length - n)).join('')); }
+export function snippetHead(s, n){ return rareSafeText(Array.from(`${s || ''}`).slice(0, n).join('')); }
+
 export function charCountText(n){
 	const v = Number(n) || 0;
 	if(v >= 100000){ return `${Math.round(v / 10000)} 万字`; }

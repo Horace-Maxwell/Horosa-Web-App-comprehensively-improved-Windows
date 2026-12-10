@@ -8,14 +8,15 @@ import { requestElicitation } from './elicitations';
 import { createTask, getTask, patchTask, appendLog, registerRunning, unregisterRunning, pushNotice, heartbeatTask, runnerStamp, RUNNER_HEARTBEAT_MS, listTasks } from './tasks';
 import { isAgentEnabled, isGoalEnabled, getGoalParallel } from './prefs';
 import { requestAIAnalysisChat, requestAIAnalysisChatStream } from '../../services/aianalysis';
-import { AI_ANALYSIS_STORES, putStoreRecord, getStoreRecord, listStoreRecords, saveConversationMessage, listConversationMessages, loadUiPrefs, ORPHAN_STREAMING_CONTENT } from '../aiAnalysisStore';
+import { AI_ANALYSIS_STORES, putStoreRecord, getStoreRecord, listStoreRecords, saveConversationMessage, listConversationMessages, ORPHAN_STREAMING_CONTENT } from '../aiAnalysisStore';
 import { reportBackgroundFailure } from './bgSink';
 import { readContextPolicy, windowChatMessages } from '../aiChatHistory';
 import { getAnalysisSourceContext, getAnalysisTechniqueContexts, buildContextLayers, AI_CONTEXT_MAX_CHARS, analysisTechniqueLabelMap, getPairSynastryText, getPairChineseTexts } from '../aiAnalysisContext';
 import { findAnalysisSourceById } from '../aiAnalysisSources';
-import { parseModelSelection, applyThinkingLevel, getProviderProtocolFamily, mountCharBudgetFor, isOpenAiFamily } from '../aiAnalysisProviders';
+import { applyThinkingLevel, getProviderProtocolFamily, mountCharBudgetFor, isOpenAiFamily } from '../aiAnalysisProviders';
 import { deriveUsage } from '../aiChat/status';
 import { readModelRoutes, hasAnyRoute, resolveRoute, providerOptionsForSlot } from '../aiModelRouting';
+import { resolveHeadlessProfile } from '../aiChat/headlessProfile';
 
 export const GOAL_TASK_CONV_PREFIX = '目标·';
 export const GOAL_JUDGE_TAG = '【目标自检】';
@@ -40,19 +41,8 @@ import { subjectFactsLayer } from '../subjectFacts';
 import { shouldAttachWesternSynastry } from '../aiChat/skills';
 import { assembleSystemPrompt } from '../aiPromptAssembly';
 export { snapshotModelSelection };
-export async function resolveHeadlessProfile(spec){
-	const pinned = !!(spec && spec.modelSelection);
-	const sel = pinned ? spec.modelSelection : ((loadUiPrefs() || {}).modelSelection || '');
-	const parsed = parseModelSelection(sel);
-	const profiles = (await listStoreRecords(AI_ANALYSIS_STORES.providerProfiles) || []).filter((p)=>p && p.enabled !== false);
-	const byId = parsed.profileId ? profiles.find((p)=>p.id === parsed.profileId) : null;
-	// 钉住的档案被删/停用 ⇒ 不再静默换到 profiles[0](可能换到别家),让任务以「档案不可用」失败并通知
-	if(pinned && parsed.profileId && !byId){ return null; }
-	const profile = byId || profiles[0] || null;
-	if(!profile){ return null; }
-	const model = parsed.model || (profile.chatModelIds && profile.chatModelIds[0]) || (profile.manualModels && profile.manualModels[0]) || '';
-	return model ? { profile, model } : null;
-}
+// 不钉模型时用 AI 分析页当前选中的那个(实现在 aiChat/headlessProfile.js:典籍就地问等页面外的短调用同一判法,不必拉起这里的整套依赖)
+export { resolveHeadlessProfile };
 
 // 无头槽位解析:「按任务用模型」的 judge 槽此前只被多模型对比读,目标任务自检从不看它(说明书承诺落空)。
 // 六槽全空 → 原样返回(零 IO,缺省路径不变);设了 → 与页面同一 resolveRoute 从 provider_profiles 解析(解密由 store 层完成)。

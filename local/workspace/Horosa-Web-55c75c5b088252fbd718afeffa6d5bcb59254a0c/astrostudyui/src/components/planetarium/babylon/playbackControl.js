@@ -3,22 +3,52 @@
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import { fetchPlanetariumState } from '../../../services/planetarium';
 import { nowMs, CALIB_SIM_GAP_DAYS, CALIB_MIN_WALL_MS } from './skyMath';
-import { buildObservationTime, buildPlaybackSyncParams, buildSceneSyncParams, cachePlanetariumState } from './sceneParams';
+import { buildObservationTime, buildPlaybackSyncParams, buildSceneSyncParams, cachePlanetariumState, sceneTimeKey, STALE_SCENE_SIG } from './sceneParams';
 import { playbackAnchorAfterHitch } from './playbackClock';
 import { spaceTogglesPlayback, playbackHotkeyControlOf, isSpaceKey, PLAYBACK_HOTKEY_OPEN_POPUPS } from './playbackHotkey';
 
 export const playbackControlMethods = {
+	// 播放的逐帧来源:默认浏览器逐帧回调;宿主可换成自己的逐帧来源(浏览器逐帧回调不走、画面改由别的循环驱动时,播放不至于停住)。
+	// 记下这一帧是哪个来源排的,取消时找同一个来源取消(中途换了来源也不会漏掉、不会两路同时播)。
+	requestPlaybackFrame(cb){
+		const src = this.playbackFrameSource || null;
+		return { src, id: src ? src.request(cb) : requestAnimationFrame(cb) };
+	},
+
+	cancelPlaybackFrame(timer){
+		if(!timer){
+			return;
+		}
+		if(timer.src){
+			timer.src.cancel(timer.id);
+		}else{
+			cancelAnimationFrame(timer.id);
+		}
+	},
+
+	// src = { request(cb) → id, cancel(id) };传 null 换回浏览器逐帧。播放中换:从最后一帧接着播(锚点取最后一帧的时刻,不跳)
+	setPlaybackFrameSource(src){
+		this.playbackFrameSource = src || null;
+		if(this.playTimer){
+			this.setupPlayback();
+		}
+	},
+
 	setupPlayback(){
 		if(this.playTimer){
-			cancelAnimationFrame(this.playTimer);
+			this.cancelPlaybackFrame(this.playTimer);
 			this.playTimer = null;
 		}
 		const speed = Number(this.state.speed || 0);
+		// 「因跳停播」只对紧接着的这一次暂停有效:不管这次是不是暂停都先取出、清掉(同一批里单步后又开播时不留到下一次真暂停)
+		const byJump = !speed && !!this._pauseByJump;
+		this._pauseByJump = false;
 		if(!speed){
 			// 🆕 暂停时优先用「真实最后一帧 frame_jd」(playbackLastFrameTime,frame() 每帧记的精确播放时刻)
 			// 而非 state.time(落后 0-120ms × prevSpeed,3600x 下可达 432s 模拟 = 月亮 0.06° 跳)。
 			// 把 state.time 与 src 字段都对齐到 pauseTime → mesh.position 与右栏数字与用户视觉位置三处完全一致,无瞬移。
 			const pauseTime = this.playbackLastFrameTime || this.state.time;
+			// 因离散大跳(改时间 / 回到命盘 / 换盘 / 单步)而停播(byJump,见上):新时刻由那次全量重取 / 单步校准落地,这里不按旧数据重投影、不另发暂停帧校准
 			this.playbackAnchorTime = null;
 			this.playbackAnchorMs = 0;
 			this.playbackLastFrameMs = 0;
@@ -27,7 +57,7 @@ export const playbackControlMethods = {
 			// 暂停瞬间的真实时刻取 playbackLastFrameTime(state.time 落后 0-120ms × prevSpeed);下面把 state.time 对齐到它之后即清掉 ——
 			// 下次开播按 state.time(= 暂停瞬间,或用户之后改到的时刻)起锚,既不跳回落后的 B 位置,也不丢暂停后的调整。
 			// 单步 / 改时间 / 回到命盘 / 换盘在 setState 前先清它:播放中触发这些操作时,这里取到的就是用户要的新时刻,不会被盖回最后一帧。
-			if(this.renderer && this.state.data){
+			if(this.renderer && this.state.data && !byJump){
 				this.renderer.updateProjectedTime(pauseTime, this.getEffectiveFields());
 			}
 			// 🆕 暂停时只 forceUpdate 不 setState({time}) — 因 setState 会触发 React commit → componentDidUpdate → re-render → renderSelected 重算 alt/az → 一连串 setState 链让 state.time 在暂停后被多次改写 → mesh 跳动。
@@ -35,7 +65,7 @@ export const playbackControlMethods = {
 			// 但 mesh.position 已 mutate 到 pauseTime 时刻、整个 scene 静止 → 用户视觉上「暂停=完全凝固」是最重要的体验。
 			// 同时清掉 _pendingCalib:它含暂停前最后一次 sync 的旧 body 数据,若被后续 flushPendingCalib 合并到 state.data 会让右栏跳回 sync 时刻数据。
 			this._pendingCalib = null;
-			if(!this._isUnmounted){
+			if(!this._isUnmounted && !byJump){   // 因跳停播:state.time 已是跳到的新时刻,不必再对齐
 				// 🔴 暂停时把 state.time 对齐到真实暂停帧(此前只 forceUpdate,state.time 落后 ≤120ms×速率:月进档 = 3.6 天 →
 				// 底栏 JD / 右栏时刻 与场景相差三天,单步、校准都从两套时刻出发)。stepTime 本就 setState({time}),这里同律。
 				this.setState({ time: pauseTime && pauseTime.clone ? pauseTime.clone() : pauseTime });
@@ -45,7 +75,7 @@ export const playbackControlMethods = {
 			this.playbackLastFrameTime = null;
 			// 🔴 暂停帧必须是精确帧(T-199/T-200):高速档下最后一次校准可能已陈旧数天(月进档实抓:暂停时月龄差 6.6 天、黄纬差 2°),
 			// 暂停后没有帧循环再修正 → 以暂停时刻强制校准一次落地(force:不受「暂停丢在途回包」守卫影响;暂停态不做残差淡出,直接落真值)。
-			if(this.renderer && this.state.data){
+			if(this.renderer && this.state.data && !byJump){
 				this.requestPlaybackCalibration(pauseTime, { force: true, displayTime: pauseTime });
 			}
 			return;
@@ -86,9 +116,9 @@ export const playbackControlMethods = {
 				}
 			}
 			this.playbackLastFrameMs = frameMs;
-			this.playTimer = requestAnimationFrame(frame);
+			this.playTimer = this.requestPlaybackFrame(frame);
 		};
-		this.playTimer = requestAnimationFrame(frame);
+		this.playTimer = this.requestPlaybackFrame(frame);
 	},
 
 	applyLocalPlaybackFrame(speed, frameTime, frameMs){
@@ -161,10 +191,15 @@ export const playbackControlMethods = {
 		this.playbackSyncInFlight = true;
 		const syncTime = syncTimeArg && syncTimeArg.clone ? syncTimeArg.clone() : this.state.time.clone();
 		const apiStarted = nowMs();
+		const epoch = this._jumpEpoch || 0;
 		try{
 			const rsp = await fetchPlanetariumState(buildPlaybackSyncParams(this.getEffectiveFields(), syncTime, this.planetariumExtras()));
 			const data = rsp && rsp.Result ? rsp.Result : rsp;
 			if(!data || data.err || this._isUnmounted || !this.renderer){
+				return;
+			}
+			// 发出后时刻被离散大跳改过(改时间 / 回到命盘 / 换盘):这笔是旧时刻的,丢掉
+			if(epoch !== (this._jumpEpoch || 0)){
 				return;
 			}
 			const apiMs = Math.round(nowMs() - apiStarted);
@@ -191,8 +226,35 @@ export const playbackControlMethods = {
 			this.playbackSyncInFlight = false;
 			const pf = this._pendingForceCalib;
 			this._pendingForceCalib = null;
-			if(pf && !this._isUnmounted){ this.requestPlaybackCalibration(pf.time, pf.opts); }
+			const again = this._recalibAfterFlight;
+			this._recalibAfterFlight = false;
+			if(pf && !this._isUnmounted){
+				this.requestPlaybackCalibration(pf.time, pf.opts);
+			}else if(again && !this._isUnmounted){
+				this.recalibratePlaybackNow();
+			}
 		}
+	},
+
+	// 场景整场换过(整场回包 / 只校准天象)后按当前帧补校准:landedKey = 那份数据是哪一刻的(sceneTimeKey)。
+	// 播放中:回包总比当前帧旧,补一次;有校准在途就等它回来再补(在途那笔可能比这次落地还早发出)。
+	// 暂停中:在途期间先播后停 / 单步过,数据那一刻与画面时刻对不上 —— 强制校准落到画面时刻(暂停态没有别的校准会来纠正)
+	recalibratePlaybackNow(landedKey){
+		if(!this.state.data){
+			return;
+		}
+		if(Number(this.state.speed || 0) === 0){
+			const cur = this.sceneTime();
+			if(landedKey && cur && sceneTimeKey(cur) !== landedKey){
+				this.requestPlaybackCalibration(cur, { force: true, displayTime: cur });
+			}
+			return;
+		}
+		if(this.playbackSyncInFlight){
+			this._recalibAfterFlight = true;
+			return;
+		}
+		this.requestPlaybackCalibration(this.sceneTime());
 	},
 
 	applyFastSceneChange(reason){
@@ -207,6 +269,8 @@ export const playbackControlMethods = {
 			return;
 		}
 		const renderMs = this.renderer.updateProjectedTime(this.sceneTime(), this.getEffectiveFields());
+		// 只按本地重投影换了地点 / 设置,数据还是旧的:后台整场落地前,别的回包不许只补轨迹 / 只换星表拼上去
+		this._sceneDataSig = STALE_SCENE_SIG;
 		this.setState((prev)=>({
 			syncing: true,
 			syncLabel: '后台校准天空...',
@@ -216,6 +280,11 @@ export const playbackControlMethods = {
 				loadMs: 0,
 			},
 		}));
+		// 刚跳过时刻、跳的整场还没落地(换地点作废了它):屏幕上还是跳前的天,不走防抖的后台全量,立即按新时刻新地点整场重取
+		if(this._jumpFullPending){
+			this.requestState({ showLoading: false, reason: 'jump', requestKind: 'full', syncLabel: '重算此时天空...' });
+			return;
+		}
 		this.scheduleBackgroundFull({
 			reason,
 			syncLabel: '后台校准天空...',
@@ -230,15 +299,24 @@ export const playbackControlMethods = {
 		const syncTime = syncTimeArg && syncTimeArg.clone ? syncTimeArg.clone() : this.state.time.clone();
 		const fields = this.getEffectiveFields();
 		const apiStarted = nowMs();
+		const epoch = this._jumpEpoch || 0;
+		const landSeq = this._sceneLandSeq || 0;
 		try{
 			const rsp = await fetchPlanetariumState(buildSceneSyncParams(fields, syncTime, this.planetariumExtras()));
 			const data = rsp && rsp.Result ? rsp.Result : rsp;
 			if(!data || data.err || this._isUnmounted || !this.renderer){
 				return;
 			}
+			// 发出后时刻被离散大跳改过:这笔是旧时刻的,丢掉(不然晚回来会把跳后的天空整场盖回去);
+			// 发出后已有整场回包落地:那份更新(还带着轨迹 / 指纹),这笔丢掉
+			if(epoch !== (this._jumpEpoch || 0) || landSeq !== (this._sceneLandSeq || 0)){
+				return;
+			}
 			const apiMs = Math.round(nowMs() - apiStarted);
 			let renderMs = this.renderer.updateData(data, this.state.layers) || 0;
-			renderMs += this.renderer.updateProjectedTime(syncTime, fields) || 0;
+			// 投影到画面时刻(同整场落地):发出后播过 / 停在别处时,按发出那一刻投影会把整片天拉回去
+			renderMs += this.renderer.updateProjectedTime(this.sceneTime(), fields) || 0;
+			this._sceneDataSig = STALE_SCENE_SIG;   // 只校准了天象(星表沿用):和整场请求的指纹对不上,之后的回包整场落
 			this.pushPerfLog('scene-sync', {
 				reason,
 				apiMs,
@@ -256,10 +334,12 @@ export const playbackControlMethods = {
 						renderedCatalogCount: prev.data && prev.data.meta ? prev.data.meta.renderedCatalogCount : 0,
 					},
 				};
+				// 还有整场请求在途:提示留给它收(别提前熄灭)
+				const busy = !!this.requestInFlight;
 				return {
 					data: merged,
-					syncing: false,
-					syncLabel: '',
+					syncing: busy ? prev.syncing : false,
+					syncLabel: busy ? prev.syncLabel : '',
 					loading: false,
 					metrics: {
 						...prev.metrics,
@@ -267,7 +347,10 @@ export const playbackControlMethods = {
 						renderMs,
 					},
 				};
-			}, ()=>{ cachePlanetariumState(this.state.data); });
+			}, ()=>{
+				cachePlanetariumState(this.state.data);
+				this.recalibratePlaybackNow(sceneTimeKey(syncTime));   // 回包是发出那一刻的:与画面时刻对不上就补校准
+			});
 		}finally{
 			this.sceneSyncInFlight = false;
 		}
@@ -310,7 +393,10 @@ export const playbackControlMethods = {
 	},
 
 	changeSpeed(speed){
-		if(speed){ this.lastPlaySpeed = speed; }
+		if(speed){
+			this.lastPlaySpeed = speed;
+			this._pauseByJump = false;   // 开播:「因跳停播」作废(切回同一速率时 setupPlayback 不跑,不清就留到下一次真暂停)
+		}
 		this.lastPlaybackSyncAt = nowMs();
 		// 🆕 暂停时 setupPlayback(componentDidUpdate 触发) 已完整处理:用 playbackLastFrameTime mutate src/mesh 到 pauseTime=A 位置 + setState({time:pauseTime}) 对齐 React state。
 		// 原来这里的 snap 逻辑(applyLocalPlaybackFrame(0) + requestPlaybackCalibration(state.time))会引入双跳:applyLocalPlaybackFrame 用落后 120ms 的 state.time 重投影 → 整个 scene 被拉回 B(几秒前)。删除即修。
@@ -319,17 +405,35 @@ export const playbackControlMethods = {
 	},
 
 	jumpNow(){
+		this.jumpToTime(buildObservationTime(this.props.fields));
+	},
+
+	// 跳到给定时刻(停播);「回到命盘时间」也走这里。离散大跳(可跨几十年):与改时间同律,先重置外推基线、再全量重取,
+	// 不走快速换景(那条按旧数据外推,跨年后星体与昼夜要乱一两秒才被后台校准拉回)
+	jumpToTime(time){
+		if(!time){
+			return;
+		}
 		this.playbackLastFrameTime = null;   // 换了时刻:上次播放 / 暂停那一帧作废(见 setupPlayback 暂停分支)
+		this.beginDiscreteJump();
 		this.setState({
-			time: buildObservationTime(this.props.fields),
+			time,
 			speed: 0,
-		}, ()=>this.applyFastSceneChange('jump'));
+		}, ()=>this.requestState({ requestKind: 'full', reason: 'jump', syncLabel: '重算此时天空...' }));
 	},
 
 	stepTime(amount, unit){
+		// 播放中单步:从画面上的最后一帧起步(state.time 落后 ≤120ms×速率),停播的暂停分支不再另投影、另发校准 —— 下面单步自己做一次
+		const base = this.playbackLastFrameTime;
+		this._pauseByJump = Number(this.state.speed || 0) !== 0;
 		this.playbackLastFrameTime = null;   // 换了时刻:上次播放 / 暂停那一帧作废(见 setupPlayback 暂停分支)
+		// 换了时刻:在途 / 缓着的整场回包与校准都是单步前的,作废(晚到会把天体与右栏拉回单步前,暂停态再没有校准纠正);
+		// 作废掉的若是整场(补全天空 / 星表 / 换地点的后台全量),单步后按新时刻补一次
+		// 在途的「只校准天象」(过时缓存上屏后)与没落地的跳一样:作废后只剩单步校准补不全宫位 / 地平 / 星官 / 轨迹
+		const lostFull = !!(this.requestInFlight || this.pendingFullRender || this.sceneSyncInFlight || this._jumpFullPending);
+		this.discardInFlightSceneData();
 		this.setState((prev)=>{
-			const next = prev.time.clone();
+			const next = (base && base.clone ? base : prev.time).clone();
 			next.add(amount, unit);
 			return {
 				time: next,
@@ -340,6 +444,9 @@ export const playbackControlMethods = {
 				// 先按本地外推给即时反馈,再强制校准落地(force:暂停态也收回包;回包真值经淡出衔接,右栏 / 天空 / 月相 / 升落随之刷新)
 				this.applyLocalPlaybackFrame(0);
 				this.requestPlaybackCalibration(this.state.time, { force: true });
+				if(lostFull){
+					this.requestState({ showLoading: false, reason: 'step-full', requestKind: 'full', syncLabel: '补全天空...' });
+				}
 			}else{
 				this.requestState({ showLoading: false, reason: 'step' });
 			}

@@ -27,7 +27,7 @@
     },
     "components/direction/AstroDirectMain.js": {
       "dir": "components/direction/main",
-      "files": ["snapshot.js", "fetchFields.js"]
+      "files": ["snapshot.js", "fetchFields.js", "pdRequest.js"]
     },
     "components/dunjia/DunJiaCalc.js": {
       "dir": "components/dunjia/calc",
@@ -115,7 +115,7 @@
     },
     "layouts/app.less": {
       "dir": "layouts/app",
-      "files": ["01-base.less", "02-shell.less", "02b-shell-portal.less", "03-bazi.less", "03b-bazi-info.less", "03c-bazi-ancient.less", "04-calendar.less", "05-astro.less", "05b-astro-layout.less", "05c-astro-tabs.less", "06-guolao-modules.less", "06b-direction-panels.less", "07-qizheng-ziwei.less", "08-india-sanshi.less", "08b-liureng-zeri.less", "08c-dunjia-taiyi.less", "09-jinkou-suzhan.less", "10-huangji-wuzhao.less", "10b-wuzhao-board.less", "11-kinastro-guazhan.less", "11b-guazhan-cast.less", "11c-india-cards.less", "12-india-tarot-geomancy.less", "13-layout-module.less", "14-page-fixes.less", "15-fengshui.less", "16-zhengchuan-heluo.less", "17-divination-cards.less", "18-ziwei.less", "19-cnx-divination.less", "20-india-prashna.less", "21-lingqi.less", "22-tail-fixes.less"]
+      "files": ["01-base.less", "02-shell.less", "02b-shell-portal.less", "03-bazi.less", "03b-bazi-info.less", "03c-bazi-ancient.less", "04-calendar.less", "05-astro.less", "05b-astro-layout.less", "05c-astro-tabs.less", "06-guolao-modules.less", "06b-direction-panels.less", "07-qizheng-ziwei.less", "08-india-sanshi.less", "08b-liureng-zeri.less", "08c-dunjia-taiyi.less", "09-jinkou-suzhan.less", "10-huangji-wuzhao.less", "10b-wuzhao-board.less", "11-kinastro-guazhan.less", "11b-guazhan-cast.less", "11c-india-cards.less", "12-india-tarot-geomancy.less", "13-layout-module.less", "14-page-fixes.less", "15-fengshui.less", "16-zhengchuan-heluo.less", "17-divination-cards.less", "18-ziwei.less", "19-cnx-divination.less", "20-india-prashna.less", "21-lingqi.less", "22-tail-fixes.less", "22b-tail-fixes.less"]
     },
     "components/xq-ui/styles.less": {
       "dir": "components/xq-ui/styles",

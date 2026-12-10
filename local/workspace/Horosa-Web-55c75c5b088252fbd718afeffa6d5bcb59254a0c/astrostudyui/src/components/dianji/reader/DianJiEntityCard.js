@@ -4,22 +4,52 @@ import { XQButton, XQInput, XQSegmented } from '../../xq-ui';
 import { searchDianji } from '../../../services/dianji';
 import { DIANJI_ENTITY_KIND_LABELS, DIANJI_TERM_NOTE_MAX, saveUserTerm, removeUserTerm, listUserTerms } from '../../../utils/dianjiEntities';
 import { pushDianjiUndo } from '../../../utils/dianjiUndo';
+import { rareSafeText } from '../../../utils/rareChars';
 
 const KIND_OPTIONS = ['term', 'person', 'book'].map((k)=>({ value: k, label: DIANJI_ENTITY_KIND_LABELS[k] }));
 
 // 点开一处标注(人名 / 书名 / 术语)出的小卡:钉在正文区底边(同选中工具条,缩放时不错位),Esc 收起。
-// 写:是谁 / 什么、出处(哪份名录)、一句说明;本库出现几处、在几本书里(现查);全库检索 · 打开这本书 · 这里不要标 · 改 / 删(自己加的)。
-export default function DianJiEntityCard({ hit, onClose, onSearchAll, onOpenBook }){
+// 写:是谁 / 什么、出处(哪份名录)、一句说明;本库出现几处、在几本书里(现查);全库分布(按书 / 按时代,同一次现查的分面);
+// 全库检索 · 打开这本书 · 这里不要标 · 改 / 删(自己加的)。
+// 检索页的关系图谱里也用这张卡(同一个部件):另给 actions(以它检索 / 并进这次检索 / 只看这本里的)、relation(原文怎么说它和检索词)、
+// facts(这次检索里的数)、distOpen(分布默认展开)、editable = false(不是正文里认出的词,不给词表 / 不要标)。
+const DIST_BOOKS = 6;
+export function CardDist({ facets }){
+	const books = (facets && facets.book) || [];
+	const eras = (facets && facets.era) || [];
+	if(!books.length && !eras.length){ return <p className="dianji-entcard-count">本库没有出现。</p>; }
+	const max = Math.max(1, ...books.map((b)=>b.count));
+	return (
+		<div className="dianji-entcard-dist">
+			<div>
+				<div className="dianji-entcard-dist-h">按书(段)</div>
+				<ul className="dianji-entcard-dist-bars">
+					{books.slice(0, DIST_BOOKS).map((b)=>(
+						<li key={b.id} title={`《${b.title}》${b.count} 段`}><span className="horosa-script-keep">{rareSafeText(b.title)}</span><span aria-hidden="true"><span style={{ width: `${Math.max(4, Math.round((b.count / max) * 100))}%` }} /></span><i>{b.count}</i></li>
+					))}
+				</ul>
+				{books.length > DIST_BOOKS ? <div className="dianji-entcard-dist-more">其余 {books.length - DIST_BOOKS} 本</div> : null}
+			</div>
+			<div>
+				<div className="dianji-entcard-dist-h">按时代(段)</div>
+				<ul className="dianji-entcard-dist-eras">{eras.map((e)=><li key={e.name}><span>{e.name}</span><i>{e.count}</i></li>)}</ul>
+			</div>
+		</div>
+	);
+}
+
+export default function DianJiEntityCard({ hit, onClose, onSearchAll, onOpenBook, actions, relation, facts, distOpen, editable = true, className }){
 	const ent = hit.ent;
 	const word = ent.surface || ent.label;
 	const [count, setCount] = React.useState(null);
 	const [editing, setEditing] = React.useState(false);
 	const [kind, setKind] = React.useState(ent.kind);
 	const [note, setNote] = React.useState(ent.note || '');
+	const [dist, setDist] = React.useState(!!distOpen);
 	React.useEffect(()=>{
 		let dead = false;
 		setCount(null);
-		searchDianji({ q: word, limit: 1, exact: true }).then((r)=>{ if(!dead){ setCount({ hits: Number(r.totalHits) || 0, books: Number(r.bookHits) || 0 }); } }).catch(()=>{ if(!dead){ setCount({ err: true }); } });
+		searchDianji({ q: word, limit: 1, exact: true }).then((r)=>{ if(!dead){ setCount({ hits: Number(r.totalHits) || 0, books: Number(r.bookHits) || 0, facets: r.facets || null }); } }).catch(()=>{ if(!dead){ setCount({ err: true }); } });
 		return ()=>{ dead = true; };
 	}, [word]);
 	React.useEffect(()=>{ setEditing(false); setKind(ent.kind); setNote(ent.note || ''); }, [ent]);
@@ -60,7 +90,7 @@ export default function DianJiEntityCard({ hit, onClose, onSearchAll, onOpenBook
 		message.success('已从我的词表删除(⌘Z 可撤回)');
 	};
 	return (
-		<div ref={rootRef} tabIndex={-1} className="dianji-selbar dianji-entcard" role="dialog" aria-label={`${DIANJI_ENTITY_KIND_LABELS[ent.kind] || ''}:${ent.label}`} onKeyDown={(e)=>{ if(e.key === 'Escape' && !((e.nativeEvent && e.nativeEvent.isComposing) || e.keyCode === 229)){ e.stopPropagation(); onClose(); } }}>
+		<div ref={rootRef} tabIndex={-1} className={`dianji-selbar dianji-entcard${className ? ` ${className}` : ''}`} role="dialog" aria-label={`${DIANJI_ENTITY_KIND_LABELS[ent.kind] || ''}:${ent.label}`} onKeyDown={(e)=>{ if(e.key === 'Escape' && !((e.nativeEvent && e.nativeEvent.isComposing) || e.keyCode === 229)){ e.stopPropagation(); onClose(); } }}>
 			<div className="dianji-entcard-head">
 				<b className="horosa-script-keep">{word}</b>
 				{ent.label && ent.label !== word && ent.kind !== 'book' ? <span className="dianji-entcard-sub">名录作「{ent.label}」</span> : null}
@@ -68,15 +98,23 @@ export default function DianJiEntityCard({ hit, onClose, onSearchAll, onOpenBook
 				{ent.sub ? <span className="dianji-entcard-sub">{ent.sub}</span> : null}
 			</div>
 			{ent.note ? <p className="dianji-entcard-note">{ent.note}</p> : null}
-			<p className="dianji-entcard-count" role="status">{!count ? '正在数本库里出现几处…' : (count.err ? '没数出来(检索服务没有回应)' : `「${word}」本库出现 ${count.hits} 处 · 在 ${count.books} 本书里`)}</p>
+			{relation && relation.clause ? (
+				<p className="dianji-entcard-rel">原文:「<span className="horosa-script-keep">{rareSafeText(relation.clause)}</span>」{relation.where ? (relation.onOpen ? <button type="button" className="dianji-link horosa-script-keep" onClick={relation.onOpen} title="打开这一段">{relation.where}</button> : <span className="horosa-script-keep">{relation.where}</span>) : null}</p>
+			) : null}
+			{(facts || []).map((t)=><p key={t} className="dianji-entcard-fact">{t}</p>)}
+			<div className="dianji-entcard-countrow">
+				<p className="dianji-entcard-count" role="status">{!count ? '正在数本库里出现几处…' : (count.err ? '没数出来(检索服务没有回应)' : `「${word}」本库出现 ${count.hits} 处 · 在 ${count.books} 本书里`)}</p>
+				{count && !count.err && count.hits ? <button type="button" className="dianji-link" aria-expanded={dist} onClick={()=>setDist((v)=>!v)}>{dist ? '收起分布' : '全库分布'}</button> : null}
+			</div>
+			{dist && count && !count.err && count.hits ? <CardDist facets={count.facets} /> : null}
 			<div className="dianji-selbar-row">
-				<XQButton size="small" type="primary" onClick={()=>onSearchAll(word)}>全库检索</XQButton>
+				{actions && actions.length ? actions.map((a)=><XQButton key={a.label} size="small" type={a.primary ? 'primary' : 'default'} onClick={a.onClick}>{a.label}</XQButton>) : <XQButton size="small" type="primary" onClick={()=>onSearchAll(word)}>全库检索</XQButton>}
 				{ent.bookId && onOpenBook ? <XQButton size="small" onClick={()=>onOpenBook(ent.bookId)}>打开这本书</XQButton> : null}
-				<XQButton size="small" onClick={()=>setEditing((v)=>!v)} aria-expanded={editing}>{ent.user ? '改说明' : '加进我的词表'}</XQButton>
-				{ent.user ? <XQButton size="small" danger onClick={remove}>从词表删除</XQButton> : <XQButton size="small" onClick={mute} title="这个词以后不再标出(标错了就点它)">标错了 · 不要标</XQButton>}
+				{editable ? <XQButton size="small" onClick={()=>setEditing((v)=>!v)} aria-expanded={editing}>{ent.user ? '改说明' : '加进我的词表'}</XQButton> : null}
+				{!editable ? null : (ent.user ? <XQButton size="small" danger onClick={remove}>从词表删除</XQButton> : <XQButton size="small" onClick={mute} title="这个词以后不再标出(标错了就点它)">标错了 · 不要标</XQButton>)}
 				<XQButton size="small" type="text" onClick={onClose} aria-label="收起">收起</XQButton>
 			</div>
-			{editing ? (
+			{editing && editable ? (
 				<div className="dianji-selbar-edit">
 					<XQSegmented name="dianji-ent-kind" aria-label="这个词是" value={kind} options={KIND_OPTIONS} onChange={(e)=>setKind(e.target.value)} />
 					<XQInput.TextArea value={note} onChange={(e)=>setNote(e.target.value)} maxLength={DIANJI_TERM_NOTE_MAX} autoSize={{ minRows: 2, maxRows: 5 }} placeholder="一句说明(可空)" aria-label="说明" />

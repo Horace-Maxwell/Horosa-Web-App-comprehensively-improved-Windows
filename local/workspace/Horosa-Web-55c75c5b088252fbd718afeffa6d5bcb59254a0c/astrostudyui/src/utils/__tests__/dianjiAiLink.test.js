@@ -3,7 +3,7 @@ import { citeToAiAnalysis, saveAiAnswerToNote, listChapterCites, citeKeyOf, DIAN
 import { checkQuote, citeMarksIn, normQuote } from '../dianjiQuoteCheck';
 import { linkDianjiCiteChips, parseCiteKey } from '../dianjiCiteLinks';
 import { footnoteCitations, superscript } from '../dianjiFootnotes';
-import { listDianjiNotes, makeAnchor } from '../dianjiNotes';
+import { listDianjiNotes, makeAnchor, saveDianjiNote, removeDianjiNote } from '../dianjiNotes';
 import { buildContextLayers } from '../aiAnalysisContext/contextLayers';
 import { AI_ANALYSIS_STORES, listStoreRecords, clearStore } from '../aiAnalysisStore';
 
@@ -67,6 +67,44 @@ test('🔴 AI 解释存回书上那一处:全文进资料库(标「典籍笔记�
 	expect(notes).toHaveLength(1);   // 同一处:挂到原来那条上,不重复建
 	expect(notes[0].ai.question).toBe('再问');
 	await expect(saveAiAnswerToNote({ answer: 'x', question: 'q', cite: { name: 'n' } })).rejects.toThrow('dianji.note.no_anchor');
+});
+
+test('🔴 存回按笔记 id 挂:那条笔记换了位置也挂对;id 找不到退回按坐标;坐标也没有(存的当中被删了)= 报 gone、不新建也不留资料', async ()=>{
+	const at = makeAnchor('羊刃逢冲主有血光', 3, 0, 4);
+	const cite = { name: '《三命通會》卷三', citeKey: '', noteAnchor: { book: 'sm', mine: false, chapter: 2, title: '三命通會', chapterTitle: '卷三', page: '', anchor: at } };
+	const moved = saveDianjiNote({ book: 'sm', mine: false, chapter: 2, title: '三命通會', chapterTitle: '卷三', anchor: makeAnchor('前文羊刃逢冲主有血光', 5, 2, 6), color: 'yellow' }).note;
+	const other = saveDianjiNote({ book: 'sm', mine: false, chapter: 2, title: '三命通會', chapterTitle: '卷三', anchor: at, color: 'red' }).note;
+	await saveAiAnswerToNote({ answer: '甲解', question: 'q', cite, noteId: moved.id });
+	expect(listDianjiNotes().find((n)=>n.id === moved.id).ai.question).toBe('q');
+	expect(listDianjiNotes().find((n)=>n.id === other.id).ai).toBeFalsy();
+	await saveAiAnswerToNote({ answer: '乙解', question: 'q2', cite, noteId: 'no-such-id' });
+	expect(listDianjiNotes().find((n)=>n.id === other.id).ai.question).toBe('q2');
+	const before = (await listStoreRecords(AI_ANALYSIS_STORES.materials)).length;
+	const lone = { ...cite, noteAnchor: { ...cite.noteAnchor, anchor: makeAnchor('主有血光', 3, 4, 8) } };
+	await expect(saveAiAnswerToNote({ answer: '丙解', question: 'q3', cite: lone, noteId: 'deleted-id' })).rejects.toThrow('dianji.note.gone');
+	expect((await listStoreRecords(AI_ANALYSIS_STORES.materials)).length).toBe(before);
+	expect(listDianjiNotes()).toHaveLength(2);
+});
+
+test('🔴 写资料库的当中:笔记被删了 → 报 gone、不复活、刚建的全文删掉;批注被改了 → 以改后的为底只换 AI 解释', async ()=>{
+	const at = makeAnchor('羊刃逢冲主有血光', 3, 0, 4);
+	const cite = { name: '《三命通會》卷三', citeKey: '', noteAnchor: { book: 'sm', mine: false, chapter: 2, title: '三命通會', chapterTitle: '卷三', page: '', anchor: at } };
+	const n = saveDianjiNote({ book: 'sm', mine: false, chapter: 2, title: '三命通會', chapterTitle: '卷三', anchor: at, color: 'yellow', note: '旧批注' }).note;
+	const before = (await listStoreRecords(AI_ANALYSIS_STORES.materials)).length;
+	// 调用后、写资料库那一下还没回来时删掉这条笔记
+	const p1 = saveAiAnswerToNote({ answer: '甲解', question: 'q', cite, noteId: n.id });
+	removeDianjiNote(n.id);
+	await expect(p1).rejects.toThrow('dianji.note.gone');
+	expect(listDianjiNotes()).toHaveLength(0);
+	expect((await listStoreRecords(AI_ANALYSIS_STORES.materials)).length).toBe(before);
+	// 同一处重新划线、写批注;存的当中又改了批注:改后的批注留着,AI 解释挂上
+	const m = saveDianjiNote({ book: 'sm', mine: false, chapter: 2, title: '三命通會', chapterTitle: '卷三', anchor: at, color: 'yellow', note: '第一版' }).note;
+	const p2 = saveAiAnswerToNote({ answer: '乙解', question: 'q2', cite, noteId: m.id });
+	saveDianjiNote({ ...listDianjiNotes().find((x)=>x.id === m.id), note: '刚改的批注' });
+	await p2;
+	const got = listDianjiNotes().find((x)=>x.id === m.id);
+	expect(got.note).toBe('刚改的批注');
+	expect(got.ai.question).toBe('q2');
 });
 
 test('导出脚注:〔典N〕按首次出现编上标注号,同一条引文同一个号,末尾附引文出处(按所选写法)', ()=>{

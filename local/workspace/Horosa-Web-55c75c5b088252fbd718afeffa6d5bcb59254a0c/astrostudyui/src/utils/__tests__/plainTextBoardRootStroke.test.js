@@ -3,14 +3,14 @@
 // CSS 的 stroke:none 压过根上的展示属性 → 方盘 12 个宫格与外框没了框线,角上三角格(path 自带描边)还在,一半有框一半没框。
 import fs from 'fs';
 import path from 'path';
-const { readSource } = require('./helpers/sourceSet');   // 拆成子模块的大文件按「门面 + 子模块」全集读
+const { readSource, readAppSection } = require('./helpers/sourceSet');   // 拆成子模块的大文件按「门面 + 子模块」全集读
 
 const SRC = path.resolve(__dirname, '..', '..');
 const read = (f)=>fs.readFileSync(path.join(SRC, f), 'utf8');
 
 describe('无描边盘面:svg 根自带线色不被压掉', ()=>{
 	test('图形版规则带 :not([stroke]),文字规则照旧', ()=>{
-		const less = read('layouts/app/22-tail-fixes.less');
+		const less = readAppSection('22-tail-fixes.less');
 		expect(less).toMatch(/\.horosa-workspace-shell svg\.horosa-plain-text-board:not\(\[stroke\]\),\s*\n\s*\.horosa-workspace-shell \.ant-empty-image > svg \{\s*\n\s*stroke: none;/);
 		expect(less).not.toMatch(/svg\.horosa-plain-text-board,\s*\n/);
 		expect(less).toMatch(/\.horosa-workspace-shell svg\.horosa-plain-text-board text \{\s*\n\s*stroke: none !important;/);

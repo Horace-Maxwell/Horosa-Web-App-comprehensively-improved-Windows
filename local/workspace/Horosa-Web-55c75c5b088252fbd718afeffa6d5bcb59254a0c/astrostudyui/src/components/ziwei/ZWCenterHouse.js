@@ -166,7 +166,7 @@ class ZWCenterHouse extends ZWCommHouse {
 		if(mode === 'full'){
 			const timeAlg = chart.timeAlg !== undefined && chart.timeAlg !== null ? chart.timeAlg : 0;
 			if(nongli.birth){ metaLines.push((timeAlg === 1 ? '直接时间：' : '真太阳时：') + nongli.birth); }
-			if(nongli.year){ metaLines.push('农历：' + nongli.year + '年 ' + leapPrefix(nongli) + (nongli.month || '') + (nongli.day || '') + ' ' + (nongli.time ? nongli.time.charAt(1) + '时' : '')); }
+			if(nongli.year){ const hz = ZiWeiHelper.zwLunarHourZhi(chart); metaLines.push('农历：' + nongli.year + '年 ' + leapPrefix(nongli) + (nongli.month || '') + (nongli.day || '') + (hz ? ' ' + hz + '时' : '')); }
 			// 经纬度按专业记法(116°24′27″E),不铺十进制长串 —— 借用中宫的技法把后端 double 原样
 			// 塞进 chart.lon/lat,直接拼出来就是 119.31666666666666 这种(用户实报「不要变成一长串」)。
 			// 非数值(已格式化过的串/缺值)原样保留,不二次加工。

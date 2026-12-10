@@ -293,9 +293,14 @@ describe('回收站满了的撤销 / 重做、导入同一条并入、排除只�
 		const there = { ...local0, versions: [{ fp: 'fpOld', lockedAt: 5, claim: filled('七杀'), lastRun: { ...fullRun(filled('七杀'), 'refuted'), at: local0.lastRun.at - 3600000 }, runLog: [{ at: local0.lastRun.at - 3600000, mode: 'app', cases: 300, partial: false, verdicts: ['refuted'], settingsFp: '' }], retiredAt: 6, reason: '换了条件' }] };
 		await render();
 		pickFile(JSON.stringify({ format: 'horosa-verify-claim', version: 1, entry: there }));
-		await openMore(/导入凭据/); await wait(30);
-		click(btn(Array.from(document.querySelectorAll('.ant-modal')).find((m)=>/库里已有这一条断语/.test(m.textContent)), /^并入现有这一条$/)); await wait(80);
-		const status = host.querySelector('[role="status"]').textContent;
+		await openMore(/导入凭据/);
+		// 读文件、弹窗、并入都是异步的:轮询到位再断言(固定等几十毫秒在整套并行跑时会抢在前头)
+		const mergeModal = ()=>Array.from(document.querySelectorAll('.ant-modal')).find((m)=>/库里已有这一条断语/.test(m.textContent));
+		for(let k = 0; k < 60 && !mergeModal(); k += 1){ await wait(25); }
+		click(btn(mergeModal(), /^并入现有这一条$/));
+		const statusText = ()=>{ const s = host.querySelector('[role="status"]'); return s ? s.textContent : ''; };
+		for(let k = 0; k < 60 && !/带来了/.test(statusText()); k += 1){ await wait(25); }
+		const status = statusText();
 		expect(status).toMatch(/带来了 1 份旧版留档、1 次运行/);
 		expect(status).not.toMatch(/逐例明细/);   // 文件里没带明细:不说「明细也回来了」
 		const badge = host.querySelector('.verify-imported');

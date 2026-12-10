@@ -40,10 +40,11 @@ def test_dual_lords_follow_bphs():
     # 天蝎(奇足):计都、火星都在天蝎 → 12 年
     both = dict(base, **{const.MARS: const.SCORPIO, const.SOUTH_NODE: const.SCORPIO})
     assert dx.chara_period_years(const.SCORPIO, both, dignity_rule='none', bphs=True) == 12
-    # 计都在天蝎、火星在外(双子)→ 数到火星(旧 classic 档给 12 年)
+    # 计都在天蝎、火星在外(双子)→ 数到火星。缺省档同样取在外的火星(此前取占座的计都给 12 年),
+    # 只是数法按自身奇偶象:天蝎偶象逆数到双子 = 第 6 座 → 5 年
     ketu_in = dict(base, **{const.MARS: const.GEMINI, const.SOUTH_NODE: const.SCORPIO})
     assert dx.chara_period_years(const.SCORPIO, ketu_in, dignity_rule='none', bphs=True) == _count(const.SCORPIO, const.GEMINI, True)
-    assert dx.chara_period_years(const.SCORPIO, ketu_in, dignity_rule='none') == 12
+    assert dx.chara_period_years(const.SCORPIO, ketu_in, dignity_rule='none') == 5
     # 火星在天蝎、计都在外(双鱼)→ 数到计都
     mars_in = dict(base, **{const.MARS: const.SCORPIO, const.SOUTH_NODE: const.PISCES})
     assert dx.chara_period_years(const.SCORPIO, mars_in, dignity_rule='none', bphs=True) == _count(const.SCORPIO, const.PISCES, True)
@@ -86,7 +87,7 @@ def test_ninth_foot_antardashas_and_lords_follow_the_same_rule():
     r = dx.chara_dasha(const.ARIES, ps, direction_rule='ninth_foot')
     by = {m['rasi']: m for m in r['mahadashas']}
     assert by[const.SCORPIO]['lord'] == const.MARS and by[const.SCORPIO]['years'] == 5
-    assert dx.chara_dasha(const.ARIES, ps)['mahadashas'][[m['rasi'] for m in dx.chara_dasha(const.ARIES, ps)['mahadashas']].index(const.SCORPIO)]['lord'] == const.SOUTH_NODE   # 缺省档仍取计都
+    assert dx.chara_dasha(const.ARIES, ps)['mahadashas'][[m['rasi'] for m in dx.chara_dasha(const.ARIES, ps)['mahadashas']].index(const.SCORPIO)]['lord'] == const.MARS   # 缺省档「一在一外取在外者」同 BPHS
     for m in r['mahadashas']:
         for ad in m['antardashas']:
             assert ad['periodYears'] == dx.chara_period_years(ad['rasi'], ps, bphs=True), (m['rasi'], ad['rasi'])

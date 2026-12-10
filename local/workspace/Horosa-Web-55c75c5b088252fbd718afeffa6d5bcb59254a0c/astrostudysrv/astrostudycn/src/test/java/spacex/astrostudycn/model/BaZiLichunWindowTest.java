@@ -94,4 +94,45 @@ public class BaZiLichunWindowTest {
 		Assert.assertEquals("壬午", nl.monthGanZi);
 		Assert.assertEquals("芒种", nl.jieqi);
 	}
+	@Test
+	public void latitudeAdjustedLichunYear() {
+		// 按纬度调整节气:北纬 50° 立春后挪约 30 天(2026 年约 03-06),其前仍是乙巳年;
+		// 南纬 66° 前挪约 62 天,2027 年的立春挪进 2026 年十二月初,其后已是丁未年(年柱不能只看本历年的立春)
+		Assert.assertEquals("乙巳", adjusted("2026-03-01 12:00:00", "+01:00", "10e00", "50n00").getFourColums().year.ganzi);
+		Assert.assertEquals("丙午", adjusted("2026-03-15 12:00:00", "+01:00", "10e00", "50n00").getFourColums().year.ganzi);
+		Assert.assertEquals("丙午", adjusted("2026-11-20 12:00:00", "-03:00", "50w00", "66s00").getFourColums().year.ganzi);
+		Assert.assertEquals("丁未", adjusted("2026-12-25 12:00:00", "-03:00", "50w00", "66s00").getFourColums().year.ganzi);
+		Assert.assertEquals("丙午", adjusted("2026-01-10 12:00:00", "-03:00", "50w00", "66s00").getFourColums().year.ganzi);
+		// 儒略历 1100 年:1101 年立春约 01-25,南纬 66° 前挪约 62 天到十一月下旬
+		Assert.assertEquals("庚辰", adjusted("1100-11-10 12:00:00", "-03:00", "50w00", "66s00").getFourColums().year.ganzi);
+		Assert.assertEquals("辛巳", adjusted("1100-12-10 12:00:00", "-03:00", "50w00", "66s00").getFourColums().year.ganzi);
+		// 节气窗按「生辰 - 挪动天数」取:高纬各月都不再报窗口不够
+		for (int mo = 1; mo <= 12; mo++) {
+			String b = String.format("2026-%02d-15 12:00:00", mo);
+			Assert.assertNotNull(b, adjusted(b, "+01:00", "10e00", "60n00").getFourColums().month.ganzi);
+			Assert.assertNotNull(b, adjusted(b, "-03:00", "50w00", "60s00").getFourColums().month.ganzi);
+		}
+	}
+
+	private static BaZiDirect adjusted(String birth, String zone, String lon, String lat) {
+		BaZiDirect bz = new BaZiDirect(1, birth, zone, lon, lat, TimeZiAlg.DirectTime, false, "年日", true, true, true, true);
+		bz.calculate(PhaseType.HuoTu);
+		return bz;
+	}
+
+	@Test
+	public void farBcLichunDriftsPastFebruary() {
+		// 儒略历相对季节约 128 年漂一天:公元前 5000 年立春约 03-15、公元前 8000 年约 04-06、公元前 12000 年约 05-04(+08:00)。
+		// 立春前的三~五月仍是上一年;期望值与计算服务 kin_year_domain.extreme_pillars 同一口径(太阳视黄经 315°)
+		String[][] cases = {
+			{"-5000-03-05 12:00:00", "庚子己丑"}, {"-5000-03-20 12:00:00", "辛丑庚寅"}, {"-5000-01-10 12:00:00", "庚子丁亥"},
+			{"-8000-03-25 12:00:00", "庚子己丑"}, {"-8000-06-10 12:00:00", "辛丑壬辰"},
+			{"-12000-04-20 12:00:00", "庚申己丑"}, {"-12000-05-20 12:00:00", "辛酉庚寅"}, {"-12000-01-15 12:00:00", "庚申丙戌"},
+		};
+		for (String[] c : cases) {
+			Assert.assertEquals(c[0], c[1], yearMonth(direct(c[0], ZONE, "116e24", "39n54", TimeZiAlg.DirectTime)));
+			NongLi nl = NongliHelper.getNongLi(-1, c[0], ZONE, "116e24", true, false, true);
+			Assert.assertEquals(c[0] + " /nongli", c[1], nl.yearJieqi + nl.monthGanZi);
+		}
+	}
 }

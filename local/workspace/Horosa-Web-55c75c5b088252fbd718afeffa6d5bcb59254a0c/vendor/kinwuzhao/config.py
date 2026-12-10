@@ -96,6 +96,12 @@ def repeat_list(n, thelist):
 #%% 甲子平支
 # horosa_kin_jiazi_const_v1:编译期常量提升,copy-return 等价。
 import os as _os
+
+
+def _hour_of(dd):
+    """ephem.Date 回转成时分会差一丝(如 11:00 回成 10:59:59.999999,公元 1720 年以前、2079 年以后常见),
+    直接取 dd[3] 会在奇数整点(时辰交界)错成上一个时辰。这里的入参本是整点,取最近的整时。"""
+    return int(round(dd[3] + dd[4] / 60.0 + dd[5] / 3600.0)) % 24
 _KIN_CONST_ON = _os.environ.get('HOROSA_KIN_JIAZI_CONST', '1').lower() not in ('0', 'false', 'no', 'off')
 _JIAZI_CONST = ["{}{}".format('甲乙丙丁戊己庚辛壬癸'[x % 10], '子丑寅卯辰巳午未申酉戌亥'[x % 12]) for x in range(60)]
 _MINUTES_JIAZI_CACHE = {}
@@ -170,9 +176,12 @@ def gangzhi1(year, month, day, hour, minute, after23_new_day=1, hour_gan_use_nex
     if _h is not None:
         hTG = _h
     else:
-        hTG = "{}{}".format(tian_gan[cdate.getHourGZ(dd[3]).tg], di_zhi[cdate.getHourGZ(dd[3]).dz])
+        hTG = "{}{}".format(tian_gan[cdate.getHourGZ(_hour_of(dd)).tg], di_zhi[cdate.getHourGZ(_hour_of(dd)).dz])
     if year < 1900:
-        mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
+        # sxtwl 1900 年以前的日级月柱与交节日对不上;旧写法按农历月取月柱(约两成日子错一个月、与年柱口径不合)。
+        # 改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(各 kin 引擎同一共享件)
+        from kin_year_domain import sun_year_month as _sun_ym
+        yTG, mTG1 = _sun_ym(year, month, day, hour, minute)
     else:
         mTG1 = mTG
     if _h is not None:
@@ -208,9 +217,12 @@ def gangzhi(year, month, day, hour, minute, after23_new_day=1, hour_gan_use_next
     if _h is not None:
         hTG = _h
     else:
-        hTG = "{}{}".format(tian_gan[cdate.getHourGZ(dd[3]).tg], di_zhi[cdate.getHourGZ(dd[3]).dz])
+        hTG = "{}{}".format(tian_gan[cdate.getHourGZ(_hour_of(dd)).tg], di_zhi[cdate.getHourGZ(_hour_of(dd)).dz])
     if year < 1900:
-        mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
+        # sxtwl 1900 年以前的日级月柱与交节日对不上;旧写法按农历月取月柱(约两成日子错一个月、与年柱口径不合)。
+        # 改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(各 kin 引擎同一共享件)
+        from kin_year_domain import sun_year_month as _sun_ym
+        yTG, mTG1 = _sun_ym(year, month, day, hour, minute)
     else:
         mTG1 = mTG
         # 交节当日按精确交节时刻校正年 / 月柱(sxtwl 日级;同本目录 jieqi.gangzhi 的修法,共享件单源)

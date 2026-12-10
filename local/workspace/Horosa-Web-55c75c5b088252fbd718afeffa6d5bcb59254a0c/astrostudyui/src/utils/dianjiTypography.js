@@ -6,10 +6,10 @@
 import { normalizeScriptView } from './dianjiScriptView';
 
 export const DIANJI_FONT_FAMILIES = Object.freeze([
-	{ value: 'song', label: '宋', css: '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif' },
-	{ value: 'kai', label: '楷', css: '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif' },
-	{ value: 'fangsong', label: '仿宋', css: '"STFangsong", "FangSong", "FangSong_GB2312", "Songti SC", serif' },
-	{ value: 'hei', label: '黑', css: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' },
+	{ value: 'song', label: '宋', css: '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", "HorosaRareCJK", serif' },
+	{ value: 'kai', label: '楷', css: '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "HorosaRareCJK", serif' },
+	{ value: 'fangsong', label: '仿宋', css: '"STFangsong", "FangSong", "FangSong_GB2312", "Songti SC", "HorosaRareCJK", serif' },
+	{ value: 'hei', label: '黑', css: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "HorosaRareCJK", sans-serif' },
 ]);
 export const DIANJI_READ_THEMES = Object.freeze([
 	{ value: 'auto', label: '跟随' },

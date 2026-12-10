@@ -734,6 +734,11 @@ export const rendererProjectionMethods = {
 			this.horizonPanorama.material.diffuseColor = new BABYLON.Color3(p.panorama[0], p.panorama[1], p.panorama[2]);
 			this.horizonPanorama.material.emissiveColor = new BABYLON.Color3(p.panorama[0], p.panorama[1], p.panorama[2]);
 		}
+		if(this.nadirCap && this.nadirCap.material){
+			// 补地与全景同一张照片、同一套染色
+			this.nadirCap.material.diffuseColor = new BABYLON.Color3(p.panorama[0], p.panorama[1], p.panorama[2]);
+			this.nadirCap.material.emissiveColor = new BABYLON.Color3(p.panorama[0], p.panorama[1], p.panorama[2]);
+		}
 		if(this.horizonMistTexture){
 			paintHorizonMistSurface(this.horizonMistTexture.getContext(), 1024, 256, p);
 			this.horizonMistTexture.update(false);

@@ -8,8 +8,8 @@ import { DIANJI_NOTE_COLORS, DIANJI_NOTE_COLOR_LABELS, DIANJI_NOTE_TEXT_MAX, DIA
 
 const TERM_KINDS = ['term', 'person', 'book'].map((k)=>({ value: k, label: DIANJI_ENTITY_KIND_LABELS[k] }));
 
-// 选中正文后,贴着选区浮出一行工具条(选区上方 8px;上方放不下就翻到下方):四色划线 · 批注 · 问 AI · 验证 · ⋯
-// (⋯ 里是加进词表、复制带出处、删除批注)。批注 / 词表展开成工具条下面的小编辑框。
+// 选中正文后,贴着选区浮出一行工具条(选区上方 8px;上方放不下就翻到下方):四色划线 · 批注 · 问 AI · 验证这句 · 复制带出处 · ⋯
+// (⋯ 里是加进词表、删除批注;两样都用不上时不出 ⋯)。批注 / 词表展开成工具条下面的小编辑框。
 // 做法同主流标注 / 阅读工具的选区小条:离选区近(费茨定律)、只放最常用的几样。
 // anchor = 选区在正文容器里的位置(已换算掉整体缩放);没有 anchor(算不出选区位置)时退回钉在正文区底边。
 // 键盘:整条工具条只占一个 Tab 位,左右方向键 / Home / End 在按钮间移动(W3C ARIA APG「Toolbar」模式);Esc 收起。
@@ -98,11 +98,9 @@ export default function DianJiSelectBar({ text, clipped = false, draftKey = '', 
 	}
 	const moreItems = [];
 	if(onAddTerm && termOk){ moreItems.push({ key: 'term', label: '加进词表…' }); }
-	moreItems.push({ key: 'copy', label: '复制带出处' });
-	if(existing && onDelete){ moreItems.push({ type: 'divider' }, { key: 'del', danger: true, label: '删除批注' }); }
+	if(existing && onDelete){ moreItems.push(...(moreItems.length ? [{ type: 'divider' }] : []), { key: 'del', danger: true, label: '删除批注' }); }
 	const onMore = ({ key })=>{
 		if(key === 'term'){ setTermEdit(true); setEditing(false); }
-		else if(key === 'copy'){ onCopy(); }
 		else if(key === 'del'){ onDelete(); }
 	};
 	return (
@@ -121,9 +119,12 @@ export default function DianJiSelectBar({ text, clipped = false, draftKey = '', 
 					</XQDropdown>
 				) : null}
 				{onVerify ? <XQButton size="small" type="text" onClick={onVerify} aria-label="验证这句:起一条断语,切到「验证」页" title="用这句起一条断语(带出处),切到「验证」页补判据;回来时书还停在这里">验证这句 ↗</XQButton> : null}
-				<XQDropdown trigger={['click']} menu={{ items: moreItems, onClick: onMore }}>
-					<XQButton size="small" type="text" aria-haspopup="menu" aria-label="更多:加进词表、复制带出处、删除批注" title="更多"><XQIcon name="more" /></XQButton>
-				</XQDropdown>
+				<XQButton size="small" type="text" onClick={onCopy} title="复制这几个字,后面带上出处(写法在右栏「引用」或「Aa → 显示」里改)">复制带出处</XQButton>
+				{moreItems.length ? (
+					<XQDropdown trigger={['click']} menu={{ items: moreItems, onClick: onMore }}>
+						<XQButton size="small" type="text" aria-haspopup="menu" aria-label={`更多:${moreItems.filter((x)=>x.label).map((x)=>x.label.replace('…', '')).join('、')}`} title="更多"><XQIcon name="more" /></XQButton>
+					</XQDropdown>
+				) : null}
 				<XQButton size="small" type="text" onClick={onClose} aria-label="收起工具条" title="收起(Esc)"><XQIcon name="close" /></XQButton>
 			</div>
 			{clipped ? <p className="dianji-type-hint dianji-selbar-clip" role="status">选得较长:划线、批注只记开头 {DIANJI_NOTE_EXACT_MAX} 字</p> : null}

@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/sanshi/SanShiUnitedMain.js b/astrostudyui/src/components/sanshi/SanShiUnitedMain.js
-index 8d13f158..d6daedc9 100644
+index 23aef55d..ce5da722 100644
 --- a/astrostudyui/src/components/sanshi/SanShiUnitedMain.js
 +++ b/astrostudyui/src/components/sanshi/SanShiUnitedMain.js
 @@ -31,6 +31,8 @@ import { recalcMethods } from './main/recalc';
@@ -11,7 +11,7 @@ index 8d13f158..d6daedc9 100644
  export { QIMEN_OPTIONS, OUTER_RING_LAYOUT, WEAK_SOLID_POS, LIURENG_RING_LAYOUT, QIMEN_RING_POSITIONS, QIMEN_CORNER_PALACES, SANSHI_PAGE_SETTINGS, SANSHI_BOARD_READABLE_MIN, SANSHI_CAST_CHART_WAIT_MS, SANSHI_RECALC_HELD } from './main/options';
  export { shortTianJiang, splitGanZhi, getGanzhiParts, fmtDirect, fmtSolar, fmtLunar, extractIsDiurnalFromChartWrap, getChartYue, getOuterChartKey } from './main/format';
  export { pickSanshiLiurengCastOpts, SANSHI_TRUE_SOLAR_FALLBACK_NOTE, buildSanshiLiuRengCastOverride, buildLiuRengLayout, buildLrNongli, buildKeData, buildSanChuan, buildSanshiWeakSolid, computeSanshiXun } from './main/liureng';
-@@ -194,6 +196,17 @@ class SanShiUnitedMain extends Component{
+@@ -195,6 +197,17 @@ class SanShiUnitedMain extends Component{
  				this.restoreOptionsFromCurrentCase();
  				this.handleExternalFieldsSync(fields, chartObj);
  			};
@@ -29,7 +29,7 @@ index 8d13f158..d6daedc9 100644
  			// 择日宿主代点首盘(加性:未起盘态 sync 只存草稿=用户定版语义,宿主 pick 语义
  			// 是「点击即起盘看盘」——经此显式起;主页 hook 不调 plot=零影响)。
  			// 择日宿主 pick 前回写工作台扫描口径(六壬贵人/月将/阴阳系、奇门盘式/起局/流派/值使/空亡/驿马、太乙积年)
-@@ -257,6 +270,9 @@ class SanShiUnitedMain extends Component{
+@@ -258,6 +271,9 @@ class SanShiUnitedMain extends Component{
  		//         + 太乙盘'。两 HTTP 经 kentangCache 收口=预取即入缓存,真步进网络归零;
  		// 六壬纯本地零网络无需预热。登记进共享调度器(白名单闸/latest-wins/预算),
  		// armStepPrefetch 全局武装链(选步长/settle/切页签)登记后自动生效。
@@ -39,7 +39,7 @@ index 8d13f158..d6daedc9 100644
  		this._sanshiStepPrefetcher = (steppedFields)=>{
  			if(this.unmounted || !steppedFields){
  				return [];
-@@ -266,7 +282,7 @@ class SanShiUnitedMain extends Component{
+@@ -267,7 +283,7 @@ class SanShiUnitedMain extends Component{
  			if(!params){
  				return [];
  			}
@@ -48,7 +48,7 @@ index 8d13f158..d6daedc9 100644
  				name: 'sanshi:stage1',
  				path: '/nongli/time',
  				run: async ()=>{
-@@ -310,6 +326,21 @@ class SanShiUnitedMain extends Component{
+@@ -311,6 +327,21 @@ class SanShiUnitedMain extends Component{
  					return true;
  				},
  			}];

@@ -41,3 +41,42 @@ def test_every_rare_char_in_the_taixuan_dictionary_has_a_fallback():
     assert registered, '没读到登记表'
     missing = sorted('%s U+%X' % (c, ord(c)) for c in used - registered)
     assert not missing, '太玄字典里有未登记回退写法的罕见字: %s' % missing
+
+
+FONT_LIST = os.path.join(WEB, 'astrostudyui', 'src', 'utils', 'rareFontChars.js')
+DIANJI_DB = os.path.join(WEB, 'astropy', 'astrostudy', 'dianji', 'data', 'dianji.sqlite')
+
+
+def _bundled_font_chars():
+    with open(FONT_LIST, encoding='utf-8') as fh:
+        src = fh.read()
+    m = re.search(r"export const RARE_FONT_CHARS = '([^']*)';", src)
+    assert m, '没读到收字清单'
+    return set(m.group(1))
+
+
+def test_bundled_rare_font_covers_the_classics_library_and_taixuan_dictionary():
+    """软件自带的罕见字字体要收齐典籍书库正文与太玄字典里出现的扩展区字;漏了 = 重跑 astrostudyui/scripts/build-rare-font.py。"""
+    import sqlite3
+    import zlib
+    used = set()
+    con = sqlite3.connect('file:%s?mode=ro' % DIANJI_DB, uri=True)
+    try:
+        for (table,) in con.execute("select name from sqlite_master where type='table'"):
+            for row in con.execute('select * from "%s"' % table):
+                for v in row:
+                    if isinstance(v, str):
+                        used.update(RARE.findall(v))
+                    elif isinstance(v, (bytes, bytearray)):
+                        try:
+                            used.update(RARE.findall(zlib.decompress(v).decode('utf-8')))
+                        except (zlib.error, UnicodeDecodeError):
+                            pass
+    finally:
+        con.close()
+    assert len(used) >= 100, len(used)    # 判别力:章节正文是压缩块,确实解开读到了
+    with open(DICT, 'rb') as fh:
+        for s in _strings(pickle.load(fh)):
+            used.update(RARE.findall(s))
+    missing = sorted('%s U+%X' % (c, ord(c)) for c in used - _bundled_font_chars())
+    assert not missing, '自带罕见字字体漏收: %s' % missing

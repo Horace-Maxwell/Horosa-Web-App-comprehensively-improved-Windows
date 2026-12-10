@@ -30,7 +30,7 @@ import {
 	clampZoom, fitPxPerYear, niceTickStep, rowGlyphSegs, estSegsWidth, packLanes, chipModeOf,
 } from './pdTimelineMath';
 import { watchChartScript } from '../../utils/chartDrawGuard';
-import { repaintTextSprites } from './labelSprite';
+import { repaintTextSprites, ensureAstroFont } from './labelSprite';
 import { natalSourceKey, pickKeyedDerived } from '../../utils/derivedChartSource';
 
 const DIRECT_HEX = '#ffd700';     // 顺向金(与引擎 PD_COLOR.direct 同值)
@@ -381,6 +381,8 @@ class AstroPDSphere extends Component{
 			this.engine.init();
 			// 界面简繁切换:标签字画在纹理上,重画后按需渲染一帧
 			if(!this._detachScript){ this._detachScript = watchChartScript(()=>{ repaintTextSprites(); if(this.engine && typeof this.engine.render === 'function'){ this.engine.render(); } }); }
+			// 占星字形字体在建场之后才到位时:labelSprite 已把标签重画成正确字形,这里补一帧(引擎空闲时不出帧)
+			ensureAstroFont().then(()=>{ if(this.engine && typeof this.engine.wake === 'function'){ this.engine.wake(2); } });
 			// checkbox 显示态与引擎真值同源(引擎构造器已读 localStorage 记忆;
 			// 旧 render 兜底写死默认值 → 记忆过的开关刷新后「行为已变而勾选框没变」,一并归位)
 			this.setState({

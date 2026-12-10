@@ -10,6 +10,7 @@ import * as AstroText from '../../../constants/AstroText';
 import { unitOf, zenithOf, eastPointOf, northPointOf, greatCircleThrough } from '../pdSphereMath';
 import { houseCusps, eclLonToEq, cuspSystemOfFrame } from '../pdHouseCusps';
 import { PD_COLOR, PD_LEVELS, TWO_PI, GreatCircleCurve } from './sceneConst';
+import { pickLabelSpot, pointObstacles } from '../pdLabelSpot';
 
 export const frameMethods = {
 	// —— 黄道大圈(金色)+「黄道」标注+春分点标记:挂 skyGroup 随周日转(天文正确) ——
@@ -46,9 +47,16 @@ export const frameMethods = {
 		const vpLabel = makeTextSprite('春分点', { worldSize: Math.max(6, R * 0.045), color: '#d9a94e', glow: true });
 		const vlp = eclPoint(0, R * 1.06);
 		vpLabel.position.set(vlp.x, vlp.y, vlp.z);
+		vpLabel.userData.labelSide = { side: 'above', gap: 0.12 };   // 从球心看:名牌在点的上方(见 labelSprite 的 labelSide 说明)
 		gEcl.labelSub.add(vpLabel);
 		const nameLabel = makeTextSprite('黄道', { worldSize: Math.max(7, R * 0.05), color: '#e7bd75', glow: true });
-		const nlp = eclPoint(100, R * 1.05);
+		// 圈名默认在 λ=100°;本盘有点落在那附近就挪到黄道上最空的一处(另避开两分点:春分标 / 天赤道交点)
+		const eclUnit = (deg)=>{ const q = eclPoint(deg, 1); return { x: q.x, y: q.y, z: q.z }; };
+		const eclLam = pickLabelSpot(eclUnit, [
+			...pointObstacles(this.res && this.res.points),
+			eclUnit(0), eclUnit(180),
+		], 100);
+		const nlp = eclPoint(eclLam, R * 1.05);
 		nameLabel.position.set(nlp.x, nlp.y, nlp.z);
 		gEcl.labelSub.add(nameLabel);
 		// 12 星座符号刻度环+30° 刻度短线:黄道带任何视角一眼可辨(体检「黄道易误认」)。
@@ -202,7 +210,13 @@ export const frameMethods = {
 		gEq.grp.add(this._buildDeclCircleLine(0, PD_COLOR.equator, 0.9));
 		// 圈名标注:天赤道(用户定案「不标注根本不知道看的是什么」)
 		const eqLabel = makeTextSprite('天赤道', { worldSize: Math.max(7, this.radius * 0.05), color: '#7fb2e0', glow: true });
-		const eqp = sph(100, 0, this.radius * 1.05);
+		// 同黄道圈名:默认赤经 100°,有点落在附近就挪;另避开东 / 西点(天赤道与地平交点,有「东点」标)与两分点
+		const fr = this.res && this.res.frame;
+		const armc = Number(fr && fr.armc);
+		const eqObstacles = [...pointObstacles(this.res && this.res.points), unitOf(0, 0), unitOf(180, 0)];
+		if(Number.isFinite(armc)){ eqObstacles.push(unitOf(armc + 90, 0), unitOf(armc - 90, 0)); }
+		const eqRa = pickLabelSpot((deg)=>unitOf(deg, 0), eqObstacles, 100);
+		const eqp = sph(eqRa, 0, this.radius * 1.05);
 		eqLabel.position.set(eqp.x, eqp.y, eqp.z);
 		gEq.labelSub.add(eqLabel);
 	},
@@ -304,6 +318,7 @@ export const frameMethods = {
 			labelSub.add(dot);
 			const label = makeTextSprite(text, { worldSize: Math.max(7, R * 0.055), color: PD_COLOR.frameLabel, glow: true });
 			label.position.set(vec.x * R * 1.07, vec.y * R * 1.07, vec.z * R * 1.07);
+			label.userData.labelSide = { side: 'above', gap: 0.12 };
 			labelSub.add(label);
 		};
 		mark(zenithVec, '天顶', gMer.labelSub);
@@ -332,6 +347,8 @@ export const frameMethods = {
 			if(!vec){ return; }
 			const s2 = makeTextSprite(text, { worldSize: Math.max(6.5, R * 0.048), color: PD_COLOR.direct, glow: true });
 			s2.position.set(vec.x * R * 1.14, vec.y * R * 1.14 + R * 0.03, vec.z * R * 1.14);
+			// 从球心看:浮标落到点的下方,与上方的点名分开(位置比点高出 R·0.03,先按字高扣回来再留一点空)
+			s2.userData.labelSide = { side: 'below', gap: (R * 0.03) / (s2.scale.y || 1) + 0.15 };
 			if(s2.material){ s2.material.transparent = true; s2.material.opacity = 0.45; }
 			gHor.labelSub.add(s2);   // 周日浮标钉在地平圈东西点 → 随地平圈层显隐
 			this._dirBeacons.push(s2);

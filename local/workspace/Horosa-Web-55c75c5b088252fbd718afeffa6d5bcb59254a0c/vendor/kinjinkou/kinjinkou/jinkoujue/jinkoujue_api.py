@@ -53,6 +53,12 @@ def new_list(olist, o):
 # ★ 本包才是金口诀服务的活体;vendor/kinjinkou/jieqi.py(平铺)只被 streamlit app.py
 #   引用,是服务死代码 —— 勿在那边重复此改动。
 import os as _os
+
+
+def _hour_of(dd):
+    """ephem.Date 回转成时分会差一丝(如 11:00 回成 10:59:59.999999,公元 1720 年以前、2079 年以后常见),
+    直接取 dd[3] 会在奇数整点(时辰交界)错成上一个时辰。这里的入参本是整点,取最近的整时。"""
+    return int(round(dd[3] + dd[4] / 60.0 + dd[5] / 3600.0)) % 24
 _KIN_CONST_ON = _os.environ.get('HOROSA_KIN_JIAZI_CONST', '1').lower() not in ('0', 'false', 'no', 'off')
 _JIAZI_CONST = ["{}{}".format(tian_gan[x % len(tian_gan)], di_zhi[x % len(di_zhi)]) for x in range(60)]
 
@@ -129,8 +135,8 @@ def gangzhi1(year, month, day, hour, minute):
             di_zhi[cdate.getMonthGZ().dz]), "{}{}".format(
                 tian_gan[cdate.getDayGZ().tg],
                 di_zhi[cdate.getDayGZ().dz]), "{}{}".format(
-                    tian_gan[cdate.getHourGZ(dd[3]).tg],
-                    di_zhi[cdate.getHourGZ(dd[3]).dz])
+                    tian_gan[cdate.getHourGZ(_hour_of(dd)).tg],
+                    di_zhi[cdate.getHourGZ(_hour_of(dd)).dz])
     # v2.2.1: hour==23 时按 lateZi 重写时柱
     _h_late_override = False
     if hour == 23:
@@ -146,14 +152,24 @@ def gangzhi1(year, month, day, hour, minute):
             day_tg_idx = cdate.getDayGZ().tg
         hTG = tian_gan[(day_tg_idx % 5 * 2 + 0) % 10] + di_zhi[0]
     if year < 1900:
-        mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
+        # sxtwl 1900 年以前的日级月柱与交节日对不上;旧写法按农历月取月柱(约两成日子错一个月、与年柱口径不合)。
+        # 改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(各 kin 引擎同一共享件)
+        from kin_year_domain import sun_year_month as _sun_ym
+        yTG, mTG1 = _sun_ym(year, month, day, hour, minute)
     else:
         mTG1 = mTG
+        # 交节当日 / 23 时日柱进位到交节日:年月柱按钟面那一刻、精确交节时刻取(sxtwl 日级;各 kin 引擎同一共享件)
+        try:
+            from kin_year_domain import jie_exact_year_month as _jie_exact
+            yTG, mTG1 = _jie_exact(year, month, day, hour, minute, yTG, mTG1)
+        except ImportError:
+            pass
     if _h_late_override:
         hTG1 = hTG  # v2.2.1: lateZi 直接生效
     else:
         hTG1 = find_lunar_hour(dTG).get(hTG[1])
-    return {'类别': '干支', '年柱': yTG, '月柱': mTG1, '日柱': dTG, '时柱': hTG1, '五柱类型': '', '五柱内容': '', '文本': f"干支：{yTG} {mTG} {dTG} {hTG} 空亡："}
+    # 文本与上面四柱同一份(此前写的是校正前的月柱 / 时柱)
+    return {'类别': '干支', '年柱': yTG, '月柱': mTG1, '日柱': dTG, '时柱': hTG1, '五柱类型': '', '五柱内容': '', '文本': f"干支：{yTG} {mTG1} {dTG} {hTG1} 空亡："}
 
 
 

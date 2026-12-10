@@ -37,6 +37,8 @@ public class NongLi {
 	public String chef = null;
 	public String jiedelta = null;
 	public int jieord = 0;
+	public String jieqiAtDayStart = null;       // 当日 0 点(当地)正当令的节气,节与中气都算
+	public String jieqiAtDayStartTime = null;   // 它的交气时刻(当地钟表)
 	public String qimengYearGua;
 	
 	
@@ -80,7 +82,9 @@ public class NongLi {
 		this.moonJdn = ConvertUtility.getValueAsDouble(map.get("moonJdn"), 0);
 		this.chef = (String) map.get("chef");
 		this.jiedelta = (String) map.get("jiedelta");
-		this.jieord = ConvertUtility.getValueAsInt(map.get("jieord"), 0);		
+		this.jieord = ConvertUtility.getValueAsInt(map.get("jieord"), 0);
+		this.jieqiAtDayStart = (String) map.get("jieqiAtDayStart");
+		this.jieqiAtDayStartTime = (String) map.get("jieqiAtDayStartTime");
 	}
 	
 	@Override
@@ -143,6 +147,8 @@ public class NongLi {
 		map.put("date", this.date);
 		map.put("jiedelta", this.jiedelta);
 		map.put("jieord", this.jieord);
+		map.put("jieqiAtDayStart", this.jieqiAtDayStart);
+		map.put("jieqiAtDayStartTime", this.jieqiAtDayStartTime);
 		map.put("chef", this.chef);
 		map.put("qimengYearGua", this.qimengYearGua);
 		

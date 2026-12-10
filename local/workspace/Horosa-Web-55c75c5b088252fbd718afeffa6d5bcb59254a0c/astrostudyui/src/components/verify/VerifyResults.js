@@ -1,6 +1,6 @@
 import React from 'react';
 import { XQButton, XQCheckbox } from '../xq-ui';
-import { VERDICT_TEXT, VERDICT_TONE, verdictLabel, castFailures, runIsPartial, partialReason, rateCondition, claimStatements } from '../../utils/verify/claimDraft';
+import { VERDICT_TEXT, VERDICT_TONE, verdictLabel, castFailures, runIsPartial, partialReason, rateCondition, claimStatements, sentenceNames } from '../../utils/verify/claimDraft';
 import { riskRatio, nullAcceptance, levelText, zeroCountUpper95, twoProportionSampleSize, rateInterval, pctNear } from '../../utils/verify/verifyStats';
 import { labelCellStyle } from '../../utils/labelCell';
 import { createDeferredResizeObserver } from '../../utils/deferredResizeObserver';
@@ -140,8 +140,8 @@ function Forest({ rows: rows0, width }){
 	const hasDiamond = ok.some((r)=>r.key === 'mh-decade');
 	const hasCorrected = ok.some((r)=>r.corrected);
 	if(!ok.length){ return <p className="verify-hint">各组都没法比(条件或结果在组里全一样)。</p>; }
-	// 宽按结果栏量(窄栏 / 放大档不再把整张图缩小、字跟着变小):360–720 之间,字号保持 CSS 像素
-	const W = Math.max(360, Math.min(720, Math.round(width || 600))); const L = Math.min(140, Math.round(W * 0.26)); const R = W - 112; const ROW = 26;
+	// 宽按结果栏量(窄栏 / 放大档不再把整张图缩小、字跟着变小):图放在折叠区里,左边多 24px 内边距,量到的宽先减掉;300–720 之间,字号保持 CSS 像素
+	const W = Math.max(300, Math.min(720, Math.round((width || 624) - 24))); const L = Math.min(140, Math.round(W * 0.26)); const R = W - 112; const ROW = 26;
 	const lines = []; let fam = '';
 	rows.forEach((r)=>{ if(r.family !== fam && FAMILY_LABEL[r.family]){ lines.push({ head: FAMILY_LABEL[r.family] }); } fam = r.family; lines.push(r); });
 	const H = ROW * lines.length + 48;
@@ -189,6 +189,121 @@ function Forest({ rows: rows0, width }){
 	);
 }
 
+// 结论下面一行主要数字(大号数字 + 小字名目):比较两组 = 倍数 / 95% 区间 / p 与门槛;占几成 = 比例 / 对照比例 / p 与门槛;
+//   是否全都 = 满足条件 / 反例 / 反例率(零反例写 95% 上界)。名目在上、数字在下的定义列表,读屏按「名目:数字」念
+function Nums({ items, note }){
+	const list = (items || []).filter(Boolean);
+	return (
+		<React.Fragment>
+			<dl className="verify-nums">{list.map(([v, k])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+			{note ? <p className="verify-nums-note">{note}</p> : null}
+		</React.Fragment>
+	);
+}
+
+// 证据链:从起盘到裁决一步一步写出来,每步标出用到哪条前提(P1 样本 / P2 条件 / P3 结果 / P4 没记的事 / P5 排盘设置 / P6 严格程度,
+//   与中栏「前提」同一套编号)。编号只在这次结果用的就是中栏现在那条命题时标(refs = true):别的命题(命题文件里的第 2 条起)、
+//   旧版留档、没存下的那次、命题改过以后的旧结果,中栏的前提不是它当时的前提,标了反而指错。每一步的数都来自这次运行本身(起盘统计、判据计数、四格表、检验),照着就能复算 ——
+//   证明助手「每步引用前提」的做法;细节(精确 p、比值比、分组)仍在下面的折叠里
+const sided = (alt)=>(alt === 'two-sided' ? '双侧' : '单侧');
+function chainSteps(s, run, nameOf, refs){
+	const R = (x)=>(refs ? x : '');
+	const steps = [];
+	const t = s.table || {};
+	const alt = (s.params && s.params.alternative) || (s.kind === 'association' ? 'greater' : 'two-sided');
+	const cs = run.cellStats || {};
+	const techs = Object.keys(cs);
+	if(techs.length){
+		const failed = techs.reduce((n, k)=>n + (Number(cs[k].failed) || 0), 0);
+		steps.push({ k: '起盘', refs: R('P1 P5'), tone: failed ? 'warn' : 'ok', v: <React.Fragment>{techs.map((k, i)=><React.Fragment key={k}>{i ? ';' : ''}{nameOf(k)} 成功 <b>{cs[k].ok}</b>、失败 <b>{cs[k].failed}</b></React.Fragment>)}{failed ? '(没起出的记作判不出,不进计数)' : ''}</React.Fragment> });
+	}else if(Number.isFinite(Number(run.cases))){
+		steps.push({ k: '起盘', refs: R('P1 P5'), tone: 'ok', v: <React.Fragment>判了 <b>{run.cases}</b> 人{run.mode === 'certificate' ? '(命令行凭据)' : ''}</React.Fragment> });
+	}
+	const defs = run.definitions || [];
+	const names = s.names || {};
+	const byName = {}; defs.forEach((d)=>{ if(d && d.name){ byName[d.name] = d; } });
+	const picked = [['条件', names.cond], ['结果', names.result]].filter(([, n])=>typeof n === 'string' && byName[n]).map(([lb, n])=>({ lb, d: byName[n] }));
+	const shownDefs = picked.length ? picked : defs.map((d)=>({ lb: d.name, d }));
+	if(shownDefs.length){
+		const bad = shownDefs.find((x)=>!x.d.yes || !x.d.no);
+		steps.push({ k: '判据', refs: R(picked.length ? picked.map((x)=>(x.lb === '条件' ? 'P2' : 'P3')).join(' ') : 'P2 P3'), tone: bad ? 'warn' : 'ok',
+			v: <React.Fragment>{shownDefs.map((x, i)=><React.Fragment key={x.lb}>{i ? ';' : ''}<span className={picked.length ? '' : 'horosa-script-keep'}>{x.lb}</span> 是 <b>{x.d.yes}</b> / 否 <b>{x.d.no}</b></React.Fragment>)}{bad ? ` —— 「${bad.lb}」${!bad.d.yes ? '没有一个是' : '没有一个否'}:多半判据没写准` : ' —— 都有是有否(没看出明显写偏;写得准不准看下面「看几例」)'}</React.Fragment> });
+	}
+	const unknown = (s.unknown || 0) + (s.whereUnknown || 0);
+	const unk = unknown ? ` · 判不出 ${unknown} 人不进计数` : '';
+	if(s.kind === 'association'){
+		steps.push({ k: '计数', refs: R('P4'), tone: 'ok', v: <React.Fragment>四格表 有条件 <b>{t.featureAndLabel || 0}</b> 是 / <b>{t.featureOnly || 0}</b> 否 · 没条件 <b>{t.labelOnly || 0}</b> 是 / <b>{t.neither || 0}</b> 否{unk}</React.Fragment> });
+	}else if(s.kind === 'rate'){
+		const hasCond = !!(s.params && s.params.hasCond);
+		steps.push({ k: '计数', refs: R('P4'), tone: 'ok', v: <React.Fragment>{hasCond ? '有条件的' : '样本'} <b>{s.n}</b> 人里结果为是的 <b>{s.hits}</b> 人{unk}</React.Fragment> });
+	}else if(s.kind === 'implication'){
+		steps.push({ k: '计数', refs: R('P4'), tone: 'ok', v: <React.Fragment>满足条件 <b>{s.support}</b> 人,其中不满足结果的 <b>{s.counterexamples}</b> 人{unk}</React.Fragment> });
+	}
+	if(s.verdict !== 'insufficient'){
+		if(s.kind === 'association'){
+			const rr = riskRatio(t.featureAndLabel || 0, t.featureOnly || 0, t.labelOnly || 0, t.neither || 0);
+			const forest = run.extras && run.extras.forest ? run.extras.forest[s.id] : null;
+			const sub = (forest || []).filter((r)=>r.family !== 'all' && r.family !== 'mh' && r.key !== 'mh-decade' && r.estimable);
+			const same = rr && rr.estimable && sub.length ? sub.every((r)=>(r.rr >= 1) === (rr.rr >= 1)) : null;
+			steps.push({ k: '比较', refs: '', tone: 'ok', v: <React.Fragment><b>{pct(frac(s.rateWithFeature))}</b> 对 <b>{pct(frac(s.rateWithoutFeature))}</b>{rr && rr.estimable ? <React.Fragment> · 倍数 <b>{times(rr.rr)}</b>({times(rr.lo)}–{times(rr.hi)}){rr.corrected ? '(修正后的估计)' : ''}</React.Fragment> : ''}{same === null ? '' : ` · 各组方向${same ? '一致' : '不全一致(常常只是机会,见下面「分组看」)'}`}</React.Fragment> });
+		}else if(s.kind === 'rate'){
+			steps.push({ k: '比较', refs: '', tone: 'ok', v: <React.Fragment><b>{pct(frac(s.rate))}</b> 对 对照比例 <b>{pct(frac(s.p0))}</b></React.Fragment> });
+		}else if(s.kind === 'implication' && s.support > 0){
+			steps.push({ k: '比较', refs: '', tone: 'ok', v: s.counterexamples ? <React.Fragment>反例率 <b>{pct(s.counterexamples / s.support)}</b></React.Fragment> : <React.Fragment>没有反例;反例率最高也可能到 <b>{pct(zeroCountUpper95(s.support))}</b>(95% 上界)</React.Fragment> });
+		}
+		if(s.kind === 'implication'){
+			steps.push({ k: '检验', refs: R('P6'), tone: 'ok', v: '不做统计检验:一个反例就判「有反例」' });
+		}else if(s.threshold){
+			const hint = run.hints ? run.hints[s.id] : null;
+			const below = s.significant || (hint && hint.sequentialStop);
+			// 校正按带检验的命题条数分摊(「是否全都」不检验、不算;与内核 finalizeStatements 同一口径):只有这样的命题不止一条时才写校正
+			const nTested = (run.statements || []).filter((x)=>x.kind !== 'implication').length;
+			// 圆点:p 过了门槛才是实心绿,没过是灰 —— 不让「检验」这一步读成「检验通过」
+			steps.push({ k: '检验', refs: R('P6'), tone: below ? 'ok' : 'muted', v: <React.Fragment>{s.kind === 'association' ? '费希尔' : '二项'}精确检验({sided(alt)})p = <b>{pfmt(s.p)}</b> {below ? '≤' : '>'} 门槛 <b>{pfmt(s.threshold)}</b>{run.correction && run.correction !== 'none' && nTested > 1 ? `(${nTested} 条一起判,${CORRECTION_TEXT[run.correction] || run.correction})` : ''}{s.kind === 'association' && s.significant && s.liftOk === false ? ' · 没到命题要求的倍数' : ''}</React.Fragment> });
+		}
+	}
+	return steps;
+}
+// 裁决那一行的白话:「不支持」有三种来历,要和上面检验那一步说的一致 —— 显著但没到要求的倍数 / 逐步校正在前一条就停了 / 真的不显著
+function verdictGloss(s, against, hint){
+	if(s.verdict === 'holds'){ return s.kind === 'implication' ? '没见到反例 —— 不等于已经证明' : '显著:纯属偶然很难差这么多'; }
+	if(s.verdict === 'refuted'){ return `有 ${s.counterexamples} 个反例`; }
+	if(s.verdict === 'not_supported'){
+		if(against){ return '方向与书上相反'; }
+		if(hint && hint.sequentialStop){ return 'p 不大于本档门槛,但按 Holm 逐步校正,排在前面的一条没过,这条也到此为止'; }
+		if(s.significant && s.liftOk === false){ return '统计上显著,但没到命题要求的倍数'; }
+		return '不显著 —— 说明不了有没有关系,不说成「错」';
+	}
+	if(s.verdict === 'insufficient'){ return '人数或对照不够,检验没有意义'; }
+	return '';
+}
+function EvidenceChain({ s, run, nameOf, against, refs }){
+	const steps = chainSteps(s, run, nameOf, refs);
+	const hint = run.hints ? run.hints[s.id] : null;
+	if(!steps.length){ return null; }
+	return (
+		<div className="verify-chain-box">
+			<h4 className="verify-sub-h">证据链<span>每一步都能照着复算</span></h4>
+			<ol className="verify-chain">
+				{steps.map((x, i)=>(
+					<li key={x.k} className={`is-${x.tone}`}>
+						<span className="verify-chain-dot" aria-hidden="true">{i + 1}</span>
+						<b className="verify-chain-k">{x.k}</b>
+						<span className="verify-chain-v">{x.v}</span>
+						<span className="verify-chain-r">{x.refs ? <React.Fragment><span className="verify-sr-only">用到前提 </span>{x.refs}</React.Fragment> : null}</span>
+					</li>
+				))}
+				<li className="is-end">
+					<span className="verify-chain-dot" aria-hidden="true">{steps.length + 1}</span>
+					<b className="verify-chain-k">裁决</b>
+					<span className="verify-chain-v"><b>{verdictLabel(s.kind, s.verdict)}</b>{verdictGloss(s, against, hint) ? ` —— ${verdictGloss(s, against, hint)}` : ''}</span>
+					<span className="verify-chain-r" />
+				</li>
+			</ol>
+		</div>
+	);
+}
+
 function Fold({ title, sub, children, open, className = '' }){
 	return (
 		<details className={`verify-fold ${className}`.trim()} open={open}>
@@ -228,7 +343,7 @@ function Counterexamples({ s, run, onExclude, onOpenCase, excluded }){
 	);
 }
 
-function Statement({ s, run, single, ph, onExclude, onOpenCase, excluded, headingRef, versionLine, actions, width }){
+function Statement({ s, run, single, ph, onExclude, onOpenCase, excluded, headingRef, versionLine, actions, width, nameOf = (x)=>x, refs = false }){
 	const tone = VERDICT_TONE[s.verdict] || 'muted';
 	const forest = run.extras && run.extras.forest ? run.extras.forest[s.id] : null;
 	const hint = run.hints ? run.hints[s.id] : null;
@@ -268,7 +383,7 @@ function Statement({ s, run, single, ph, onExclude, onOpenCase, excluded, headin
 			const have = Math.min((t.featureAndLabel || 0) + (t.featureOnly || 0), (t.labelOnly || 0) + (t.neither || 0));
 			if(need){ sizeNote = `${sizeNote ? `${sizeNote} ` : ''}命题要求至少 ${times(minLift)} 倍:按没条件那组的 ${pct(r0)} 估,在这一条的门槛(${pfmt(s.threshold)})下要有八成把握判出这样的倍数,每组约需 ${need} 人;这次人少的那组 ${have} 人。`; }
 		}
-		if(rr && rr.estimable && !rr.corrected){ key = <p className="verify-key"><b>{times(rr.rr)}</b> 倍<span>有条件的人{q(ph.result)}的比例是没有的人的这么多倍 · 95% 区间 {times(rr.lo)}–{times(rr.hi)} · {s.n} 人</span></p>; }
+		if(rr && rr.estimable && !rr.corrected){ key = <Nums items={[[times(rr.rr), '倍数'], [`${times(rr.lo)}–${times(rr.hi)}`, '95% 区间'], s.threshold ? [pfmt(s.p), `p · 门槛 ${pfmt(s.threshold)}`] : null]} note={`倍数 = 有条件的人${q(ph.result)}的比例 ÷ 没有的人的(1 = 一样多)· 判得出的 ${s.n} 人`} />; }
 		else if(rr && rr.estimable){ key = <p className="verify-key is-soft">算不出可靠的倍数<span>有一组里没有结果为是的人;修正后的估计在「统计细节」里</span></p>; }
 	}else if(s.kind === 'rate'){
 		const r = frac(s.rate); const p0 = frac(s.p0);
@@ -285,6 +400,10 @@ function Statement({ s, run, single, ph, onExclude, onOpenCase, excluded, headin
 		// 全样本里结果本来占几成(判据计数里有):事件本来就少见时,和 1/2 比几乎永远「看不出关系」,用户容易误以为书上说错了
 		const base = (run.definitions || []).find((d)=>d.name === s.feature);
 		if(base && (base.yes + base.no) > 0){ const br = base.yes / (base.yes + base.no); sizeNote = `参照:整个样本里${q(ph.result)}的占 ${pct(br)}(${base.yes} / ${base.yes + base.no} 人)${Number.isFinite(p0) && Math.abs(br - p0) > 0.15 ? ` —— 和对照比例 ${pct(p0)} 差得远,对照比例取「整个样本的比例」往往更合适` : ''}。`; }
+		if(s.verdict !== 'insufficient'){ key = <Nums items={[[pct(r), hasCond ? '有条件的人里占' : '样本里占'], [pct(p0), '对照比例'], s.threshold ? [pfmt(s.p), `p · 门槛 ${pfmt(s.threshold)}`] : null]} />; }
+	}
+	if(s.kind === 'implication' && s.verdict !== 'insufficient' && s.support > 0){
+		key = <Nums items={[[`${s.support}`, '满足条件'], [`${s.counterexamples}`, '反例'], s.counterexamples ? [pct(s.counterexamples / s.support), '反例率'] : [pct(zeroCountUpper95(s.support)), '反例率 95% 上界']]} />;
 	}
 	const unknown = (s.unknown || 0) + (s.whereUnknown || 0);
 	// 门槛比较的符号照实写:Holm 按顺序已停的那条 p 不大于自己那一档门槛,仍判不支持
@@ -311,6 +430,7 @@ function Statement({ s, run, single, ph, onExclude, onOpenCase, excluded, headin
 			{s.kind === 'association' ? <Bars s={s} ph={ph} /> : null}
 			{s.kind === 'rate' && s.verdict !== 'insufficient' ? <RateBar s={s} ph={ph} hasCond={hasCond} /> : null}
 			{s.kind === 'implication' && (s.counterexampleKeys || []).length ? <Counterexamples s={s} run={run} onExclude={onExclude} onOpenCase={onOpenCase} excluded={excluded} /> : null}
+			<EvidenceChain s={s} run={run} nameOf={nameOf} against={against} refs={refs} />
 			{s.kind === 'association' && forest ? (
 				<Fold title="各组是否一致" sub={run.sample && run.sample.mine ? '性别 / 出生年代' : '资料等级 / 性别 / 出生年代'}>
 					<Forest rows={forest} width={width} />
@@ -393,10 +513,11 @@ function useBoxWidth(dep){
 	return [ref, w];
 }
 
-export default function VerifyResults({ run, stale, staleText, phrases, techName, onExclude, onOpenCase, excluded, headingRef, unsaved, readonly, versionLine, actions, sampleText }){
+// refsFor = 证据链标前提编号的那条命题的 id(只有这次结果用的就是中栏现在那条命题时才给;别的情况空着,不标编号)
+export default function VerifyResults({ run, stale, staleText, phrases, techName, onExclude, onOpenCase, excluded, headingRef, unsaved, readonly, versionLine, actions, sampleText, refsFor = '' }){
 	const [boxRef, width] = useBoxWidth(run ? `${run.at}:${castFailures(run).some((f)=>f.ok === 0)}` : '');
 	const [defsOpenTick, setDefsOpenTick] = React.useState(0);
-	if(!run){ return <p className="verify-norun">{readonly ? '这一版没跑过。' : '还没跑过。补齐句子里的虚线块,点「运行」;想先看看判据写得对不对,点「先试 60 人」。'}</p>; }
+	if(!run){ return <p className="verify-norun">{readonly ? '这一版没跑过。' : '还没跑过。补齐前提里的虚线块,点「运行」;想先看看判据写得对不对,点「先试 60 人」。'}</p>; }
 	const nameOf = (t)=>(typeof techName === 'function' ? techName(t) : t);
 	const fails = castFailures(run);
 	const blocked = fails.filter((f)=>f.ok === 0);
@@ -405,8 +526,8 @@ export default function VerifyResults({ run, stale, staleText, phrases, techName
 	// 读结论必需的前提直接写出来(不藏在悬停提示里:键盘与触控看不到,WCAG 2.2 SC 1.4.13 / 2.1.1)
 	const mine = !!(run.sample && run.sample.mine);
 	const caveat = run.mode === 'certificate' ? (run.note || '命令行跑出的凭据')
-		: (mine ? '结论只代表你存的这批命盘(人数少时偶然的影响很大);命主实况答「不详」、人生事件一条没记的人不进计数;用的是你现在的排盘设置 —— 要可复核的凭据见右上角「⋯」(会连命例文件一起导出)。'
-			: '结论只代表名人库按编号取的这批人;生平里没记的事按「否」算(没记结婚不等于没结婚);用的是你现在的排盘设置,别人复现不了 —— 要可复核的凭据见右上角「⋯」。');
+		: (mine ? '结论只代表你存的这批命盘(人数少时偶然的影响很大);命主实况答「不详」、人生事件一条没记的人不进计数;用的是你现在的排盘设置 —— 要可复核的凭据,照「别人怎么复核」导出给命令行跑(会连命例文件一起导出)。'
+			: '结论只代表名人库按编号取的这批人;生平里没记的事按「否」算(没记结婚不等于没结婚);用的是你现在的排盘设置,别人复现不了 —— 要可复核的凭据,照「别人怎么复核」导出给命令行跑。');
 	const head = (
 		<p className="verify-runhead">
 			{run.imported ? '导入 · ' : ''}{run.mode === 'certificate' ? '凭据 · 指纹一致' : (run.trial ? '试跑' : (run.imported ? '在别的电脑上运行' : '本机运行'))} · {fmtTime(run.at)}{sampleText ? ` · ${sampleText}` : ''} · 判了 {run.cases} 人{partial && !run.trial ? ` · ${partialReason(run)}` : ''}
@@ -436,7 +557,7 @@ export default function VerifyResults({ run, stale, staleText, phrases, techName
 	const single = (run.statements || []).length === 1;
 	return (
 		<div className={`verify-results${stale ? ' is-stale' : ''}${width > 0 && width < 460 ? ' is-narrow' : ''}`} ref={boxRef}>
-			{stale ? <p className="verify-stale" role="status">{staleText || '命题改过了,下面是上一次的结果 —— 点「重新运行」看新的。'}</p> : null}
+			{stale ? <p className="verify-stale" role="status">{staleText || '命题改过了,下面是上一次的结果 —— 再运行一次看新的。'}</p> : null}
 			{head}
 			{/* 逐例明细住 IndexedDB(断语库只存裁决与计数):这台电脑上没有那份明细时照实说,结论本身不受影响 */}
 			{run.detailsMissing ? <p className="verify-caveat" role="note">{readonly
@@ -451,12 +572,12 @@ export default function VerifyResults({ run, stale, staleText, phrases, techName
 			{partial ? (
 				<section className="verify-res is-muted">
 					<h3 className="verify-verdict-line" ref={headingRef} tabIndex={headingRef ? -1 : undefined}><i className="verify-verdict-ic is-muted" aria-hidden="true">…</i>未跑完 · 不作结论</h3>
-					<p className="verify-reason">{partialReason(run)}。只看一部分人,结论会随人数变 —— 先看下面「判据有没有写准」:每个判据都有「是」也有「否」,再{run.capped ? '导出到命令行跑全量(右上角「⋯」)' : '点「运行」跑全量'}。</p>
+					<p className="verify-reason">{partialReason(run)}。只看一部分人,结论会随人数变 —— 先看下面「判据有没有写准」:每个判据都有「是」也有「否」,再{run.capped ? '照「别人怎么复核」导出到命令行跑全量' : '点「运行」跑全量'}。</p>
 				</section>
 			) : (
 				<React.Fragment>
 					<p className="verify-caveat">{caveat}</p>
-					{(run.statements || []).map((s, i)=><Statement key={s.id} s={s} run={run} single={single} ph={phOf(phrases, s)} onExclude={readonly ? null : onExclude} onOpenCase={onOpenCase} excluded={excluded} headingRef={i === 0 ? headingRef : undefined} versionLine={i === 0 && !stale ? versionLine : ''} actions={readonly || stale ? null : acts} width={width} />)}
+					{(run.statements || []).map((s, i)=><Statement key={s.id} s={s} run={run} single={single} ph={phOf(phrases, s)} onExclude={readonly ? null : onExclude} onOpenCase={onOpenCase} excluded={excluded} headingRef={i === 0 ? headingRef : undefined} versionLine={i === 0 && !stale ? versionLine : ''} actions={readonly || stale ? null : acts} width={width} nameOf={nameOf} refs={!!refsFor && !stale && !readonly && s.id === refsFor} />)}
 				</React.Fragment>
 			)}
 			<Definitions key={defsOpenTick} run={run} open={partial || defsOpenTick > 0} />
@@ -464,9 +585,13 @@ export default function VerifyResults({ run, stale, staleText, phrases, techName
 	);
 }
 
-// 给结果页的每条命题补上「占几成有没有条件」(内核结果里没有这一项,按命题补)
+// 给结果页的每条命题补上「占几成有没有条件」与句子里条件 / 结果的判据名(内核结果里没有这两项,按命题补)
 export function withRateCond(run, claim){
 	if(!run || !claim){ return run; }
 	const byId = {}; claimStatements(claim).forEach((st, i)=>{ byId[st.id || `s${i + 1}`] = st; });
-	return { ...run, statements: (run.statements || []).map((s)=>(s.kind === 'rate' ? { ...s, params: { ...(s.params || {}), hasCond: !!rateCondition(byId[s.id]) } } : s)) };
+	return { ...run, statements: (run.statements || []).map((s)=>{
+		const st = byId[s.id];
+		const out = { ...s, names: sentenceNames(st) };   // 证据链按名字从判据计数里取条件 / 结果那两行
+		return s.kind === 'rate' ? { ...out, params: { ...(s.params || {}), hasCond: !!rateCondition(st) } } : out;
+	}) };
 }

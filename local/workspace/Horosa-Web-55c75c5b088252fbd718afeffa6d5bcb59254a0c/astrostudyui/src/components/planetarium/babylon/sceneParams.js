@@ -104,11 +104,24 @@ export function sceneRequestSignature(params){
 		}
 		scene[key] = src[key];
 	});
+	// base:去掉「带不带轨迹」后的那片天(只补轨迹的回包与现有场景比这个)
+	const base = { ...scene };
+	delete base.includeTrails;
 	return {
 		scene: JSON.stringify(scene),
+		base: JSON.stringify(base),
 		time: timeKeys.map((key)=>`${src[key]}`).join('|'),
 	};
 }
+
+// 时刻的指纹(与 sceneRequestSignature 的 time 同一口径):判回包是不是这一刻的
+export function sceneTimeKey(time){
+	return time && time.format ? `${time.format('YYYY/MM/DD')}|${time.format('HH:mm:ss')}|${time.ad}` : null;
+}
+
+// 场景里的数据已知与当前时刻 / 地点不符(跳过时刻、本地快速换了地点、只校准过天象):谁都对不上,
+// 「只补轨迹 / 只换星表」快路径一律不走,整场落地(null 则是「来源不明但一致」,如缓存刚上屏)
+export const STALE_SCENE_SIG = Object.freeze({ stale: true });
 
 // 「只为补全星表」的那类全量请求(场景别的都不该变)。
 export function isStarOnlyReason(reason){

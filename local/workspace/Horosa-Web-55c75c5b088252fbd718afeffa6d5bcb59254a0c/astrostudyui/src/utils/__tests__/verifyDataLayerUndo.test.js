@@ -2,7 +2,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { act } from 'react-dom/test-utils';
-import { saveClaim, lockClaim, saveClaimRun, removeClaim, listClaims, listTrash, restoreFromTrash, purgeTrash, emptyTrash, duplicateClaim, putDraft, getDraft, dropDraft, listDrafts, findClaimFromSource, settingsDiff, claimFingerprint, verifyStorageBytes, VERIFY_CLAIMS_KEY, VERIFY_TRASH_KEY, TRASH_MAX } from '../verify/verifyStore';
+import { saveClaim, lockClaim, saveClaimRun, removeClaim, listClaims, listTrash, restoreFromTrash, purgeTrash, emptyTrash, duplicateClaim, putDraft, getDraft, dropDraft, listDrafts, matchClaimFromSource, settingsDiff, claimFingerprint, verifyStorageBytes, VERIFY_CLAIMS_KEY, VERIFY_TRASH_KEY, TRASH_MAX } from '../verify/verifyStore';
 import { mergeClaimEntries } from '../verify/claimMerge';
 import { mergeListRaw } from '../unifiedBackup';
 import { classifyStorageKey } from '../storageKeyRegistry';
@@ -64,9 +64,9 @@ describe('回收站与复制', ()=>{
 	test('同一处原文已有断语:找得到(「验证这句」先打开已有的)', ()=>{
 		const source = { book: 'dts', mine: false, chapter: 2, anchor: { para: 5, start: 0, end: 4, exact: '伤官见官', prefix: '', suffix: '' } };
 		const a = saveClaim({ title: '甲', claim: filled('伤官'), source, quote: '伤官见官' }).entry;
-		expect(findClaimFromSource(source, '伤官见官').id).toBe(a.id);
-		expect(findClaimFromSource({ ...source, chapter: 3 }, '伤官见官')).toBe(null);
-		expect(findClaimFromSource({ ...source, anchor: null }, '伤官见官').id).toBe(a.id);
+		expect(matchClaimFromSource(listClaims(), source, '伤官见官').id).toBe(a.id);
+		expect(matchClaimFromSource(listClaims(), { ...source, chapter: 3 }, '伤官见官')).toBe(null);
+		expect(matchClaimFromSource(listClaims(), { ...source, anchor: null }, '伤官见官').id).toBe(a.id);
 	});
 });
 

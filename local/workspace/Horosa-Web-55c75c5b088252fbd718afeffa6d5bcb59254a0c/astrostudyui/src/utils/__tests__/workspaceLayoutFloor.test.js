@@ -176,7 +176,7 @@ describe('⑤ 盘面最小字视觉下限', () => {
 		const jk = read('components/jinkou/JinKouPanChart.js');
 		expect(jk).toMatch(/const \{ width, height \} = fitSvgDesignBox\(svgdom, JK_DESIGN_MIN_W, JK_DESIGN_MIN_H\);/);
 		expect(strip(read('components/jinkou/JinKouMain.js'))).not.toMatch(/702|JINKOU_BOARD_MIN_H/);
-		expect(read('layouts/app/22-tail-fixes.less')).not.toMatch(/max\(100%, 702px\)/);
+		expect(readAppSection('22-tail-fixes.less')).not.toMatch(/max\(100%, 702px\)/);
 	});
 	// 按 svg 布局尺寸直接当绘制坐标的盘:要么走设计盒(盘变小时等比缩、按最小字号反推最小渲染尺寸),要么登记理由。
 	const DRAW_BY_PIXEL = {
@@ -410,7 +410,7 @@ describe('⑦ 窄栏短标签', () => {
 		expect(g).toMatch(/\.horosa-geomancy-triangle-row \{[\s\S]*?\.horosa-geomancy-triad-expr \{\s*flex:\s*0 1 auto;\s*min-width:\s*0;\s*max-width:\s*100%;/);
 	});
 	test('分段控件折行档一律回到网格排布(局部 display:flex 只管未折行时的样子)', () => {
-		const t22 = strip(read('layouts/app/22-tail-fixes.less'));
+		const t22 = strip(readAppSection('22-tail-fixes.less'));
 		expect(t22).toMatch(/\.xq-segmented\.is-wrapped\.ant-radio-group \{\s*display:\s*grid !important;/);
 	});
 	test('右栏行星 / 希腊点两个滚动盒各有高度下限,容器整体可滚', () => {

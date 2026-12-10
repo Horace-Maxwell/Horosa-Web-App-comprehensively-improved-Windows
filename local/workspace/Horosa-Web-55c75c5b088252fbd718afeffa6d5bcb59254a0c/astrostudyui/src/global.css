@@ -27,6 +27,17 @@
 }
 
 
+/* 罕见字(CJK 扩展 B 及以后):多数系统字体没有字形。只收软件里实际出现的那些字(约 150 个,45 KB;字形取自 Jigmo,CC0),
+   unicode-range 限在这一段:页面上真出现这些字才下载,别的字照旧用系统字体。收了哪些字见 utils/rareFontChars.js */
+@font-face {
+  font-family: 'HorosaRareCJK';
+  src: url('./assets/horosa-rare-cjk.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+20000-3FFFF;
+}
+
 @charset "UTF-8";
 html,
 body,

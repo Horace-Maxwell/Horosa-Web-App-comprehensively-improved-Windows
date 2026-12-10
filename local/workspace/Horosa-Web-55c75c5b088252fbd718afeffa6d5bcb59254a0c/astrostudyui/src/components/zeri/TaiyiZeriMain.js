@@ -313,7 +313,7 @@ export default class TaiyiZeriMain extends Component{
 		this.setState((s)=>({ pageCalibreRev: (s.pageCalibreRev || 0) + 1 }));
 	}
 
-	// 扫描口径 = 内嵌太乙页当前流派六轴(school) + 工作台 tn:
+	// 扫描口径 = 内嵌太乙页当前流派五轴(school) + 工作台 tn:
 	// 此前扫描恒默认流派(只变显示盘),流派三轴非默认时 4014/4380 盘判定与所见相反。时基/盘式仍按引擎定谳
 	// (钟表时·时计,见 computeTaiyiScanPan 注)。
 	// 页面键(zeriPageCalibre.TAIYI_PAGE_SCAN_KEYS)以页面为准;盘式 / 时间基准 / 博弈在择日里锁定(TAIYI_ZERI_LOCKED)。

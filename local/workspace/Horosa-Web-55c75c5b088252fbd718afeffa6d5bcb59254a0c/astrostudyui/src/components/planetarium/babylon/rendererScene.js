@@ -2,9 +2,18 @@
 // 从 PlanetariumRenderer.js 按职责拆出的 PlanetariumRenderer 方法:this 仍是 PlanetariumRenderer 实例,门面里 mixinMethods(PlanetariumRenderer, …) 原样挂回原型(与写在类里等价)。
 // 读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import { BABYLON, SKY_RADIUS, BODY_RADIUS, LINE_RADIUS, OBSERVER_EYE_HEIGHT, GROUND_MIN_FOV, GROUND_MAX_FOV, ORBIT_MIN_RADIUS, ORBIT_MAX_RADIUS, HORIZON_PANORAMA_URL, BODY_COLORS, TEXTURED_BODY_IDS, BODY_VISUALS } from './constants';
-import { degToRad, clamp, toSkyVector } from './skyMath';
+import { degToRad, clamp, toSkyVector, NADIR_FADE_TOP, NADIR_SOLID_FROM, NADIR_PATCH } from './skyMath';
 import { bodyName } from './itemText';
 import { noise2, paintSkySurface, paintHorizonMistSurface, planetTextureSize, paintPlanetSurface, paintMoonPhase } from './textures';
+
+// 手柄类指针(pointerType xr)这一次点选自带的世界射线;不是手柄、或不是手柄真拾取出来的(没有 aimTransform / originMesh)都给 null。
+// 换另一只手接管指针时,上一只手收到的是空拾取结果补发的抬起,派发前会按事件的 (0,0) 屏幕坐标给它补一条射线(指向视野左上角),那条不能当真
+export function xrPointerRay(ev, pickInfo){
+	if(!ev || ev.pointerType !== 'xr' || !pickInfo || !pickInfo.ray){
+		return null;
+	}
+	return pickInfo.aimTransform || pickInfo.originMesh ? pickInfo.ray : null;
+}
 
 export const rendererSceneMethods = {
 	initScene(){
@@ -179,8 +188,9 @@ export const rendererSceneMethods = {
 		sky.material = skyMat;
 		this.skyMat = skyMat;
 
+		// Babylon 的圆环本来就平躺(绕竖轴一圈)= 正好贴着地平;不能再绕横轴转 90°,
+		// 那样环立起来成了「东—天顶—西」一条大圆,抬头看天顶横着一道细亮线
 		const horizonGlow = BABYLON.MeshBuilder.CreateTorus('horizon-glow', { diameter: LINE_RADIUS * 2, thickness: 10, tessellation: 192 }, this.scene);
-		horizonGlow.rotation.x = Math.PI / 2;
 		horizonGlow.isPickable = false;
 		horizonGlow.material = this.material('horizon-glow-material', new BABYLON.Color3(0.08, 0.22, 0.38), 0.18);
 		this.horizonGlow = horizonGlow;
@@ -219,10 +229,17 @@ export const rendererSceneMethods = {
 			const pickInfo = pointerInfo.pickInfo;
 			const hit = pickInfo && pickInfo.pickedMesh;
 			const hitBody = hit && hit.metadata && hit.metadata.body ? hit.metadata.body : null;
+			// 手柄类指针(pointerType xr)的屏幕坐标是手的投影、不是指向:改用它自带的世界射线;鼠标 / 触摸仍按屏幕坐标反投影
+			const ev = pointerInfo.event;
+			const ownRay = xrPointerRay(ev, pickInfo);
+			// 手柄类指针的轻点却没有真射线:不知道指向哪,不当成点了天空
+			if(ptype === BABYLON.PointerEventTypes.POINTERTAP && ev && ev.pointerType === 'xr' && !ownRay){
+				return;
+			}
 			// 角距测量模式:所有点选(命中天体 / 空白天区)都进测量逻辑,接管详情/兜底,POINTERTAP 单次处理。
 			if(this.measureMode){
 				if(ptype === BABYLON.PointerEventTypes.POINTERTAP){
-					this.handleMeasureTap(hit, hitBody);
+					this.handleMeasureTap(hit, hitBody, ownRay);
 				}
 				return;
 			}
@@ -237,9 +254,9 @@ export const rendererSceneMethods = {
 					return; // 已由 POINTERPICK 处理(行星/亮星等)
 				}
 				// 暗星兜底:点空处先选距射线最近的目录星;若无星命中 → 读出该方向天区坐标(任务 3)。
-				const star = this.pickNearestStar();
+				const star = this.pickNearestStar(ownRay);
 				if(!star){
-					this.emitSkyReadout();
+					this.emitSkyReadout(ownRay);
 				}
 			}
 		});
@@ -360,7 +377,74 @@ export const rendererSceneMethods = {
 		mat.alphaMode = BABYLON.Engine.ALPHA_COMBINE;
 		mesh.material = mat;
 		this.applyHorizonTexture(mat); // 原照片全景纹理
+		this.nadirCap = this.createNadirCap(mesh, radius);
 		return mesh;
+	},
+
+	// 脚下补地:全景只铺到地平下 bottomAlt(-72°),再往下低头看脚下是空的、透出地平以下的天空。
+	// 补一块碟从 NADIR_FADE_TOP 起由透明渐变到不透明、盖过全景下沿直到天底;贴图取全景照片里近处地面的一块
+	// (平铺着取,不像全景那样收向一点:天底处不会出现放射状拉丝),颜色与全景同一套昼夜染色,接缝处看不出来。
+	// 挂在全景下面,显隐(地面开关 / 视角)与跟随观测者平移、释放都随全景。
+	// 放在名牌那一组(2)、在组内最先画:压住第 1 组里沉到地下的天体与光晕,名牌照旧画在上面
+	//(放在第 1 组要排在全景之后,只能让全景提前,远处的光晕就会反过来画到地面上)
+	createNadirCap(parent, radius){
+		const rings = 16;
+		const segs = 96;
+		const positions = [];
+		const colors = [];
+		const uvs = [];
+		const indices = [];
+		const rim = radius * Math.cos(degToRad(NADIR_FADE_TOP));
+		for(let r = 0; r <= rings; r += 1){
+			const alt = NADIR_FADE_TOP + (-90 - NADIR_FADE_TOP) * (r / rings);
+			const k = clamp((NADIR_FADE_TOP - alt) / (NADIR_FADE_TOP - NADIR_SOLID_FROM), 0, 1);
+			const a = k * k * (3 - 2 * k);
+			for(let s = 0; s <= segs; s += 1){
+				const v = toSkyVector({ azimuth: (s / segs) * 360, altitudeAppa: alt }, radius);
+				positions.push(v.x, v.y, v.z);
+				colors.push(1, 1, 1, a);
+				uvs.push(NADIR_PATCH.u + (v.x / rim) * NADIR_PATCH.du, NADIR_PATCH.v + (v.z / rim) * NADIR_PATCH.dv);
+			}
+		}
+		for(let r = 0; r < rings; r += 1){
+			for(let s = 0; s < segs; s += 1){
+				const a = r * (segs + 1) + s;
+				const c = a + segs + 1;
+				indices.push(a, c, a + 1, a + 1, c, c + 1);
+			}
+		}
+		const mesh = new BABYLON.Mesh('horizon-nadir-cap', this.scene);
+		const vertexData = new BABYLON.VertexData();
+		vertexData.positions = positions;
+		vertexData.indices = indices;
+		vertexData.colors = colors;
+		vertexData.uvs = uvs;
+		vertexData.applyToMesh(mesh, true);
+		mesh.hasVertexAlpha = true;
+		mesh.parent = parent;
+		mesh.isPickable = false;
+		mesh.alwaysSelectAsActiveMesh = true;
+		mesh.renderingGroupId = 2;
+		mesh.alphaIndex = 0;
+		const mat = new BABYLON.StandardMaterial('horizon-nadir-cap-material', this.scene);
+		const pm = parent.material;
+		mat.disableLighting = true;
+		mat.diffuseColor = pm && pm.diffuseColor ? pm.diffuseColor.clone() : new BABYLON.Color3(0.52, 0.52, 0.5);
+		mat.emissiveColor = pm && pm.emissiveColor ? pm.emissiveColor.clone() : new BABYLON.Color3(0.52, 0.52, 0.5);
+		mat.specularColor = BABYLON.Color3.Black();
+		mat.backFaceCulling = false;
+		mat.disableDepthWrite = true;
+		mat.disableDepthTest = true;
+		mesh.material = mat;
+		this.shareNadirTexture(mat, pm && pm.diffuseTexture);
+		return mesh;
+	},
+
+	// 补地与全景共用一张照片(不另加载):全景换贴图时补地跟着换
+	shareNadirTexture(mat, tex){
+		if(!mat){ return; }
+		mat.diffuseTexture = tex || null;
+		mat.emissiveTexture = tex || null;
 	},
 
 	// 设地平裙边纹理:原照片全景地面(纹理灰阶由材质 diffuse/emissive 跟随昼夜 palette 染色)。
@@ -371,6 +455,7 @@ export const rendererSceneMethods = {
 		const tex = new BABYLON.Texture(HORIZON_PANORAMA_URL, this.scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		tex.hasAlpha = true; tex.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE; tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
 		mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.opacityTexture = tex;
+		if(this.nadirCap){ this.shareNadirTexture(this.nadirCap.material, tex); }
 	},
 
 	createHorizonMist(){

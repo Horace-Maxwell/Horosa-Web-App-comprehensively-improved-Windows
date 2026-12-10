@@ -233,8 +233,9 @@ export class PlanetariumRenderer {
 			this.groundOccluder.dispose(false, true);
 		}
 		if(this.horizonPanorama){
-			this.horizonPanorama.dispose(false, true);
+			this.horizonPanorama.dispose(false, true);   // 脚下补地挂在全景下面,随之一并释放
 		}
+		this.nadirCap = null;
 		if(this.horizonMist){
 			this.horizonMist.dispose(false, true);
 		}

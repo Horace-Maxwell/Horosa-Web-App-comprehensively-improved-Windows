@@ -1,4 +1,4 @@
-// horosa_pd_request_facade_v1(Windows overlay 用例,gotcha #83④ / #114):星运页的数据层预热与步进预取
+// horosa_pd_request_upstream_pure_v1(Windows overlay 用例,gotcha #83④ / #114 / #120;前身 horosa_pd_request_facade_v1):星运页的数据层预热与步进预取
 // (warmPrimaryDirection)发出的 /predict/pd 请求体,必须与页面类方法 buildPrimaryDirectionRequest 逐字段相同 ——
 // 否则 requestDedupe 命不中(只是慢),更糟的是新设置在预热路径上被丢掉(此前两次:v3.6.0 丢 6 个字段 /
 // v3.13.0 把 Field Plane 方向类型压成 0、整组丢掉 pdExtra 新设置)。判据取「上游新加的维度」本身:

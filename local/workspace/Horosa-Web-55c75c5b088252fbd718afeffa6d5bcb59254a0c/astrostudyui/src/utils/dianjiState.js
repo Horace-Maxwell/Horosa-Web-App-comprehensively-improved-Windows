@@ -10,14 +10,17 @@ export const DIANJI_RECENT_MAX = 12;
 export const DIANJI_MARKS_MAX = 500;
 export const DIANJI_VIEWS = ['shelf', 'reader', 'search', 'mine', 'marks', 'about'];
 export const DIANJI_LAYERS = ['reading', 'base', 'both'];
-export const DIANJI_SIDE_TABS = ['about', 'find', 'marks'];
+export const DIANJI_SIDE_TABS = ['ent', 'marks', 'cite', 'find', 'about'];
+// 阅读器版式修订号:2 = 工作台(目录 | 正文 | 右栏常驻,右栏五页)
+export const DIANJI_READER_REV = 2;
 // 字号四档(正文 px);行高随字号在样式里定
 export const DIANJI_FONT_STEPS = [15, 17, 19, 22];
 export const DIANJI_MARK_TEXT_MAX = 240;
 
 const DEFAULTS = Object.freeze({ view: 'shelf', category: '', listMode: 'spines', bookId: '', chapter: 0, layer: 'reading', fontStep: 1, query: '', searchCategory: '', panelOpen: true,
-	filterCompleteness: '', filterEra: '', filterProvider: '', showParaNo: true, showPages: true, sideTab: 'about', zhupi: false, citeFormat: 'short', entities: true, sidePanel: false, paraActs: 'hover', paraHint: true });
+	filterCompleteness: '', filterEra: '', filterProvider: '', showParaNo: true, showPages: true, sideTab: 'ent', zhupi: false, meipi: true, citeFormat: 'short', entities: true, sidePanel: true, paraActs: 'hover', paraHint: true });
 export const DIANJI_CITE_FORMAT_KEYS = ['short', 'gbt', 'note'];
+export const DIANJI_SHELF_SORTS = ['cat', 'title', 'author', 'comp', 'chars', 'vol'];
 
 export function normalizeDianjiState(raw){
 	const r = raw && typeof raw === 'object' ? raw : {};
@@ -40,14 +43,21 @@ export function normalizeDianjiState(raw){
 		filterCompleteness: typeof r.filterCompleteness === 'string' ? r.filterCompleteness.slice(0, 40) : '',
 		filterEra: typeof r.filterEra === 'string' ? r.filterEra.slice(0, 20) : '',
 		filterProvider: typeof r.filterProvider === 'string' ? r.filterProvider.slice(0, 40) : '',
-		// 阅读器:页边段号 / 原书页码显示与否,右栏停在哪一页(本书 / 书内检索 / 摘句)
+		// 书目表排序:书库次序(按门类分组)/ 书名 / 作者 / 完整程度 / 字数 / 卷数,顺倒两向
+		shelfSort: pick(r.shelfSort, DIANJI_SHELF_SORTS, 'cat'),
+		shelfSortDir: r.shelfSortDir === 'desc' ? 'desc' : 'asc',
+		// 阅读器:页边段号 / 原书页码显示与否
 		showParaNo: r.showParaNo !== false,
 		showPages: r.showPages !== false,
-		sideTab: pick(r.sideTab, DIANJI_SIDE_TABS, DEFAULTS.sideTab),
+		// 右栏停在哪一页、开着与否。换成工作台版式(readerRev 2)以前存下的「收起 / 停在本书」是那时的缺省、不是读者挑的:
+		// 头一回按新版式打开时右栏开着、停在「实体」(读者挑过的「笔记 / 书内检索」照旧);之后读者再收起、换页都照记
+		sideTab: Number(r.readerRev) >= DIANJI_READER_REV || (r.sideTab && r.sideTab !== 'about') ? pick(r.sideTab, DIANJI_SIDE_TABS, DEFAULTS.sideTab) : DEFAULTS.sideTab,
 		zhupi: r.zhupi === true,   // 批注以朱笔旁批写在划线之后(否则只划线、点开看)
+		meipi: r.meipi !== false,  // 竖排时批注写成天头眉批(朱字,虚线连到被批的字);关了照横排的样子
 		citeFormat: pick(r.citeFormat, DIANJI_CITE_FORMAT_KEYS, DEFAULTS.citeFormat),
 		entities: r.entities !== false,   // 正文里标出人名 / 书名 / 术语(虚线,点开看说明)
-		sidePanel: r.sidePanel === true,   // 阅读器右栏(本书 / 书内检索 / 笔记)开着与否;缺省收起,正文是主角
+		sidePanel: Number(r.readerRev) >= DIANJI_READER_REV ? r.sidePanel === true : true,
+		readerRev: Math.max(DIANJI_READER_REV, Number.isFinite(Number(r.readerRev)) ? Math.min(999, Math.floor(Number(r.readerRev))) : 0),   // 不降:更新的版本存下的修订号,旧版读写一遍也照留(免得升回去再迁一遍)
 		paraActs: r.paraActs === 'always' ? 'always' : 'hover',   // 段旁「⋯」:悬停 / 聚焦时出现(缺省)或一直显示
 		paraHint: r.paraHint !== false,   // 还没用过段旁「⋯」:读着的那一段常显它;用过一次就收
 		// 排版(字体 / 字号 / 行距 / 字距 / 版心 / 底色 / 两端对齐 / 夹注加深):旧状态只有字号四档时按那一档的字号补

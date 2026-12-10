@@ -262,6 +262,7 @@ describe('🔴 显示条件与页面同(隐藏项不计数不下发)', ()=>{
 		['ziwei', 'sihuaCustomTable', { sihuaSchool: 'beipai' }, { sihuaSchool: 'custom' }],
 		['ziwei', 'brightnessCustomTable', { brightnessSource: 'zi_jian' }, { brightnessSource: 'custom' }],
 		['ziwei', 'after23NewDay', { lateZi: 'zi_chu' }, { lateZi: 'global' }],
+		['ziwei', 'after23NewDay', { lateZi: 'zi_zheng' }, { lateZi: 'quanshu_hai' }],   // 照《全书》同样柱随全局
 		['yizhangjing', 'leapRule', { dingYue: 'jieqi' }, { dingYue: 'nongli' }],
 		['guice', 'dadingTable', { qiguaShu: 'xiantian' }, { qiguaShu: 'jiuchou' }],
 		['guice', 'shiFang', { shuXi: 'meihua' }, { shuXi: 'zhouyi' }],
@@ -432,7 +433,7 @@ describe('命理类文字与页面同', ()=>{
 		// 紫微:工作台(性别 / 时间算法 + 只读显示的排盘口径)与择日快照同读 ziweiOptions 的 ZIWEI_ZERI_SCAN_FIELDS 派生表(档名直接引页面选项常量)
 		expect(src('components/zeri/ZiweiZeriWorkbench.js')).toContain('fields: () => ZIWEI_ZERI_WORKBENCH_FIELDS');
 		expect(src('components/zeri/ZiweiZeriWorkbench.js')).toContain('const items = ziweiZeriCalibreItems(pageOptions);');   // 只读口径与 AI 择日回包同一单源
-		expect(src('components/ziwei/ziweiOptions.js')).toContain('return [...ZIWEI_ZERI_PAGE_FIELDS.filter(');
+		expect(src('components/ziwei/ziweiOptions.js')).toContain('return [...ZIWEI_ZERI_PAGE_FIELDS, ...ZERI_EXTRA_CALIBRE_FIELDS]');
 		expect(src('components/ziwei/ziweiOptions.js')).toContain('export const ZIWEI_ZERI_PAGE_FIELDS = ZIWEI_ZERI_SCAN_FIELDS.filter(');
 		expect(src('divination/zeri/ziweiZeriSnapshot.js')).toContain('ZIWEI_ZERI_SCAN_FIELDS');
 		const zw = src('components/ziwei/ziweiOptions.js');

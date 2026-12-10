@@ -4,9 +4,12 @@
 import { fetchPlanetariumState } from '../../../services/planetarium';
 import { PLANETARIUM_PERF_KEY } from './constants';
 import { nowMs } from './skyMath';
-import { starLimitForMag, buildRequestParams, buildInitialSceneParams, cachePlanetariumState, getCachedPlanetariumState, cachedStateMatches, sceneRequestSignature, isStarOnlyReason } from './sceneParams';
+import { starLimitForMag, buildRequestParams, buildInitialSceneParams, cachePlanetariumState, getCachedPlanetariumState, cachedStateMatches, sceneRequestSignature, isStarOnlyReason, STALE_SCENE_SIG } from './sceneParams';
 import { markPanelReady } from '../../../utils/perfMark';
 import { planetariumRenderGatingEnabled } from '../../../utils/perfFlags';
+
+// 用户主动的离散大跳(回到命盘 / 跳到给定时刻、换盘、改时间)发起的全量重取
+const USER_JUMP_REASONS = new Set(['jump', 'fields', 'time-edit']);
 
 export const stateFlowMethods = {
 	markInteraction(){
@@ -70,17 +73,19 @@ export const stateFlowMethods = {
 		if(this._isUnmounted || !this.pendingFullRender){
 			return;
 		}
-		if(this.backgroundFullTimer){
-			clearTimeout(this.backgroundFullTimer);
-			this.backgroundFullTimer = null;
+		// 自己的定时器(和排着的后台全量各用各的:共用一个会互相清掉,排着的那笔就永远发不出去)
+		if(this.pendingRenderTimer){
+			clearTimeout(this.pendingRenderTimer);
+			this.pendingRenderTimer = null;
 		}
 		const waitMs = Math.max(1200, 2200 - (nowMs() - this.lastInteractionAt));
-		this.backgroundFullTimer = setTimeout(()=>{
-			this.backgroundFullTimer = null;
+		this.pendingRenderTimer = setTimeout(()=>{
+			this.pendingRenderTimer = null;
 			if(this._isUnmounted || !this.pendingFullRender){
 				return;
 			}
-			if(nowMs() - this.lastInteractionAt < 1200){
+			// 还在拖转,或已有更新的请求在途(它回来会取代这份;落这份会提前放开在途锁、把它的回包当旧的丢掉):再等
+			if(nowMs() - this.lastInteractionAt < 1200 || this.requestInFlight){
 				this.schedulePendingFullRender();
 				return;
 			}
@@ -101,11 +106,20 @@ export const stateFlowMethods = {
 		// 行星轨迹层刚打开的那次重取:只把轨迹补进现有场景(别的都没变),不整场重建。
 		// 场景里的日月行星可能已被播放校准推到更新的时刻,留用现有数据、只并入 trails,比整场换成「发请求那一刻」的回包更准。
 		let trailsOnly = false;
-		if(reason === 'planet-trails' && this.renderer && this.state.data && Array.isArray(data.trails)){
+		// 还有更早的整场回包没上屏(缓着)时,场景里的数据比这份旧:只补 / 只换会拼到旧数据上,丢掉没上屏那份 —— 一律整场落这份(它本身是整场的、更新)
+		const narrowOk = !(payload && payload.supersedes);
+		// 只补轨迹也要场景里现有数据和这份是同一片天、同一时刻(或正在播放),同「只换星表」;
+		// 首载轻量场景 / 跳过时刻后还没落地 → 整场落这份(它本身是整场的)。场景来源不明(缓存上屏)照旧只补
+		const trailsSceneOk = !(sig && this._sceneDataSig)
+			|| (sig.base === this._sceneDataSig.base && (sig.time === this._sceneDataSig.time || Number(this.state.speed || 0) !== 0));
+		if(narrowOk && trailsSceneOk && reason === 'planet-trails' && this.renderer && this.state.data && Array.isArray(data.trails)){
 			const ms = this.renderer.applyPlanetTrails(data);
 			if(ms >= 0){
 				trailsOnly = true;
 				data = { ...this.state.data, trails: data.trails };
+				if(this._sceneDataSig && sig && this._sceneDataSig !== STALE_SCENE_SIG){
+					this._sceneDataSig = { ...this._sceneDataSig, scene: sig.scene };   // 场景现在带轨迹了:之后补星表的回包(也带轨迹)照样对得上
+				}
 				renderMs = ms + (this.renderer.updateProjectedTime(this.sceneTime(), this.getEffectiveFields(), this.refractionActiveState()) || 0);
 			}
 		}
@@ -113,7 +127,7 @@ export const stateFlowMethods = {
 		// 且时刻也相同(或正在播放——播放中场景早被帧循环推到更新的时刻)→ 只换星表,日月行星 / 线网 / 名牌一样不动。
 		// 整场换成这份回包 = 白重建一遍;播放中还会把日月行星拉回「发请求那一刻」再弹回来。
 		let starsOnly = false;
-		if(!trailsOnly && isStarOnlyReason(reason) && this.renderer && this.state.data && sig && this._sceneDataSig
+		if(narrowOk && !trailsOnly && isStarOnlyReason(reason) && this.renderer && this.state.data && sig && this._sceneDataSig
 			&& sig.scene === this._sceneDataSig.scene
 			&& (sig.time === this._sceneDataSig.time || Number(this.state.speed || 0) !== 0)
 			&& data.stars && Array.isArray(data.stars.catalog)){
@@ -140,6 +154,7 @@ export const stateFlowMethods = {
 			// 场景已就位
 		}else if(this.renderer){
 			this._sceneDataSig = sig || null; // 场景里现有数据是哪次请求的(没带指纹的来源 = 不认,之后照旧整场重建)
+			this._jumpFullPending = false;
 			renderMs = this.renderer.updateData(data, this.state.layers) || 0;
 			// Re-project immediately through the SAME frontend pipeline that playback
 			// and calibration use, so the paused frame == the first animated frame.
@@ -147,7 +162,10 @@ export const stateFlowMethods = {
 			// recomputed alt/az on the frontend, so labels sat off their lines and every
 			// line/star snapped on the first play frame. (renderCachedState already does this.)
 			renderMs += this.renderer.updateProjectedTime(this.sceneTime(), this.getEffectiveFields()) || 0;
+			// 整场换过一次:之前发出、还没回来的「只校准天象」回包比它旧,作废
+			this._sceneLandSeq = (this._sceneLandSeq || 0) + 1;
 		}
+		const landedScene = !trailsOnly && !starsOnly && !!this.renderer;
 		if(requestKind === 'full'){
 			// 只补轨迹 / 只换星表时,data 是拼出来的:日月行星与天空可能已被播放 / 单步校准原地推到别的时刻,observer.jd 却还是最初那次。
 			// 缓存要自洽(再进页按 observer.jd 判命中、不再校准)→ 这两种情况存这次请求的原始回包,不存拼接结果。
@@ -181,6 +199,11 @@ export const stateFlowMethods = {
 			// 播放帧的 setState({time}) 不经此路,不会刷样本;归属键=页签键 'planetarium'。
 			markPanelReady('planetarium');
 			this.requestInFlight = false;
+			// 整场落地:回包是发请求那一刻的 —— 播放中场景早已走到更后(高速档几百毫秒 = 几十天),暂停中也可能在途期间播过 / 停在别处:按画面时刻补校准。
+			// 放在提交之后:首载时提交前 this.state.data 还是空,校准会直接退出
+			if(landedScene && !this._isUnmounted){
+				this.recalibratePlaybackNow(sig ? sig.time : null);
+			}
 			this.flushPendingRequest();
 			if(followupFull && !this._isUnmounted){
 				this.scheduleBackgroundFull({
@@ -200,10 +223,18 @@ export const stateFlowMethods = {
 	bootstrapState(){
 		const cached = getCachedPlanetariumState();
 		if(cached && this.renderer){
-			this.renderCachedState(cached);
 			// 缓存时刻 / 观测点与当前不符 → 星表照用,天象(日月行星 / 天空 / 事件 / 宫位)立即按当前时刻地点重取(T-202)。
-			if(!cachedStateMatches(cached, this.state.time, this.getEffectiveFields())){
-				this.requestSceneCalibration(this.state.time, 'cache-stale');
+			// 要等缓存数据提交进 state 再发(挂载时的 setState 是批处理的,当场 this.state.data 还是空,校准会直接退出);
+			// 场景已知过时,校准回来之前别的回包不许只补轨迹 / 只换星表拼上去
+			const stale = !cachedStateMatches(cached, this.state.time, this.getEffectiveFields());
+			// 已有整场请求在途(恢复出「行星轨迹开」时提交后就发了一笔):场景已标过时,它回来会整场落当前时刻地点,不再并发一笔校准互相踩
+			this.renderCachedState(cached, stale ? ()=>{
+				if(!this._isUnmounted && !this.requestInFlight){
+					this.requestSceneCalibration(this.state.time, 'cache-stale');
+				}
+			} : undefined);
+			if(stale){
+				this._sceneDataSig = STALE_SCENE_SIG;
 			}
 			return;
 		}
@@ -218,7 +249,7 @@ export const stateFlowMethods = {
 		});
 	},
 
-	renderCachedState(data){
+	renderCachedState(data, onCommitted){
 		const started = nowMs();
 		let renderMs = 0;
 		if(this.renderer){
@@ -246,7 +277,11 @@ export const stateFlowMethods = {
 				firstReadyMs,
 				catalogCount: data.meta ? data.meta.renderedCatalogCount : 0,
 			},
-		}));
+		}), onCommitted);
+		// 缓存是完整星表:之后的整场请求也取完整的(否则过时场景整场重建会把星表砍回亮集)
+		if(data && data.meta && Number(data.meta.renderedCatalogCount) >= 5000){
+			this._starsWantFull = true;
+		}
 		// 缓存可能是上次中途离开留下的亮集:若不完整(渲染星数明显少于完整 8404),后台补全完整星表供搜索/拖滑块。
 		if(!this._starsWantFull && data && data.meta && Number(data.meta.renderedCatalogCount) > 0
 			&& Number(data.meta.renderedCatalogCount) < 5000 && !this._isUnmounted){
@@ -275,6 +310,9 @@ export const stateFlowMethods = {
 
 	async requestState(options = {}){
 		const opts = options || {};
+		if(this._isUnmounted){
+			return;
+		}
 		if(this.requestInFlight){
 			// 同 scheduleBackgroundFull:排着的「整场」重取不被后来的「只补星表」/「只补行星轨迹」顶掉 ——
 			// 这两种回包只并入星表 / 轨迹(快路径),顶掉后改时间等要求的整场重取就丢了,日月行星停在旧时刻。
@@ -282,6 +320,15 @@ export const stateFlowMethods = {
 			const narrow = (r)=>isStarOnlyReason(r) || r === 'planet-trails';
 			const queued = this.pendingRequestOptions;
 			if(queued && !narrow(queued.reason) && narrow(opts.reason)){
+				return;
+			}
+			// 排着的是用户的跳(回到命盘 / 换盘 / 改时间),后来的是别的整场:两笔取的是同一片天,留着跳的理由(上屏不被拖转延后)
+			if(queued && USER_JUMP_REASONS.has(queued.reason) && !USER_JUMP_REASONS.has(opts.reason)){
+				return;
+			}
+			// 排着一种窄请求、又来另一种(补星表 / 补轨迹):各自的快路径只并入自己那一项,留哪个都丢另一个 —— 并成一次整场
+			if(queued && narrow(queued.reason) && narrow(opts.reason) && queued.reason !== opts.reason){
+				this.pendingRequestOptions = { showLoading: false, reason: 'pending-merged', requestKind: 'full', syncLabel: '补全天空...' };
 				return;
 			}
 			this.pendingRequestOptions = {
@@ -351,25 +398,42 @@ export const stateFlowMethods = {
 			reason: opts.reason,
 			sig: sceneRequestSignature(params),
 		};
-		if(requestKind === 'full' && nowMs() - this.lastInteractionAt < 700){
+		// 刚拖转过时后台全量的回包缓一缓再上屏(免得拖转中整场重建卡顿);用户点的跳时刻 / 换盘 / 改时间不缓 —— 等的就是它
+		// 后面还排着请求时也不缓(缓着就把排着的那笔一起拖住;按顺序先落这笔、再放行下一笔)
+		// 还缓着更早的整场回包:这份是更新的整场数据,取代它(落地时整场重建,见 finishStateData 的 supersedes)
+		payload.supersedes = !!this.pendingFullRender && requestKind === 'full';   // 轻量回包不取代缓着的整场
+		if(requestKind === 'full' && nowMs() - this.lastInteractionAt < 700 && !USER_JUMP_REASONS.has(opts.reason) && !this.pendingRequestOptions){
 			this.pendingFullRender = payload;
 			this.requestInFlight = false;
 			this.schedulePendingFullRender();
 			return;
 		}
+		if(payload.supersedes){
+			this.pendingFullRender = null;
+			if(this.pendingRenderTimer){
+				clearTimeout(this.pendingRenderTimer);
+				this.pendingRenderTimer = null;
+			}
+		}
 		this.finishStateData(payload);
 	},
 
 	flushPendingRequest(){
-		if(!this.pendingRequestOptions || this._isUnmounted){
+		// 上一笔已弹出、正等下一拍发出:别清掉它(那笔就丢了),现排着的这笔留到它之后再放行
+		if(!this.pendingRequestOptions || this._isUnmounted || this.pendingFlushTimer){
 			return;
 		}
 		const opts = this.pendingRequestOptions;
 		this.pendingRequestOptions = null;
-		setTimeout(()=>this.requestState({
-			...opts,
-			showLoading: false,
-		}), 0);
+		// 这一拍空隙里若已有别的请求先发出去:requestState 照排队规则裁决(整场不被窄请求顶掉、两种窄请求并成一次整场)
+		// 句柄留着:离散大跳 / 卸载时作废(那时这笔是旧的)
+		this.pendingFlushTimer = setTimeout(()=>{
+			this.pendingFlushTimer = null;
+			this.requestState({
+				...opts,
+				showLoading: false,
+			});
+		}, 0);
 	},
 
 	// 场景此刻该投影到的时刻:播放中 = 帧循环最新一帧的时刻(state.time 每 120ms 才跟一次,落后 ≤120ms×速率;

@@ -101,7 +101,7 @@ function cascadeWinner(prop, targetClass, ancestorClasses){
 
 describe('窄栏文字 / 内容可达 · 源码闸', ()=>{
 	test('① 三式右栏卡身不滚时内层内容区接手滚动(规则同为 !important 且严格更具体)', ()=>{
-		const rules = parseLess(read('layouts/app/22-tail-fixes.less'));
+		const rules = parseLess(readAppSection('22-tail-fixes.less'));
 		const find = (re)=>rules.find((r)=>r.sel.some((s)=>re.test(s)));
 		const body = find(/\.ant-card\.horosa-sanshi-subtabs-card > \.ant-card-body$/);
 		const tabs = find(/\.ant-card\.horosa-sanshi-subtabs-card > \.ant-card-body > \.horosa-sanshi-liureng-tabs$/);

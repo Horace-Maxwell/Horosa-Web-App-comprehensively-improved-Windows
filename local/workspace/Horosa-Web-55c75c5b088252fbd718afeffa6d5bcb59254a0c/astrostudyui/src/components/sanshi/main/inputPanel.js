@@ -457,10 +457,10 @@ class SanShiInputPanel extends Component{
 								<Option value={1}>开启</Option>
 							</Select>
 						</label>
-						{/* 流派六轴与独立太乙页同(三式同步):始击坐标同样标「存疑·待源」 */}
-						{[['jishen', '计神方向'], ['wenchang', '文昌重留'], ['keJianChen', '客算间辰'], ['sanji', '三基起宫'], ['youshen', '游神方向'], ['shijiCoord', '始击坐标']].map(([k, label])=>(
+						{/* 流派五轴与独立太乙页同(三式同步) */}
+						{[['jishen', '计神方向'], ['wenchang', '文昌重留'], ['keJianChen', '客算间辰'], ['sanji', '三基起宫'], ['youshen', '游神方向']].map(([k, label])=>(
 							<label className="horosa-sanshi-select-field" key={`ty-school-${k}`}>
-								<span>{label}{k === 'shijiCoord' ? <span style={{ marginLeft: 4, fontSize: 10, padding: '0 4px', borderRadius: 6, border: '1px solid var(--horosa-danger, #c0563a)', color: 'var(--horosa-danger, #c0563a)' }} title="始击坐标系二式未核实,实验开关;默认仍从盘,勿据以论断">存疑·待源</span> : null}</span>
+								<span>{label}</span>
 								<Select size="small" dropdownMatchSelectWidth={false} value={(opt.taiyiSchool || {})[k] || 'default'} onChange={(v)=>this.props.onOptionChange('taiyiSchool', { ...normalizeTaiyiSchool(opt.taiyiSchool), [k]: v }, { subKey: k })}>
 									{TAIYI_SCHOOL_OPTIONS[k].map((it)=><Option key={it.value} value={it.value}>{it.label}</Option>)}
 								</Select>

@@ -47,6 +47,20 @@ ENGINES = {
         "def f(y,mo,d,h,mi):\n"
         "    g=W.gangzhi(y,mo,d,h,mi); print(g[1]+'|'+g[0])\n",
     ),
+    # 奇门 / 金口诀取柱(此前漏在本表外;1900 年以前的月柱与其余各家同走共享件 kin_year_domain.sun_year_month)
+    "kinqimen": (
+        os.path.join(HERE, "kinqimen"),
+        "import jieqi as J\n"
+        "def f(y,mo,d,h,mi):\n"
+        "    g=J.gangzhi(y,mo,d,h,mi); print(g[1]+'|'+g[0])\n",
+    ),
+    # 金口诀服务的活体是包内 jinkoujue_api(平铺的 kinjinkou/jieqi.py 只给演示页用)
+    "kinjinkou": (
+        os.path.join(HERE, "kinjinkou"),
+        "from kinjinkou.jinkoujue import jinkoujue_api as J\n"
+        "def f(y,mo,d,h,mi):\n"
+        "    g=J.gangzhi1(y,mo,d,h,mi); print(g['月柱']+'|'+g['年柱'])\n",
+    ),
     "shenyishu": (
         os.path.join(HERE, "shenyishu"),
         "import shenyishu as S\n"
@@ -73,6 +87,22 @@ CASES = [
     (2005, 5, 5, 17, 53, "辛巳", None),
     (2025, 12, 7, 5, 4,  "丁亥", None),   # 大雪 05:04:19:05:04 仍丁亥
     (2025, 12, 7, 5, 5,  "戊子", None),
+    # 1900 年以前:月柱按「节」不按农历月(旧写法按农历月,约两成日子错一个月,还会配出不可能的年月组合)
+    (1850, 2, 8, 12, 0,  "戊寅", "庚戌"),  # 立春后、春节前(农历腊月):旧作己丑,与庚戌年配不上
+    (1682, 9, 4, 12, 0,  "戊申", "壬戌"),  # 白露前、农历已入八月:旧作己酉
+    (1785, 6, 10, 12, 0, "壬午", "乙巳"),  # 芒种后、农历仍是五月初前后:与节气月一致
+    # 1900 年以前、交节当天交节之前(交节在傍晚):不能按 sxtwl 日级整天算新月
+    (1600, 8, 7, 12, 0,  "癸未", "庚子"),  # 立秋 1600-08-07 20:28 之前 → 仍癸未
+    # sxtwl 偶把交节前一整天也算进新月(交节刚过午夜)
+    (1917, 12, 7, 12, 0, "辛亥", "丁巳"),  # 大雪 1917-12-08 00:00:59 之前 → 仍辛亥(旧作壬子)
+    (1917, 12, 8, 0, 0,  "辛亥", "丁巳"),  # 交节那一分钟之前 → 仍辛亥
+    (1917, 12, 8, 0, 2,  "壬子", "丁巳"),
+    (1927, 9, 8, 12, 0,  "戊申", "丁卯"),  # 白露 1927-09-09 00:05 之前 → 仍戊申(旧作己酉)
+    (1927, 9, 8, 23, 30, "戊申", "丁卯"),  # 前夜晚子时:日柱可进位次日,年月柱按钟面时刻
+    (1927, 9, 9, 0, 6,   "己酉", "丁卯"),
+    # 再前一天晚上 23 点:23 点换日的引擎取的是交节前一天的柱(历法库已算进新月),年月柱仍按钟面时刻
+    (1917, 12, 6, 23, 30, "辛亥", "丁巳"),
+    (1927, 9, 7, 23, 30, "戊申", "丁卯"),
 ]
 
 
@@ -81,7 +111,11 @@ def run_engine(label, cwd, snippet):
         f"f({y},{mo},{d},{h},{mi})\n" for (y, mo, d, h, mi, _, _) in CASES
     )
     env = dict(os.environ)
-    env["PYTHONPATH"] = HERE + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")   # 共享件 kin_year_domain 在 vendor 根
+    # 共享件 kin_year_domain 在 vendor 根;它在域外 / 1900 年以前要用星历(flatlib)与民用历(astrostudy.civil_calendar),
+    # 与计算服务的路径同一组(astropy : flatlib-ctrad2 : vendor),此前只放 vendor 根,太乙 / 神易数子进程导入即失败
+    web = os.path.dirname(HERE)
+    paths = [HERE, os.path.join(web, "astropy"), os.path.join(web, "flatlib-ctrad2")]
+    env["PYTHONPATH"] = os.pathsep.join(paths + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     out = subprocess.check_output(
         [sys.executable, "-c", snippet + calls], cwd=cwd, text=True, stderr=subprocess.STDOUT, env=env
     )

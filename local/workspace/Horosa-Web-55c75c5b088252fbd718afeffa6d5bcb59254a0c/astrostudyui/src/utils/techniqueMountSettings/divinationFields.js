@@ -2,7 +2,7 @@
 // 从 techniqueMountSettings.js 按职责拆出(门面保留原导入路径与对外导出;读源码的检查读「子模块 + 门面」全集,见 scripts/source-sets.json)。
 import { PAIPAN_OPTIONS as QIMEN_PAIPAN_OPTIONS, TUIYAN_VIEW_OPTIONS as QIMEN_TUIYAN_VIEW_OPTIONS, TUIYAN_GONG_OPTIONS as QIMEN_TUIYAN_GONG_OPTIONS, QIJU_METHOD_SHIJIA_OPTIONS as QIMEN_QIJU_METHOD_SHIJIA_OPTIONS, qijuMethodOptionsFor, qijuMethodSelectValue, SCHOOL_OPTIONS as QIMEN_SCHOOL_OPTIONS, ZHIRUN_LEAP_OPTIONS as QIMEN_ZHIRUN_LEAP_OPTIONS, qijuMethodUsesJieqiFa, ZHISHI_OPTIONS as QIMEN_ZHISHI_OPTIONS, YUEJIA_QIJU_OPTIONS as QIMEN_YUEJIA_QIJU_OPTIONS, KONG_MODE_OPTIONS as QIMEN_KONG_MODE_OPTIONS, MA_MODE_OPTIONS as QIMEN_MA_MODE_OPTIONS, CHART_CATEGORY_OPTIONS as QIMEN_CHART_CATEGORY_OPTIONS, SEX_OPTIONS as QIMEN_SEX_OPTIONS, YIXING_OPTIONS as QIMEN_YIXING_OPTIONS, GODS_PRESET_OPTIONS as QIMEN_GODS_PRESET_OPTIONS, godsPresetApplies as qimenGodsPresetApplies, ANGAN_MODE_OPTIONS as QIMEN_ANGAN_MODE_OPTIONS, JIGONG_MODE_OPTIONS as QIMEN_JIGONG_MODE_OPTIONS, FEI_MEN_ZHONG_CAN_LABELS as QIMEN_FEI_MEN_ZHONG_CAN_LABELS, mixLayerDefaultLabel as qimenMixLayerDefaultLabel, MIX_LAYER_LABELS as QIMEN_MIX_LAYER_LABELS, SHIFT_ZHIFU_OPTIONS as QIMEN_SHIFT_ZHIFU_OPTIONS, YEARJIA_JU_OPTIONS as QIMEN_YEARJIA_JU_OPTIONS, DAYJIA_JU_OPTIONS as QIMEN_DAYJIA_JU_OPTIONS, KEJIA_FENDUN_OPTIONS as QIMEN_KEJIA_FENDUN_OPTIONS, JINHAN_MENPAI_OPTIONS as QIMEN_JINHAN_MENPAI_OPTIONS } from '../../components/dunjia/DunJiaCalc';
 import { STYLE_OPTIONS as TAIYI_STYLE_OPTIONS, METHOD_OPTIONS as TAIYI_METHOD_OPTIONS, TIME_BASIS_OPTIONS as TAIYI_TIME_BASIS_OPTIONS, GAME_THEORY_OPTIONS as TAIYI_GAME_THEORY_OPTIONS } from '../../components/taiyi/TaiYiCalc';
-// 太乙流派六轴(纯 core 叶子;regenerateTaiyiSnapshot 组装 school_* → applyTaiyiSchool 几何重算)。
+// 太乙流派五轴(纯 core 叶子;regenerateTaiyiSnapshot 组装 school_* → applyTaiyiSchool 几何重算)。
 import { TAIYI_SCHOOL_OPTIONS } from '../../components/taiyi/core/taiyiSchool';
 // 六壬占事类型(叶子数据;builder [占断向导] 段消费)。
 import { ZHANDUAN_CATEGORIES } from '../../components/liureng/LRZhanDuanDoc';
@@ -20,6 +20,9 @@ import { ELECTION_PARAM_SPEC } from '../../divination/election/electionParams';
 import { SIGN_ORDER, SIGNS } from '../../divination/data/signs';
 import { ASC_RA_MODE_DEFAULT, ASC_RA_MODE_OPTIONS } from '../ascRaMode';
 import { ON_OFF, TIME_FIELDS, dayBoundaryLabelled, DAY_BOUNDARY_FIELDS, DIZHI_12, HSYS_OPTIONS, ZODIACAL_OPTIONS, TIME_ALG_OPTIONS } from './fieldAtoms';
+
+// 太乙流派现行五轴(齿轮字段与存档摊平共用这一份)
+const TAIYI_SCHOOL_AXES_FLAT = ['jishen', 'wenchang', 'keJianChen', 'sanji', 'youshen'];
 
 // 金口诀合占(所问类别/问事时段):JinKouCalc 处在与 aiAnalysisContext 的循环导入链上,
 // 以 aiAnalysisContext 为入口时其常量在本模块 init 期为 undefined(文件头同款告诫)→
@@ -226,11 +229,11 @@ export const TAIYI_FIELDS = [
 		{ value: '男', label: '男' },
 		{ value: '女', label: '女' },
 	] },
-	// 流派六轴(计神方向/文昌重留/客算间辰/三基起宫/游神方向/始击坐标):regenerateTaiyiSnapshot 组装
+	// 流派五轴(计神方向/文昌重留/客算间辰/三基起宫/游神方向;始击坐标实验开关已撤,始击恒按原书推):regenerateTaiyiSnapshot 组装
 	// school_* → applyTaiyiSchool 起盘后几何重算主客算/神煞 —— 后端已通,曾只差齿轮。默认 default=从盘零回归。
-	...['jishen', 'wenchang', 'keJianChen', 'sanji', 'youshen', 'shijiCoord'].map((ax)=>({
+	...TAIYI_SCHOOL_AXES_FLAT.map((ax)=>({
 		name: 'school_' + ax,
-		label: '流派·' + ({ jishen: '计神方向', wenchang: '文昌重留', keJianChen: '客算间辰', sanji: '三基起宫', youshen: '游神方向', shijiCoord: '始击坐标' })[ax],
+		label: '流派·' + ({ jishen: '计神方向', wenchang: '文昌重留', keJianChen: '客算间辰', sanji: '三基起宫', youshen: '游神方向' })[ax],
 		type: 'select', default: 'default', group: '流派', showWhen: taiyiNotLife,
 		options: (TAIYI_SCHOOL_OPTIONS[ax] || []).map((o)=>({ value: o.value, label: o.label })),
 	})),
@@ -681,7 +684,7 @@ export function flattenLiuyaoStored(payload){
 }
 
 // payload.options 打底 + 顶层扁平键覆盖(kentang 报数法四技法通用)。
-// 太乙流派六轴:存档是对象(独立太乙 options.school / 三式合一 options.taiyiSchool),齿轮是平铺键(school_* / taiyiSchool_*);
+// 太乙流派五轴:存档是对象(独立太乙 options.school / 三式合一 options.taiyiSchool),齿轮是平铺键(school_* / taiyiSchool_*);
 // 基线把对象摊平成齿轮键 —— 此前按平铺键取 → 存了非默认流派的事盘抽屉显示「默认」,拨回默认被剪掉(重算仍按存档流派)。
 export function flattenTaiyiSchoolStored(payload, objKey, prefix){
 	const p = payload && typeof payload === 'object' ? payload : {};
@@ -689,7 +692,8 @@ export function flattenTaiyiSchoolStored(payload, objKey, prefix){
 	const out = { ...oo };
 	const sch = oo[objKey];
 	if(sch && typeof sch === 'object'){
-		Object.keys(sch).forEach((k)=>{ if(out[prefix + k] === undefined){ out[prefix + k] = sch[k]; } });
+		// 只摊现行五轴(旧存案里已撤的始击坐标等不摊成齿轮键)
+		Object.keys(sch).filter((k)=>TAIYI_SCHOOL_AXES_FLAT.indexOf(k) >= 0).forEach((k)=>{ if(out[prefix + k] === undefined){ out[prefix + k] = sch[k]; } });
 	}
 	return out;
 }

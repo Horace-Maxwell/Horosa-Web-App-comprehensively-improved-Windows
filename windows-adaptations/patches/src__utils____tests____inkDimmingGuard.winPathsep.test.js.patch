@@ -1,8 +1,8 @@
 diff --git a/astrostudyui/src/utils/__tests__/inkDimmingGuard.test.js b/astrostudyui/src/utils/__tests__/inkDimmingGuard.test.js
-index e6f5332d..90477ac7 100644
+index 1c318174..4f7c2bb8 100644
 --- a/astrostudyui/src/utils/__tests__/inkDimmingGuard.test.js
 +++ b/astrostudyui/src/utils/__tests__/inkDimmingGuard.test.js
-@@ -249,7 +249,10 @@ const FILES = walk(SRC, []);
+@@ -251,7 +251,10 @@ const FILES = walk(SRC, []);
  function allHits(){
  	const out = [];
  	FILES.forEach((f)=>{

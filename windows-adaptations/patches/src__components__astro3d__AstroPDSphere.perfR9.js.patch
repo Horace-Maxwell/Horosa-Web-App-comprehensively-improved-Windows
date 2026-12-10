@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/astro3d/AstroPDSphere.js b/astrostudyui/src/components/astro3d/AstroPDSphere.js
-index a89ef1e2..49273225 100644
+index d9416d02..ca50b23f 100644
 --- a/astrostudyui/src/components/astro3d/AstroPDSphere.js
 +++ b/astrostudyui/src/components/astro3d/AstroPDSphere.js
 @@ -183,6 +183,35 @@ function computeReqKey(req){

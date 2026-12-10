@@ -5,6 +5,7 @@ import { GUICE_OPTION_META } from '../../components/guice/guiceSchools';
 import * as AstroConst from '../../constants/AstroConst';
 import { SUPPORTED_PD_METHODS, PD_METHOD_LABELS, SUPPORTED_PD_TIME_KEYS, PD_TIME_KEY_LABELS } from '../primaryDirectionSync';
 import { defaultAfter23NewDay, defaultLateZiHourUseNextDay } from '../dayBoundary';
+import { lateZiFollowsGlobalPillars } from '../../components/ziwei/ziweiOptions';
 
 export const transformPageSetting = (k)=>{ try{ return TRANSFORM_PAGE_SETTINGS.load()[k]; }catch(e){ return undefined; } };
 
@@ -81,10 +82,10 @@ const TIME_ALG_WITH_MEAN_OPTIONS = [{ value: 0, label: '真太阳时' }, { value
 export const TIME_FIELDS_WITH_MEAN = TIME_FIELDS.map((f)=>(f.name === 'timeAlg' ? { ...f, options: TIME_ALG_WITH_MEAN_OPTIONS, normalize: (v)=>Number(v) } : f));
 
 // 紫微只认真太阳时 / 直接时间(构造器把平太阳时当真太阳时算):存了 3 的盘显示为真太阳时 = 实际所用口径
-// 日界 / 晚子时两键只在紫微「晚子时 = 跟随全局」时起作用(具体方案自带这两项,双盘两张各自钉死;ZiweiCalc 同判)
+// 日界 / 晚子时两键只在紫微晚子时「柱随全局」的档(跟随全局 / 照《全书》)起作用(具体方案自带这两项,双盘两张各自钉死;ZiweiCalc 同一判据)
 export const ZIWEI_TIME_FIELDS = TIME_FIELDS.map((f)=>{
 	if(f.name === 'timeAlg'){ return { ...f, normalize: (v)=>(Number(v) === 1 ? 1 : 0) }; }
-	return { ...f, showWhen: (d)=>!d || !d.lateZi || d.lateZi === 'global' };
+	return { ...f, showWhen: (d)=>!d || lateZiFollowsGlobalPillars(d.lateZi) };
 });
 
 // 紫微九个叠层开关:记录里存的是布尔(ziweiRecordSettings 写回),齿轮是 0/1 —— 不归一则抽屉显空、拨关再拨开被记成「已修改」并白算一次

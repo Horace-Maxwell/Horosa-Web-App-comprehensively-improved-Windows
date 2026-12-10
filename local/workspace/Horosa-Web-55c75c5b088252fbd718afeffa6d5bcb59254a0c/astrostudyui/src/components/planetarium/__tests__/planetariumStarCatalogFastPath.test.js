@@ -199,7 +199,7 @@ describe('接线(读源码)', ()=>{
 		const record = finish.indexOf('this._sceneDataSig = sig || null');
 		expect(record).toBeGreaterThan(-1);
 		expect(finish.indexOf('this.renderer.updateData(data, this.state.layers)', record)).toBeGreaterThan(record);
-		expect(fnBody(SRC, 'renderCachedState(data){')).toMatch(/this\._sceneDataSig = null/);
+		expect(fnBody(SRC, 'renderCachedState(data, onCommitted){')).toMatch(/this\._sceneDataSig = null/);
 	});
 
 	test('只换星表的三条前提都在判定里,且换完走与整场重建同一条重投影', ()=>{

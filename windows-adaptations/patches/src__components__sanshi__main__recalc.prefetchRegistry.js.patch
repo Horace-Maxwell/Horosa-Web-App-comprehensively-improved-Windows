@@ -1,8 +1,8 @@
 diff --git a/astrostudyui/src/components/sanshi/main/recalc.js b/astrostudyui/src/components/sanshi/main/recalc.js
-index 2da5afd2..f26563bb 100644
+index b379b50f..cf75d5a8 100644
 --- a/astrostudyui/src/components/sanshi/main/recalc.js
 +++ b/astrostudyui/src/components/sanshi/main/recalc.js
-@@ -16,6 +16,7 @@ import { normalizeTimeAlg, timeoutResolve, getFieldKey, getQimenOptionsKey, getC
+@@ -17,6 +17,7 @@ import { normalizeTimeAlg, timeoutResolve, getFieldKey, getQimenOptionsKey, getC
  import { pickSanshiLiurengCastOpts, buildSanshiLiuRengCastOverride, buildLiuRengLayout, buildLrNongli, buildKeData, buildSanChuan } from './liureng';
  import { buildOuterData } from './outerRing';
  import { buildSanShiUnitedSnapshotText } from './snapshot';
@@ -10,7 +10,7 @@ index 2da5afd2..f26563bb 100644
  
  export const recalcMethods = {
  	// 结掉队列里此刻全部的调用方(取消 / 卸载用);某一次重算只结它自己开跑时取走的那一批(settleRecalcResolvers)
-@@ -185,7 +186,8 @@ export const recalcMethods = {
+@@ -187,7 +188,8 @@ export const recalcMethods = {
  		}
  		// commitPatch:调用方要与盘结果【同帧】提交的 state 补丁(loading:false/
  		// displaySolarTime)。防抖窗内 payload 被覆盖时合并保留旧补丁(refined/seed 补算不带补丁,
@@ -20,7 +20,7 @@ index 2da5afd2..f26563bb 100644
  		this.pendingRecalcPayload = {
  			fields: flds,
  			nongli,
-@@ -466,6 +468,8 @@ export const recalcMethods = {
+@@ -477,6 +479,8 @@ export const recalcMethods = {
  		this.clearCastChartWait();
  		// 双提交合一:盘结果与调用方补丁(loading:false/displaySolarTime)同一次
  		// setState 落地 —— 旧形态先渲「新盘 + loading 还挂着」一帧再渲去转圈一帧,肉眼即闪帧。
@@ -29,7 +29,7 @@ index 2da5afd2..f26563bb 100644
  		this.setState({
  			nongli,
  			liureng,
-@@ -480,6 +484,11 @@ export const recalcMethods = {
+@@ -492,6 +496,11 @@ export const recalcMethods = {
  			sanChuan: lrBundle.sanChuan,
  			...(commitPatch || null),
  		}, ()=>{
@@ -41,7 +41,7 @@ index 2da5afd2..f26563bb 100644
  			this.scheduleSnapshotSave(snapshotPayload, snapshotMeta);
  		});
  		return true;
-@@ -556,7 +565,7 @@ export const recalcMethods = {
+@@ -568,7 +577,7 @@ export const recalcMethods = {
  				const precisePromise = fetchPreciseNongli(params);
  				// 本地缓存条目可能是旧版本落下的(缺随日界进位的农历月日):补上同一份本地历法字段再用,与奇门页同口径
  				const cachedNongli = completeNongliLocalFields(getNongliLocalCache(params), params);
@@ -50,7 +50,7 @@ index 2da5afd2..f26563bb 100644
  				let usedFallback = false;
  				if(!nongli){
  					if((missingSeed || force) && !this.state.loading){
-@@ -640,8 +649,19 @@ export const recalcMethods = {
+@@ -652,8 +661,19 @@ export const recalcMethods = {
  									this.setState({ displaySolarTime: nextDisplaySolarTime });
  								}
  							}).catch(()=>null);

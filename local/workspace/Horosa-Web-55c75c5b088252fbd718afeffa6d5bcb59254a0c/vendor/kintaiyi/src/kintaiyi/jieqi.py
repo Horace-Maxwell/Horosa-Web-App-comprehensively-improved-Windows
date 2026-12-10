@@ -29,6 +29,12 @@ di_zhi = '子丑寅卯辰巳午未申酉戌亥'
 # (@lru_cache/_JIAZI_SEQ);kinjinkou 平铺 jieqi.py 与 kinastro/astro/sanshi/kinliuren*.py
 # 是服务死代码(import 图核实,只被 streamlit app 引用)。
 import os as _os
+
+
+def _hour_of(dd):
+    """ephem.Date 回转成时分会差一丝(如 11:00 回成 10:59:59.999999,公元 1720 年以前、2079 年以后常见),
+    直接取 dd[3] 会在奇数整点(时辰交界)错成上一个时辰。这里的入参本是整点,取最近的整时。"""
+    return int(round(dd[3] + dd[4] / 60.0 + dd[5] / 3600.0)) % 24
 _KIN_CONST_ON = _os.environ.get('HOROSA_KIN_JIAZI_CONST', '1').lower() not in ('0', 'false', 'no', 'off')
 _JIAZI_CONST = ["{}{}".format(tian_gan[x % len(tian_gan)], di_zhi[x % len(di_zhi)]) for x in range(60)]
 _KE_JIAZI_CACHE = {}
@@ -50,6 +56,12 @@ def new_list(olist, o):
     res1 = olist[a:] + olist[:a]
     return res1
 #%% 節氣計算
+def _sx_year(y):
+    """sxtwl 的 JD2DD 年份是天文纪年(0 = 公元前 1 年);民用历时刻要历史纪年(无 0 年)。
+    公元 1 年 1 月上旬往前找节气会落到公元前 1 年,此前标成 0000 年直接报错。"""
+    return y if y > 0 else y - 1
+
+
 def _civil_moment(year, month, day, hour=0, minute=0, second=0):
     """民用历时刻(sxtwl 收发的是民用历标签:1582 以前儒略历)。stdlib datetime 是外推格里历,1500-02-29 抛错。
     交节时刻带秒(秒向下取整);起课时刻只到分,秒为 0。"""
@@ -75,7 +87,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
             "時": int(t.h),
             "分": round(t.m),
             "節氣": jqmc[jq_index-1],
-            "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
+            "時間":_civil_moment(_sx_year(t.Y), t.M, t.D, int(t.h), round(t.m), int(t.s))
         }
     else:
         current_day = day
@@ -92,7 +104,7 @@ def get_jieqi_start_date(year, month, day, hour, minute):
                     "時": int(t.h),
                     "分": round(t.m),
                     "節氣": jqmc[jq_index-1],
-                    "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
+                    "時間":_civil_moment(_sx_year(t.Y), t.M, t.D, int(t.h), round(t.m), int(t.s))
                 }
             
 def get_before_jieqi_start_date(year, month, day, hour, minute):
@@ -110,7 +122,7 @@ def get_before_jieqi_start_date(year, month, day, hour, minute):
                 "時": int(t.h),
                 "分": round(t.m),
                 "節氣": jqmc[jq_index-1],
-                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
+                "時間":_civil_moment(_sx_year(t.Y), t.M, t.D, int(t.h), round(t.m), int(t.s))
             }
         current_day = current_day.before(1)
 
@@ -129,12 +141,12 @@ def get_next_jieqi_start_date(year, month, day, hour, minute):
                 "時": int(t.h),
                 "分": round(t.m),
                 "節氣": jqmc[jq_index-1],
-                "時間":_civil_moment(t.Y, t.M, t.D, int(t.h), round(t.m), int(t.s))
+                "時間":_civil_moment(_sx_year(t.Y), t.M, t.D, int(t.h), round(t.m), int(t.s))
             }
         current_day = current_day.after(1)
 
 
-def jq(year, month, day, hour, minute):
+def _jq_impl(year, month, day, hour, minute):
     if year < 1 or year > 9999:
         # 全年份域回退:swe 太阳视黄经直映射节气名(与主链定气口径一致;域内原路径零变)
         from kin_year_domain import solar_term_name
@@ -255,6 +267,44 @@ def _get_after23():
 def _get_hour_gan_next():
     return getattr(_TLS, 'hour_gan_next', 1)
 
+# 一次起盘的时刻上下文(webtaiyisrv 每请求设定、用完清掉;只对起盘那一刻生效,引擎里别的时刻照常算):
+#   key     —— 起盘时刻(年, 月, 日, 时, 分),即直接时间或真太阳时;
+#   jie     —— 同一绝对时刻折成北京时间的(年, 月, 日, 时, 分)。节气时刻都按北京时间编算:出生地不在东八区、
+#              或时间基准是真太阳时时,拿起盘时刻直接比交节会差出时差,当前节气(阴阳遁、八宫旺衰、节后天数)判错;
+#   pillars —— 页面显示的四柱(年, 月, 日, 时)。给了就以它为准:局数、计神、年月日时计与盘上四柱同源
+#              (四柱按出生地时区与所选时间基准排,交节按绝对时刻,与八字同一口径)。
+def set_moment_context(key=None, jie=None, pillars=None):
+    if not key:
+        _TLS.moment = None
+        return
+    _TLS.moment = {
+        'key': tuple(int(v) for v in key),
+        'jie': tuple(int(v) for v in jie) if jie else None,
+        'pillars': list(pillars) if pillars else None,
+    }
+
+def clear_moment_context():
+    _TLS.moment = None
+
+def _moment_ctx(year, month, day, hour, minute):
+    ctx = getattr(_TLS, 'moment', None)
+    if ctx and ctx['key'] == (year, month, day, hour, minute):
+        return ctx
+    return None
+
+def _jie_moment(year, month, day, hour, minute):
+    ctx = _moment_ctx(year, month, day, hour, minute)
+    return ctx['jie'] if ctx and ctx['jie'] else (year, month, day, hour, minute)
+
+def jq(year, month, day, hour, minute):
+    return _jq_impl(*_jie_moment(year, month, day, hour, minute))
+
+def jq_count_days(year, month, day, hour, minute):
+    return _jq_count_days_impl(*_jie_moment(year, month, day, hour, minute))
+
+def distancejq(year, month, day, hour, minute, jq):
+    return _distancejq_impl(*_jie_moment(year, month, day, hour, minute), jq)
+
 def _cdate_for_day_taiyi(year, month, day, hour):
     """日柱 cdate:仅 hour==23 且 after23=1 时进位次日。"""
     after23 = _get_after23()
@@ -318,15 +368,21 @@ def gangzhi1(year, month, day, hour, minute):
             di_zhi[cdate.getMonthGZ().dz]), "{}{}".format(
                 tian_gan[cdate.getDayGZ().tg],
                 di_zhi[cdate.getDayGZ().dz]), "{}{}".format(
-                    tian_gan[cdate.getHourGZ(dd[3]).tg],
-                    di_zhi[cdate.getHourGZ(dd[3]).dz])
+                    tian_gan[cdate.getHourGZ(_hour_of(dd)).tg],
+                    di_zhi[cdate.getHourGZ(_hour_of(dd)).dz])
     _h_override = _hour_stem_override_taiyi(year, month, day, hour, cdate)
     if _h_override is not None:
         hTG = _h_override
     if year < 1900:
-        mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
+        # sxtwl 1900 年以前的日级月柱与交节日对不上;旧写法按农历月取月柱(约两成日子错一个月、与年柱口径不合)。
+        # 改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(各 kin 引擎同一共享件)
+        from kin_year_domain import sun_year_month as _sun_ym
+        yTG, mTG1 = _sun_ym(year, month, day, hour, minute)
     else:
         mTG1 = mTG
+        # sxtwl 日级月柱在交节前后偏一天(交节当天整天 / 偶尔交节前一整天已算新月):按钟面时刻对精确交节校正(共享件单源)
+        from kin_year_domain import jie_eve_fix as _jie_eve
+        yTG, mTG1 = _jie_eve(year, month, day, hour, minute, yTG, mTG1)
     if _h_override is not None:
         hTG1 = hTG  # v2.2.1: lateZi 直接生效到 hTG1
     else:
@@ -354,15 +410,21 @@ def gangzhi(year, month, day, hour, minute):
             di_zhi[cdate.getMonthGZ().dz]), "{}{}".format(
                 tian_gan[cdate.getDayGZ().tg],
                 di_zhi[cdate.getDayGZ().dz]), "{}{}".format(
-                    tian_gan[cdate.getHourGZ(dd[3]).tg],
-                    di_zhi[cdate.getHourGZ(dd[3]).dz])
+                    tian_gan[cdate.getHourGZ(_hour_of(dd)).tg],
+                    di_zhi[cdate.getHourGZ(_hour_of(dd)).dz])
     _h_override = _hour_stem_override_taiyi(year, month, day, hour, cdate)
     if _h_override is not None:
         hTG = _h_override
     if year < 1900:
-        mTG1 = find_lunar_month(yTG).get(lunar_date_d(year, month, day).get("月"))
+        # sxtwl 1900 年以前的日级月柱与交节日对不上;旧写法按农历月取月柱(约两成日子错一个月、与年柱口径不合)。
+        # 改由钟面那一刻的太阳视黄经定节气月、立春兼定年柱(各 kin 引擎同一共享件)
+        from kin_year_domain import sun_year_month as _sun_ym
+        yTG, mTG1 = _sun_ym(year, month, day, hour, minute)
     else:
         mTG1 = mTG
+        # sxtwl 日级月柱在交节前后偏一天(交节当天整天 / 偶尔交节前一整天已算新月):按钟面时刻对精确交节校正(共享件单源)
+        from kin_year_domain import jie_eve_fix as _jie_eve
+        yTG, mTG1 = _jie_eve(year, month, day, hour, minute, yTG, mTG1)
     if _h_override is not None:
         hTG1 = hTG  # v2.2.1: lateZi 直接生效到 hTG1
     else:
@@ -450,7 +512,7 @@ def gong_wangzhuai(j_q):
 def xzdistance(year, month, day, hour):
     return int(find_jq_date(year, month, day, hour, "夏至") -  Date("{}/{}/{} {}:00:00.00".format(str(year).zfill(4), str(month).zfill(2), str(day).zfill(2), str(hour).zfill(2))))
 
-def distancejq(year, month, day, hour, minute, jq):
+def _distancejq_impl(year, month, day, hour, minute, jq):
     """距【当前所在节气】起始的天数(0 ~ 约 15)。
 
     旧实现:`Date(now) - find_jq_date(year-1, month, day, hour, minute, jq)`。
@@ -484,7 +546,7 @@ def distancejq(year, month, day, hour, minute, jq):
     back = Date(float(now) - 30).tuple()
     return int(now - find_jq_date(int(back[0]), int(back[1]), int(back[2]), int(back[3]), int(back[4]), jq))
 
-def jq_count_days(year, month, day, hour, minute):#从当前时间开始连续输出未来n个节气的时间
+def _jq_count_days_impl(year, month, day, hour, minute):#从当前时间开始连续输出未来n个节气的时间
     #current =  datetime.strptime("{}/{}/{} {}:{}:00".format(str(year).zfill(4), str(month).zfill(2), str(day).zfill(2),str(hour).zfill(2), str(minute).zfill(2)), '%Y/%m/%d %H:%M:%S')
     current = Date("{}/{}/{} {}:{}:00".format(str(year).zfill(4), str(month).zfill(2), str(day).zfill(2),str(hour).zfill(2), str(minute).zfill(2)))
     jd = change(year, month, day, hour, minute)

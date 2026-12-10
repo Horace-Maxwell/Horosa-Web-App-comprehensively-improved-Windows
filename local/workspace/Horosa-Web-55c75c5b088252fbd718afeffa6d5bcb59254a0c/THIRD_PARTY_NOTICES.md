@@ -162,6 +162,14 @@ No GPL-licensed source from Stellarium is incorporated; this notice is provided 
 - License: SIL Open Font License, Version 1.1 (OFL-1.1)
 - Use in Horosa: two size-reduced subsets with identical coverage (GB2312 + Traditional + Korean hanzi/hangul + common symbols, plus the rarer characters that occur in the bundled classical texts and reference data) are embedded into locally generated AI-export PDFs so that Chinese text is selectable and searchable — `public/fonts/HorosaCJK-subset.ttf` (Regular) and `public/fonts/HorosaCJK-Bold-subset.ttf` (Bold, used for emphasised runs). The OFL permits bundling, embedding and modification; both are produced with glyph subsetting and a CFF→TrueType (glyf) outline conversion (cubic→quadratic) required for correct PDF embedding via pdf-lib. The Bold subset is reproducible via `Horosa-Web/astrostudyui/scripts/build_cjk_bold_subset.py`.
 
+## Jigmo (bundled subset)
+
+- Project: Jigmo — a font covering the CJK Unified Ideographs extension blocks
+- Website: https://kamichikoichi.github.io/jigmo/
+- Glyph source: GlyphWiki (https://glyphwiki.org/)
+- License: CC0 1.0 Universal (public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/)
+- Use in Horosa: a small subset containing only the rare characters (CJK Extension B and later) that actually occur in the bundled classical texts and reference data is shipped as `Horosa-Web/astrostudyui/src/assets/horosa-rare-cjk.woff2`, renamed to the family "HorosaRareCJK" so it never collides with an installed copy of Jigmo. It is placed in the interface font stacks (restricted by `unicode-range` to those code points), so such characters display as themselves on machines whose system fonts lack them. The subset is reproducible via `Horosa-Web/astrostudyui/scripts/build-rare-font.py`.
+
 ## Classical texts in the 典籍 library (Kanseki Repository, Chinese Wikisource, Wikimedia Commons)
 
 - Sources: Kanseki Repository / 漢籍リポジトリ (https://www.kanripo.org/, https://github.com/kanripo) and Chinese Wikisource / 中文维基文库 (https://zh.wikisource.org/).

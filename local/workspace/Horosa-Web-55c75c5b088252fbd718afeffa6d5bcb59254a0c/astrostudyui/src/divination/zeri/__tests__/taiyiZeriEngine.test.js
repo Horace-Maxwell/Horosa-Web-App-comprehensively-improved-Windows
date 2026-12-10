@@ -52,10 +52,12 @@ describe('注册表契约+锚盘正反双判', ()=>{
 		expect(ev('youshen_gong', { who: 'wufuNum', values: ['9'] }).pass).toBe(false);
 		expect(ev('youshen_gong', { who: 'bigyoNum', values: ['4'] }).pass).toBe(true);
 		expect(ev('youshen_gong', { who: 'smyoNum', values: ['3'] }).pass).toBe(true);
-		// 格局:锚1 净局(computeGeju=[]);without 全集=真、with 全集=假
+		// 格局:锚1 只有客大将午冲太乙子 = 格(客方冲太乙);其余八类皆无
 		const ALLK = ['yan', 'po', 'guan', 'qiu', 'ge', 'dui', 'ti', 'xie', 'ji'];
-		expect(ev('geju_kind', { values: ALLK, mode: 'with' }).pass).toBe(false);
-		expect(ev('geju_kind', { values: ALLK, mode: 'without' }).pass).toBe(true);
+		expect(ev('geju_kind', { values: ['ge'], mode: 'with' }).pass).toBe(true);
+		expect(ev('geju_kind', { values: ALLK.filter((k)=>k !== 'ge'), mode: 'with' }).pass).toBe(false);
+		expect(ev('geju_kind', { values: ALLK.filter((k)=>k !== 'ge'), mode: 'without' }).pass).toBe(true);
+		expect(ev('geju_kind', { values: ALLK, mode: 'without' }).pass).toBe(false);
 		// 胜负:锚1 主算25>客算2=主胜(computeVictory 同函数)
 		expect(ev('victory_side', { value: 'home' }).pass).toBe(true);
 	});
@@ -140,10 +142,19 @@ describe('注册表契约+锚盘正反双判', ()=>{
 	});
 
 	it('🔴 锚2/锚4 格局与关系类真判(po 格·主将同太乙·文昌邻太乙)', ()=>{
-		const p2 = computeTaiyiScanPan(GEO, { tn: 0 }, '2026-07-01', '09:30:00');	// 文昌巳邻太乙午
+		// 阴遁落宫与后端同一映射(太乙数 8 = 子);旧锚按「阴遁翻对宫」写成「太乙午」,已随补丁撤掉换锚。
+		const p2 = computeTaiyiScanPan(GEO, { tn: 0 }, '2026-07-01', '03:30:00');	// 阴遁三局:文昌辰邻太乙巽
+		expect(p2.taiyiPalace).toBe('巽');
 		expect(ev('geju_kind', { values: ['po'], mode: 'with' }, p2).pass).toBe(true);
 		expect(ev('geju_kind', { values: ['po'], mode: 'without' }, p2).pass).toBe(false);
 		expect(ev('wenchang_taiyi_rel', { who: 'skyeyes', rel: 'adjacent' }, p2).pass).toBe(true);
+		const p2b = computeTaiyiScanPan(GEO, { tn: 0 }, '2026-07-01', '09:30:00');	// 阴遁六局:太乙子、文昌巳不相邻;主参将乾在太乙后一宫 = 内宫迫
+		expect(p2b.taiyiPalace).toBe('子');
+		expect(ev('wenchang_taiyi_rel', { who: 'skyeyes', rel: 'adjacent' }, p2b).pass).toBe(false);
+		expect(ev('geju_kind', { values: ['po'], mode: 'with' }, p2b).pass).toBe(true);
+		expect(ev('geju_kind', { values: ['po'], mode: 'with' }).pass).toBe(false);	// 锚1 主将主参落中五、文昌巽不邻:无迫
+		// 前后一宫含正宫:始击落太乙后一正宫也算(旧判法只认相邻一位)
+		expect(ev('wenchang_taiyi_rel', { who: 'sf', rel: 'adjacent' }, { taiyiPalace: '子', sf: '乾' }).pass).toBe(true);
 		const p4 = computeTaiyiScanPan(GEO, { tn: 1 }, '2026-01-01', '12:30:00');	// 主将8=太乙数8
 		expect(ev('dajiang_same', { rel: 'zhu_taiyi_same' }, p4).pass).toBe(true);
 	});

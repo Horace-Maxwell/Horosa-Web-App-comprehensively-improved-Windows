@@ -244,6 +244,11 @@ export const rendererViewMethods = {
 			this.animateViewTransition(nextMode, nextCamera);
 			return;
 		}
+		// 不带动画直接切:还在跑的过渡动画先作废(不然它跑完会把相机切回它自己的目标)
+		if(this.viewTransition && this.viewTransition.cancel){
+			this.viewTransition.cancel();
+		}
+		this.viewTransition = null;
 		if(this.camera && this.camera.detachControl){
 			this.camera.detachControl(this.canvas);
 		}
@@ -257,6 +262,10 @@ export const rendererViewMethods = {
 			this.groundCamera.fov = 1.08;
 		}
 		this.setGroundElementsEnabled(nextMode === 'ground');
+		// 天空按新模式重画(外观看天球恒为暗背景、地表按昼夜),与带动画的切换同律;开场还没有数据时不画(由首帧数据画)
+		if(this.lastData){
+			this.updateSky(this.lastData);
+		}
 		this.applyLabelVisibility();
 		this.applyModeBoundVisibility();
 	},

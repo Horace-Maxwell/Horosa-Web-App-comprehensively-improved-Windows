@@ -150,19 +150,22 @@ public class BaZi {
 		this.nongli = map;
 	}
 
-	private void adjustJieqiInfo(List<Map<String, Object>> jieqilist) {
+	// 按纬度调整节气的天数(北半球 (纬度 - 35) × 2,南半球 (纬度 + 35) × 2;回归线以内、极圈以外不调)
+	private double jieqiShiftDays() {
 		if(!this.adjustJieqi) {
-			return;
+			return 0;
 		}
-		
 		double latdeg = PositionUtility.convertLatStrToDegree(this.lat);
 		if((latdeg < 23.5 && latdeg > -23.5) || (latdeg > 66.5 || latdeg < -66.5)) {
-			return;
+			return 0;
 		}
-		
-		double delta = (latdeg - 35) * 2;
-		if(latdeg < 0) {
-			delta = (latdeg + 35) * 2;
+		return latdeg < 0 ? (latdeg + 35) * 2 : (latdeg - 35) * 2;
+	}
+
+	private void adjustJieqiInfo(List<Map<String, Object>> jieqilist) {
+		double delta = this.jieqiShiftDays();
+		if(delta == 0) {
+			return;
 		}
 		for(Map<String, Object> jieqi : jieqilist) {
 			double jdn = ConvertUtility.getValueAsDouble(jieqi.get("jdn")) + delta;
@@ -182,6 +185,18 @@ public class BaZi {
 		int byLon = this.useZodicalLon ? 1 : 0;
 		Map<String, Object> jieqiinfo = BaZiHelper.getJieQiInfo(this.ad, this.birth, this.zone, this.lon, this.lat, useLocalMao, byLon);
 		List<Map<String, Object>> jieqi = (List<Map<String, Object>>) jieqiinfo.get("jieqi");
+		double shift = this.jieqiShiftDays();
+		if(shift != 0) {
+			// 节气整体挪 shift 天(最多 ±63 天):按生辰取的窗口(前后各约四节、六十天)挪过去后,生辰一侧会不够两节、定位报错,
+			// 远古 / 高纬时窗口里还找不到挪过的立春。改按「生辰 - shift」取窗口,挪回来正好包住生辰;太阳、月亮与时差仍按生辰取。
+			String windowBirth = JdnHelper.getDateFromJdn(DateTimeUtility.getDateNum(this.birth, this.zone) - shift, this.zone);
+			Map<String, Object> shifted = BaZiHelper.getJieQiInfo(windowBirth.startsWith("-") ? -1 : 1, windowBirth, this.zone, this.lon, this.lat, useLocalMao, byLon);
+			List<Map<String, Object>> list = new java.util.ArrayList<Map<String, Object>>();
+			for(Map<String, Object> m : (List<Map<String, Object>>) shifted.get("jieqi")) {
+				list.add(new HashMap<String, Object>(m));   // 复制一份再挪:窗口结果有缓存,不能改原件
+			}
+			jieqi = list;
+		}
 		this.adjustJieqiInfo(jieqi);
 
 		this.sunInfo = (Map<String, Object>) jieqiinfo.get("Sun");

@@ -497,7 +497,7 @@ export const rightPanelMethods = {
 									</Tabs>
 									);
 								})() : (
-									<div className="horosa-taiyi-empty">暂无太乙数据</div>
+									<div className="horosa-taiyi-empty">{this.state.taiyiUnavailable || '暂无太乙数据'}</div>
 								)}
 						</Card>
 						)}</FreezeSubTab>

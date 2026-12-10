@@ -1,10 +1,13 @@
 // 罕见字(CJK 扩展 B 及以后的码位)的文本回退。
-// 古籍原文里的这些字,多数系统字体没有字形,界面上会画成带纹方块。数据保持原字(存档 / 文本导出逐字保真);
+// 古籍原文里的这些字,多数系统字体没有字形,界面上会画成带纹方块。软件自带一款只收这些字的小字体(见 rareFontChars.js),
+// 收了的字在界面上照原字画;没收的(新数据里冒出来的)才走下面的探测与回退。数据保持原字(存档 / 文本导出逐字保真);
 // 只在「画出来」的地方回退:本机画得出就照原字;画不出时,有通行写法的换成通行写法,没有的写成拆字说明(〔左口右臬〕)。
 // PDF 导出的内嵌字体同样没有这些字,走同一张表(见 aiExportPdfVector.pdfSafeText)。
 //
 // 登记口径:parts = 拆字(左右 / 上下,部件按通行字写);same = 通行写法(字书注明同某字 / 某字异体时才填)。
 // 新数据里出现未登记的扩展 B 及以后的字 → rareChars.test.js 红(前端数据)/ test_rare_char_registry.py 红(太玄字典)。
+import { RARE_FONT_CHARS } from './rareFontChars';
+
 export const RARE_CHARS = {
 	// —— 太玄经(首辞 / 赞辞)——
 	'𠑩': { parts: '左亻右矍', same: '矍' },
@@ -40,6 +43,13 @@ export const RARE_CHARS = {
 	'𩔗': { same: '類' },
 	'𫎇': { same: '蒙' },
 	'𭭕': { same: '歡' },
+	// —— 典籍书库(通行的繁简转换表把它列为某字的异体;书库正文是繁体,回退写繁体)——
+	'𠞰': { same: '剿' },
+	'𡻕': { same: '歲' },
+	'𤨏': { same: '瑣' },
+	'𦍑': { same: '羌' },
+	'𦵏': { same: '葬' },
+	'𨽻': { same: '隸' },
 	// —— 类推简化字(通行写法即其繁体)——
 	'𫄨': { parts: '左纟右希', same: '絺' },
 	'𫓧': { parts: '左钅右夫', same: '鈇' },
@@ -81,6 +91,7 @@ function referenceCodePoints(cp){
 	if(k >= 0){ refs.push(BLOCK_ENDS[k], BLOCK_STARTS[k] + 1); }
 	return refs.filter((r, idx)=>r !== cp && refs.indexOf(r) === idx);
 }
+const BUNDLED = new Set(Array.from(RARE_FONT_CHARS));
 let _probeOverride = null;
 const _renderable = new Map();
 let _ctx;
@@ -114,8 +125,8 @@ export function setRareGlyphProbe(fn){
 	_renderable.clear();
 }
 
-// 画得出返回 true。量不了(没有画布:单测、无头环境)一律当画得出 —— 保持原字,不凭空改文本。
-export function canRenderRareChar(ch){
+// 本机系统字体画不画得出(画布上画字用的就是系统字体,画不到软件自带的那款)。量不了(没有画布:单测、无头环境)一律当画得出 —— 保持原字,不凭空改文本。
+function systemRenders(ch){
 	if(_renderable.has(ch)){ return _renderable.get(ch); }
 	let ok = true;
 	try{
@@ -139,12 +150,27 @@ export function canRenderRareChar(ch){
 	return ok;
 }
 
+// 界面(网页文字)上画得出返回 true:软件自带的罕见字字体收了的字一定画得出(界面字体栈都挂了它);其余看本机系统字体。
+// 测试注入了判定时以注入的为准。
+export function canRenderRareChar(ch){
+	if(!_probeOverride && BUNDLED.has(ch)){ return true; }
+	return systemRenders(ch);
+}
+
 // 显示用:本机画不出的登记字换成回退写法;其余原样。不含罕见字的文本零开销原样返回。
 export function rareSafeText(text){
 	if(text == null){ return text; }
 	const src = `${text}`;
 	if(!RARE_RE.test(src)){ return text; }
 	return src.replace(RARE_RE_G, (ch)=>(RARE_CHARS[ch] && !canRenderRareChar(ch) ? rareCharFallback(ch) : ch));
+}
+
+// 画布上画的字(天文馆星官名牌等贴图):画布只用系统字体,软件自带的那款用不上 —— 只按本机系统字体判,画不出的登记字换回退写法。
+export function rareSafeCanvasText(text){
+	if(text == null){ return text; }
+	const src = `${text}`;
+	if(!RARE_RE.test(src)){ return text; }
+	return src.replace(RARE_RE_G, (ch)=>(RARE_CHARS[ch] && !systemRenders(ch) ? rareCharFallback(ch) : ch));
 }
 
 // 整个对象里的字符串都过一遍(只读拷贝;没有罕见字的子树原样复用,不新建)。

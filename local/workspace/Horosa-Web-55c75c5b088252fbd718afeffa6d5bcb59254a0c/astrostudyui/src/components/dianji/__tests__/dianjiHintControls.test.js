@@ -6,7 +6,7 @@ const { readSource } = require('../../../utils/__tests__/helpers/sourceSet');
 
 const DIR = path.join(__dirname, '..');
 const read = (rel)=>readSource(path.join(DIR, rel));
-const HINT_FILES = ['DianJiNotebook.js', 'reader/DianJiNotesPanel.js', 'reader/DianJiSide.js', '../help/DianjiHelpDoc.js'];
+const HINT_FILES = ['DianJiNotebook.js', 'reader/DianJiNotesPanel.js', 'reader/DianJiSide.js', 'reader/DianJiCitePanel.js', 'reader/DianJiEntityPanel.js', '../help/DianjiHelpDoc.js'];
 
 test('🔴 提示里不再写已撤掉的段旁按钮(「选」「藏」「引」)与「底部会出工具条」', ()=>{
 	const stale = [/点段落右侧的?「[选藏引]」/, /段落右侧点「[选藏引]」/, /底部会出工具条/];

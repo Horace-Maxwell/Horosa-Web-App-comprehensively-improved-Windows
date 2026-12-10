@@ -27,7 +27,7 @@ const CTX_SRC = readSource(path.join(UI_ROOT, 'utils', 'aiAnalysisContext.js'));
 const PREFIX_ANCHORS = [
 	{ prefix: 'hp_', anchor: "o['hp_' + sp.key]" },                 // horary 判读参数(:2043)
 	{ prefix: 'ep_', anchor: "options['ep_' + sp.key]" },           // election 判读参数(:2101)
-	{ prefix: 'school_', anchor: "po['school_' + k]" },             // taiyi 流派六轴(:1026)
+	{ prefix: 'school_', anchor: "po['school_' + k]" },             // taiyi 流派五轴(:1026)
 	{ prefix: 'taiyiSchool_', anchor: "po['taiyiSchool_' + k]" },   // 三式合一太乙轴(:1026 同行)
 ];
 

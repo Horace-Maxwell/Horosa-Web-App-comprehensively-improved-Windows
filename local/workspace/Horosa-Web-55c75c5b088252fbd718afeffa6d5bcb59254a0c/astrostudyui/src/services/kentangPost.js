@@ -20,7 +20,12 @@ export async function postKentang(module, path, payload, opts){
 	const rawText = await rawResponse.text();
 	const rsp = rawText ? JSON.parse(rawText) : null;
 	if(!rsp || (rsp.ResultCode !== undefined && rsp.ResultCode !== 0)){
-		throw new Error(rsp && rsp[ResultKey] ? `${rsp[ResultKey]}` : `${module}.fetch.failed`);
+		const err = new Error(rsp && rsp[ResultKey] ? `${rsp[ResultKey]}` : `${module}.fetch.failed`);
+		// 计算服务给了机读原因(如 accum_before_epoch = 所选流派在这一天之前没有积数)就挂上,调用方可按原因分流
+		if(rsp && rsp.reason){
+			err.reason = `${rsp.reason}`;
+		}
+		throw err;
 	}
 	return rsp && rsp[ResultKey] ? rsp[ResultKey] : rsp;
 }

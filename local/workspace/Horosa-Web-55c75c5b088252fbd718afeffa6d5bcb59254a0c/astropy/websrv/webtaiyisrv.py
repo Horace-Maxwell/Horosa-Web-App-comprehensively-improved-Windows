@@ -16,7 +16,7 @@ _KINTAIYI_SRC = os.path.join(_HOROSA_WEB_ROOT, "vendor", "kintaiyi", "src")
 if os.path.isdir(os.path.join(_KINTAIYI_SRC, "kintaiyi")) and _KINTAIYI_SRC not in sys.path:
     sys.path.insert(0, _KINTAIYI_SRC)
 
-from kintaiyi.kintaiyi import Taiyi  # noqa: E402
+from kintaiyi.kintaiyi import AccumBeforeEpoch, Taiyi  # noqa: E402
 
 
 NUM_TO_GONG = {
@@ -62,6 +62,7 @@ SECTION_LABELS = {
     "直符": "直符",
     "文昌": "文昌",
     "始擊": "始击",
+    "處境": "处境",
     "合神": "合神",
     "計神": "计神",
     "定目": "定目",
@@ -300,7 +301,7 @@ def _build_sections(raw):
         ("起盘", ["太乙計", "太乙公式類別", "公元日期", "出生日期", "干支", "出生干支", "農曆", "年號", "紀元", "太歲", "局式", "命局", "五子元局", "陽九", "百六"]),
         ("命法", ["性別", "安命宮", "安身宮", "飛祿", "飛馬", "黑符", "出身卦", "年卦", "月卦", "日卦", "時卦", "分卦"]),
         ("命宫行限", ["天盤", "十二命宮排列", "陽九行限", "百六行限"]),
-        ("太乙诸神", ["太乙落宮", "太乙", "天乙", "地乙", "四神", "直符", "文昌", "始擊", "合神", "計神", "定目", "君基", "臣基", "民基", "五福", "帝符", "太尊", "飛鳥"]),
+        ("太乙诸神", ["太乙落宮", "太乙", "天乙", "地乙", "四神", "直符", "文昌", "始擊", "處境", "合神", "計神", "定目", "君基", "臣基", "民基", "五福", "帝符", "太尊", "飛鳥"]),
         ("风游", ["三風", "五風", "八風", "大游", "小游"]),
         ("主客定算", ["主算", "主將", "主參", "客算", "客將", "客參", "定算"]),
         ("八门与宿曜", ["金函玉鏡", "二十八宿值日", "太歲二十八宿", "太歲值宿斷事", "始擊二十八宿", "始擊值宿斷事", "十天干歲始擊落宮預測", "八門值事", "八門分佈", "八宮旺衰"]),
@@ -502,6 +503,52 @@ def _pan_with_game_theory(ty, style_for_pan, tn_for_pan, enable_game_theory):
         return ty.pan(style_for_pan, tn_for_pan, False), missing
 
 
+
+def _zone_hours(text):
+    """'+05:30' / '-0800' / '+8' / 'UTC-5' / 'Z' / '5.5' / 5.5 → 时区小时数;认不出或出了 ±14 按东八区。"""
+    import re
+    if isinstance(text, (int, float)) and not isinstance(text, bool):
+        return float(text) if -14 <= text <= 14 else 8.0
+    raw = re.sub(r'^\s*(?:UTC|GMT)', '', str(text or ''), flags=re.I).strip()
+    if raw.upper() == 'Z':
+        return 0.0
+    m = re.fullmatch(r'([+-])?(\d{1,2})(?::?(\d{2}))?(?::\d{2})?', raw) or re.fullmatch(r'([+-])?(\d{1,2})(\.\d+)', raw)
+    if not m:
+        return 8.0
+    if m.group(3) and m.group(3).startswith('.'):
+        hours = float(m.group(2) + m.group(3))
+    else:
+        hours = int(m.group(2)) + (int(m.group(3)) / 60.0 if m.group(3) else 0.0)
+    hours = -hours if m.group(1) == '-' else hours
+    return hours if -14 <= hours <= 14 else 8.0
+
+
+_PILLAR_KEYS = ('year', 'month', 'day', 'time')
+
+
+def _moment_context(data, key):
+    """起盘那一刻的上下文:页面显示的四柱 + 判节气用的绝对时刻(钟面时刻按出生地时区折成北京时间)。
+    节气时刻按北京时间编算;出生地不在东八区、或时间基准是真太阳时,拿起盘时刻直接比交节会差出时差。"""
+    raw = data.get("pillars")
+    pillars = None
+    if isinstance(raw, dict):
+        pillars = [str(raw.get(k) or "") for k in _PILLAR_KEYS]
+    elif isinstance(raw, (list, tuple)):
+        pillars = [str(v or "") for v in list(raw)[:4]]
+    clock = data.get("clock") if isinstance(data.get("clock"), dict) else None
+    zone = _zone_hours(data.get("zone")) if data.get("zone") not in (None, "") else 8.0
+    jie = None
+    if clock or zone != 8.0:
+        from datetime import timedelta
+        from astrostudy.civil_calendar import CivilDateTime
+        c = clock or {}
+        base = CivilDateTime(
+            _to_int(c.get("year"), key[0]), _to_int(c.get("month"), key[1]), _to_int(c.get("day"), key[2]),
+            _to_int(c.get("hour"), key[3]), _to_int(c.get("minute"), key[4]))
+        t = base + timedelta(hours=8.0 - zone)
+        jie = (t.year, t.month, t.day, t.hour, t.minute)
+    return pillars, jie
+
 class TaiYiSrv:
     exposed = True
 
@@ -534,12 +581,17 @@ class TaiYiSrv:
             style_for_pan = 3 if style == 5 else style
             tn_for_pan = 0 if style == 5 else tn
             enable_game_theory = data.get("enableGameTheory") in [True, 1, "1", "true", "True"]
-            ty = Taiyi(year, month, day, hour, minute)
-            gt_missing = None
-            if style == 5:
-                raw = ty.taiyi_life(sex)
-            else:
-                raw, gt_missing = _pan_with_game_theory(ty, style_for_pan, tn_for_pan, enable_game_theory)
+            _pillars, _jie = _moment_context(data, (year, month, day, hour, minute))
+            _ty_jieqi.set_moment_context((year, month, day, hour, minute), _jie, _pillars)
+            try:
+                ty = Taiyi(year, month, day, hour, minute)
+                gt_missing = None
+                if style == 5:
+                    raw = ty.taiyi_life(sex)
+                else:
+                    raw, gt_missing = _pan_with_game_theory(ty, style_for_pan, tn_for_pan, enable_game_theory)
+            finally:
+                _ty_jieqi.clear_moment_context()
             raw = _json_safe(raw)
             normalized = _normalize_result(raw, data, style, tn, sex)
             if gt_missing and isinstance(normalized, dict):
@@ -550,6 +602,9 @@ class TaiYiSrv:
                 "Result": normalized,
             }
             return jsonpickle.encode(obj, unpicklable=False)
+        except AccumBeforeEpoch as exc:
+            # 书中起点之前的日子:不是参数错,回给用户看得懂的原因(页面 / AI 工具原样显示)
+            return jsonpickle.encode({"ResultCode": 1, "Result": str(exc), "reason": "accum_before_epoch"}, unpicklable=False)
         except Exception:
             traceback.print_exc()
             obj = {

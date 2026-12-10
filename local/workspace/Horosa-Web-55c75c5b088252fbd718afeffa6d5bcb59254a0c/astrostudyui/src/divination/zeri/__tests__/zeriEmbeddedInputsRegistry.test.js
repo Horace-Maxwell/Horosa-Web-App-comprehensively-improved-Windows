@@ -42,7 +42,7 @@ const REGISTRY = {
 	sanshiunited: {
 		options: 'container', localFields: 'base', plottedFields: 'base',
 		...each(['loading', 'hasPlotted', 'rightPanelTab', 'liurengRefTab', 'bagongSubTab', 'taiyiSubTab', 'bagongPalace', 'leftBoardWidth', 'leftBoardHeight', 'viewportHeight', 'rightPanelHeight'], 'ui'),
-		...each(['nongli', 'displaySolarTime', 'liureng', 'dunjia', 'taiyi', 'castChart', 'lessonSig', 'lrLayout', 'keData', 'sanChuan', 'liurengRefBundle', 'liurengSnapshotInput'], 'derived'),
+		...each(['nongli', 'displaySolarTime', 'liureng', 'dunjia', 'taiyi', 'taiyiUnavailable', 'castChart', 'lessonSig', 'lrLayout', 'keData', 'sanChuan', 'liurengRefBundle', 'liurengSnapshotInput'], 'derived'),
 		// 三式盘没有卜卦人出生:六壬家「年命」按起盘年支显示,本命组条件按工作台本命判 —— 工作台本命旁注明(SanshiZeriWorkbench)
 		'@nianMing': 'note',
 	},

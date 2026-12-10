@@ -2,11 +2,11 @@
 // 从 AIAnalysisMain.js 按职责拆出的 AIAnalysisMain 内层函数 / Hook 回调体 / 渲染树片段:原文原样,用到的局部名字经第一个参数显式传入;
 // 门面原位置换成调用它的包装 / 箭头 / 表达式,调用那一刻取值传入(与闭包读到的是同一份)。读源码的检查读「子模块 + 门面」全集(scripts/source-sets.json)。
 import React from 'react';
-import { Alert, Badge, Collapse, Popover, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Badge, Collapse, Space, Tag, Tooltip, Typography, message } from 'antd';
 import { copyTextSmart } from '../../../utils/clipboardText';
 import styles from '../AIAnalysisMain.less';
 import XQIcon from '../../xq-icons';
-import { XQButton as Button, XQInput as Input, XQSelect as Select, XQSwitch as Switch, XQInputNumber, XQSlider, XQDropdown } from '../../xq-ui';
+import { XQButton as Button, XQInput as Input, XQSelect as Select, XQSwitch as Switch, XQInputNumber, XQSlider, XQDropdown, XQPopover } from '../../xq-ui';
 import AgentActionBar from '../AgentActionBar';
 import ComposerAssist from '../chat/ComposerAssist';
 import { landingTitle, landingHint } from '../../../utils/aiChat/landingGreeting';
@@ -289,8 +289,9 @@ export function renderAnalysisPane({
 								<Select.Option key={item.value} value={item.value}>{item.label}</Select.Option>
 							))}
 						</Select>
-						<Popover
-							trigger="click"
+						{/* 键盘可达浮层(XQPopover):打开焦点进去、Tab 在里面转、Esc 关(里面下拉展开时先收下拉)、关后回「参数」按钮 */}
+						<XQPopover
+							ariaLabel="聊天高级参数"
 							placement="bottomLeft"
 							title="聊天高级参数"
 							content={(
@@ -313,14 +314,14 @@ export function renderAnalysisPane({
 									{paramPopover.reasoning
 										? <div style={{ color: 'var(--horosa-text-soft)', fontSize: 12, marginBottom: 8 }}>推理模型自带思考，已隐藏 temperature</div>
 										: (<div style={{ marginBottom: 8 }}>
-											<div style={{ display: 'flex', justifyContent: 'space-between' }}><span>温度 temperature</span><span>{chatTemperature == null ? '默认' : <span>{chatTemperature} <a data-chat-temp-reset="1" onClick={()=>{ setChatTemperature(null); saveUiPrefs({ chatTemperature: null }); }}>恢复默认</a></span>}</span></div>
+											<div style={{ display: 'flex', justifyContent: 'space-between' }}><span>温度 temperature</span><span>{chatTemperature == null ? '默认' : <span>{chatTemperature} <a data-chat-temp-reset="1" {...pressable(()=>{ setChatTemperature(null); saveUiPrefs({ chatTemperature: null }); })}>恢复默认</a></span>}</span></div>
 											{/* 拨过后可回「默认」(置 null 并写偏好;默认=不下发,由接口家族缺省) */}
 											{/* 上限随家族:Anthropic 0..1,其余 0..2 */}
 											<XQSlider disabled={paramPopover.anthropicAdaptive} min={0} max={paramPopover.tempMax} step={0.1} value={chatTemperature == null ? Math.min(0.7, paramPopover.tempMax) : Math.min(chatTemperature, paramPopover.tempMax)}
 												onChange={(v)=>{ setChatTemperature(v); saveUiPrefs({ chatTemperature: v }); }} />
 										</div>)}
 									<div>
-										<div style={{ display: 'flex', justifyContent: 'space-between' }}><span>top_p</span><span>{chatTopP == null ? '默认' : <span>{chatTopP} <a data-chat-topp-reset="1" onClick={()=>{ setChatTopP(null); saveUiPrefs({ chatTopP: null }); }}>恢复默认</a></span>}</span></div>
+										<div style={{ display: 'flex', justifyContent: 'space-between' }}><span>top_p</span><span>{chatTopP == null ? '默认' : <span>{chatTopP} <a data-chat-topp-reset="1" {...pressable(()=>{ setChatTopP(null); saveUiPrefs({ chatTopP: null }); })}>恢复默认</a></span>}</span></div>
 										{/* 推理型号 / Anthropic 自适应族的 top_p 在出口被剥,拨了不进请求体 → 置灰而不是假装可拨 */}
 										<XQSlider disabled={paramPopover.samplingDead} min={0} max={1} step={0.05} value={chatTopP == null ? 1 : chatTopP}
 											onChange={(v)=>{ setChatTopP(v); saveUiPrefs({ chatTopP: v }); }} />
@@ -343,7 +344,7 @@ export function renderAnalysisPane({
 							)}
 						>
 							<Button size="small" className={styles.topBtn} icon={<XQIcon name="setting" />}>参数</Button>
-						</Popover>
+						</XQPopover>
 					</div>
 					<span className={styles.topDivider} />
 					{renderConnChip()}

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import itertools
 import time
 import zlib
 from typing import Any, Iterable, Optional
@@ -30,6 +31,11 @@ SEARCH_PER_BOOK_MAX = 50
 QUERY_MAX_LEN = 60
 ERAS = ["先秦两汉", "魏晋南北朝", "隋唐五代", "宋辽金元", "明", "清", "年代待考"]
 SORTS = ("relevance", "era", "book")
+ALSO_MAX = 4          # 「同一段里还得有」至多几组词
+TEXTS_MAX = 800       # 关系图谱要的命中段原文:至多前这么多段
+TEXT_WINDOW = 1200    # 每段至多回这么多字(长段取首处命中前后各一半)
+# 小句之间的分界(与前端关系图谱 utils/dianjiGraph.js 的 CLAUSE_SPLIT 同一批字):截窗时首尾对齐到这里,不留半句
+_CLAUSE_EDGE = re.compile(r"[，。；：！？、,.;:!?\n「」『』“”‘’（）()【】〔〕\s　⦅⦆]+")
 
 COMPLETENESS_LABELS = {
     "complete": "全本",
@@ -198,7 +204,8 @@ def _texts() -> list[dict[str, Any]]:
         cache = []
         for r in rows:
             blocks = _unpack(r["reading"])
-            paras, body, kinds, pages, pbs, heads = [], [], [], [], [], []
+            paras, body, kinds, pages, pbs, heads, nums = [], [], [], [], [], [], []
+            no = 0
             page = r["first_page"] or ""
             head = ""
             marks = []
@@ -232,6 +239,9 @@ def _texts() -> list[dict[str, Any]]:
                 paras.append(t)
                 body.append(strip_notes(marked).replace(NOTE_OPEN, "").replace(NOTE_CLOSE, ""))
                 kinds.append(k)
+                if k not in ("h", "by", "f"):
+                    no += 1
+                nums.append(no if k not in ("h", "by", "f") else 0)
                 pages.append(page)
                 pbs.append(pb)
                 heads.append(head)
@@ -239,7 +249,7 @@ def _texts() -> list[dict[str, Any]]:
                 if pb:
                     page = pb[-1][1]
             cache.append({"book": r["book_id"], "idx": r["idx"], "title": r["title"], "paras": paras, "body": body,
-                          "kinds": kinds, "pages": pages, "pbs": pbs, "heads": heads, "marked": marks})
+                          "kinds": kinds, "pages": pages, "pbs": pbs, "heads": heads, "marked": marks, "nums": nums})
         _TEXT_CACHE, _TEXT_CACHE_PATH = cache, path
         return cache
 
@@ -265,6 +275,22 @@ def normalize_queries(q: Any, q_any: Any = None) -> list[str]:
         if s and s not in out:
             out.append(s)
     return out[:8]
+
+
+def normalize_also(also: Any) -> list[list[str]]:
+    """「同一段里还得有」的词:每组 = [词, 它的别的写法…](也认单个字符串);组内任一写法在段里即算,组与组都得有。至多 ALSO_MAX 组。"""
+    out: list[list[str]] = []
+    for g in also if isinstance(also, (list, tuple)) else ([also] if also else []):
+        words = list(g) if isinstance(g, (list, tuple)) else [g]
+        qs = normalize_queries(words[0] if words else "", words[1:])
+        if qs and qs not in out:
+            out.append(qs)
+    return out[:ALSO_MAX]
+
+
+def _word_pattern(words: list[str]) -> "re.Pattern[str]":
+    # 原书行内的分隔空格(诗的上下句、表格的格、引文之间)在阅读层保留为全角空格:词跨了它照样认(字与字之间可隔一个)
+    return re.compile("|".join("\u3000?".join(re.escape(c) for c in x) for x in sorted(words, key=len, reverse=True)))
 
 
 def _as_list(v: Any) -> list[str]:
@@ -308,15 +334,37 @@ def _page_at(ch: dict[str, Any], i: int, pos: int) -> str:
     return page
 
 
+def _text_window(t: str, at: int) -> str:
+    """长段截一窗(首处命中前后各一半);截断处对齐到最近的小句分界,首尾不留半句(半句里碰巧同有两个词会被当成「同一小句」)。"""
+    if len(t) <= TEXT_WINDOW:
+        return t
+    a = max(0, min(len(t) - TEXT_WINDOW, at - TEXT_WINDOW // 2))
+    seg = t[a:a + TEXT_WINDOW]
+    edge = TEXT_WINDOW // 4   # 只在窗首尾这一截里找分界(命中在窗中间,不会被截掉)
+    if a > 0:
+        m = _CLAUSE_EDGE.search(seg, 0, edge)
+        seg = seg[m.end():] if m else seg[edge:]
+    if a + TEXT_WINDOW < len(t):
+        last = None
+        for m in _CLAUSE_EDGE.finditer(seg, max(0, len(seg) - edge)):
+            last = m
+        seg = seg[:last.start()] if last else seg[:len(seg) - edge]
+    return seg
+
+
 def search(q: Any, q_any: Any = None, *, category: Optional[str] = None, book_id: Optional[str] = None,
            categories: Any = None, eras: Any = None, books: Any = None, sort: str = "relevance", body_only: bool = False,
-           offset: int = 0, limit: int = 60, per_book: int = 5) -> dict[str, Any]:
+           offset: int = 0, limit: int = 60, per_book: int = 5, also: Any = None, texts: int = 0) -> dict[str, Any]:
     """全文检索(阅读层)。任一写法命中即算。
 
     筛选:categories / eras / books(多选;category、book_id 是单选的旧写法,照认);body_only = 只搜正文不搜小注与注文段。
     回:hits = 按 sort 排好、从 offset 起至多 limit 段(一段一条:首处的前后文、段内共几处 count,另带书、卷、段、页码、所属篇名、是否在注里);
         totalHits = 命中处数,totalParas = 命中段数;facets = 门类 / 时代 / 书 三组的段数(每组按「其余两组的筛选已生效」算,勾选时数字可信);
         titleHits = 书名或作者里就有检索词的书;books = 按书归组的前几条(旧接口,每本至多 per_book 条)。
+    also = 同一段里还得有的词(每组任一写法即算,组组都得有;计数、分面、列出的段都只算这样的段)。
+    texts = 另回相关度排在前面的这么多段的原文 paraTexts(至多 TEXTS_MAX 段;不随 sort 变 —— 换个排序图谱不该跟着变;
+        长段截首处命中前后一窗、首尾对齐到标点),给关系图谱数「同段一起出现」;每段带显示段号 no(篇名 / 题署 / 原书图为 0)、
+        块类 kind 与所属篇名 head(与阅读器页边段号同一编法);textsTruncated = 命中段比回的多。
     """
     queries = normalize_queries(q, q_any)
     t0 = time.perf_counter()
@@ -324,6 +372,7 @@ def search(q: Any, q_any: Any = None, *, category: Optional[str] = None, book_id
     offset = max(0, int(offset or 0))
     per_book = max(1, min(SEARCH_PER_BOOK_MAX, int(per_book or 5)))
     sort = sort if sort in SORTS else "relevance"
+    want_texts = max(0, min(TEXTS_MAX, int(texts or 0)))   # 下面 texts 改指全库正文
     empty = {"queries": [], "totalHits": 0, "bookHits": 0, "books": [], "hits": [], "facets": {"category": [], "era": [], "book": []},
              "titleHits": [], "truncated": False, "offset": 0, "elapsedMs": 0}
     if not queries:
@@ -333,8 +382,9 @@ def search(q: Any, q_any: Any = None, *, category: Optional[str] = None, book_id
     want_cat = set(_as_list(categories)) | ({category} if category else set())
     want_era = set(_as_list(eras))
     want_book = set(_as_list(books)) | ({book_id} if book_id else set())
-    # 原书行内的分隔空格(诗的上下句、表格的格、引文之间)在阅读层保留为全角空格:词跨了它照样认(字与字之间可隔一个)
-    pattern = re.compile("|".join("\u3000?".join(re.escape(c) for c in x) for x in sorted(queries, key=len, reverse=True)))
+    pattern = _word_pattern(queries)
+    also_groups = normalize_also(also)
+    also_pats = [_word_pattern(g) for g in also_groups]
     primary = queries[0]
     raw: list[tuple] = []   # (book, cat, era, chIdx, paraIdx, start, end, score)
     texts = _texts()
@@ -346,7 +396,11 @@ def search(q: Any, q_any: Any = None, *, category: Optional[str] = None, book_id
         for pi, t in enumerate(src):
             if not t:
                 continue
-            for m in pattern.finditer(t):
+            found = pattern.finditer(t)
+            first = next(found, None)
+            if first is None or (also_pats and not all(ap.search(t) for ap in also_pats)):
+                continue
+            for m in itertools.chain((first,), found):
                 score = 1.0
                 if ch["kinds"][pi] == "h" and (body_only or not _in_note(ch["marked"][pi], m.start())):
                     score += 3   # 命中在篇名正文(篇名里的小注不算)
@@ -442,6 +496,15 @@ def search(q: Any, q_any: Any = None, *, category: Optional[str] = None, book_id
                   for k, r in sorted(meta_rows.items(), key=lambda kv: kv[1]["sort"])
                   if any(qq in (r["title"] or "") or qq in (r["author"] or "") for qq in queries)]
     book_order = sorted(fb.items(), key=lambda kv: (-kv[1], meta_rows[kv[0]]["sort"]))
+    para_texts = []
+    by_rel = sorted(plist, key=lambda p: (-(p[2] + 0.3 * min(5, p[1])), meta_rows[p[0][0]]["sort"], p[0][3], p[0][4])) if want_texts else []
+    for p in by_rel[:want_texts]:
+        x = p[0]
+        ch = texts[x[3]]
+        para_texts.append({"bookId": x[0], "chapter": ch["idx"], "chapterTitle": ch["title"], "paragraph": x[4],
+                           "no": ch["nums"][x[4]], "kind": ch["kinds"][x[4]], "head": ch["heads"][x[4]] if ch["kinds"][x[4]] != "h" else "",
+                           "text": _text_window((ch["body"] if body_only else ch["paras"])[x[4]], x[5])})
+    extra = {"paraTexts": para_texts, "textsTruncated": len(plist) > len(para_texts)} if want_texts else {}
     return {
         "queries": queries, "totalHits": len(hits), "totalParas": len(plist), "bookHits": len(order), "offset": offset, "sort": sort, "bodyOnly": bool(body_only),
         "hits": page_items, "books": [groups[k] for k in order],
@@ -451,7 +514,9 @@ def search(q: Any, q_any: Any = None, *, category: Optional[str] = None, book_id
             "book": [{"id": k, "title": meta_rows[k]["title"], "count": v} for k, v in book_order],
         },
         "titleHits": title_hits,
+        "also": also_groups,
         "truncated": offset + len(page_items) < len(plist), "elapsedMs": int((time.perf_counter() - t0) * 1000),
+        **extra,
     }
 
 

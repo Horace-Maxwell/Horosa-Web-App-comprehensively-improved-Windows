@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/astro/AstroPrimaryDirection.js b/astrostudyui/src/components/astro/AstroPrimaryDirection.js
-index ff51ea45..059be048 100644
+index f7625444..b3ddff28 100644
 --- a/astrostudyui/src/components/astro/AstroPrimaryDirection.js
 +++ b/astrostudyui/src/components/astro/AstroPrimaryDirection.js
 @@ -1,5 +1,6 @@
@@ -8,8 +8,8 @@ index ff51ea45..059be048 100644
 +import { markPanelReady } from '../../utils/perfMark';
  import { Component } from 'react';
  import { safeLocalStorageSet } from '../../utils/safeStorage';
- import { Popover } from 'antd';
-@@ -126,6 +127,11 @@ class AstroPrimaryDirection extends Component{
+ import * as AstroConst from '../../constants/AstroConst';
+@@ -125,6 +126,11 @@ class AstroPrimaryDirection extends Component{
  	}
  
  	componentDidUpdate(prevProps){

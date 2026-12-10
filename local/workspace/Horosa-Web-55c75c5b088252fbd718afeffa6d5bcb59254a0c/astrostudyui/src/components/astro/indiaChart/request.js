@@ -19,7 +19,8 @@ registerProcessCache('india.chart', ()=>{ indiaChartCache.clear(); indiaChartInf
 // v9:六力只出六源式(粗估层删)、KP 意义星按标准四级 + 恒 D1、星期按日出换日、Choghadia 夜段 / Panchaka
 // 公式订正、宿名单源、子运起讫带精确 ISO、过运默认日恒进请求。
 // v10:引擎新增 yogaTable / extraTables 两个顶层键(Yoga 判定表与补充表)。
-const INDIA_CHART_CACHE_REV = 'india_kernel_v10_tables';
+// v11:Chara 大运天蝎 / 水瓶双主缺省档改为「一在本座一在外取在外者」(BPHS 46),同一盘的大运年数会变 —— 旧缓存作废。
+const INDIA_CHART_CACHE_REV = 'india_kernel_v11_chara_dual';
 
 // 过运缺省日 = 「今日」按本盘时区(DateTime.wallClockForChart;不给时区 = 本机今日,原样)
 export function localTodaySlash(zone){

@@ -270,10 +270,11 @@ def test_dasha_system_chara_counts_signs_from_the_lagna_to_each_lord():
     for m in ch['mahadashas']:
         sign = m['rasi']
         lord = SIGN_LORD[sign]
-        if sign == 'Scorpio' and planet_sign.get('South Node') == 'Scorpio':
-            lord = 'South Node'
-        if sign == 'Aquarius' and planet_sign.get('North Node') == 'Aquarius':
-            lord = 'North Node'
+        node = {'Scorpio': 'South Node', 'Aquarius': 'North Node'}.get(sign)
+        if node:                                                    # 双主:一在本座一在外取在外者,同在 / 都不在取传统主
+            in_trad, in_node = planet_sign.get(lord) == sign, planet_sign.get(node) == sign
+            if in_trad and not in_node:
+                lord = node
         at = planet_sign[lord]
         step = 1 if SIGNS.index(sign) % 2 == 0 else -1              # 奇座顺数、偶座逆数到主星所在座,减一为年
         years = ((SIGNS.index(at) - SIGNS.index(sign)) * step) % 12

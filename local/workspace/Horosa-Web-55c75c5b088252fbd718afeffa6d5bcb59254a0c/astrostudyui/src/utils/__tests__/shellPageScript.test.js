@@ -250,6 +250,8 @@ function renderTable(t){
 			});
 		});
 		expect([...bad].sort()).toEqual([]);
-		expect(checked).toBeGreaterThan(1000);   // 防取字面量静默失效
+		// 防取字面量静默失效(失效时条数会塌到个位数)。2026-12 启动窗口与主界面更新进度卡改版删掉了大段旧文案,
+		// 真实条数从一千出头降到九百多 —— 下限按「远高于失效、低于正常」取 600,不随文案增删反复踩线。
+		expect(checked).toBeGreaterThan(600);
 	});
 });

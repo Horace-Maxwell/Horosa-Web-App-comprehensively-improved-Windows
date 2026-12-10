@@ -311,7 +311,7 @@ describe('⑤ 换档帧同步重量登记表(延帧观察器在换档帧里由�
 			q.shift()(); q.shift()();
 			expect(document.documentElement.classList.contains('horosa-zoom-switching')).toBe(false);
 		}finally{ global.requestAnimationFrame = origRaf; }
-		expect(fs.readFileSync(path.join(SRC, 'layouts/app/22-tail-fixes.less'), 'utf8')).toMatch(/html\.horosa-zoom-switching \*,[\s\S]{0,120}transition: none !important;/);
+		expect(require('./helpers/sourceSet').readAppSection('22-tail-fixes.less')).toMatch(/html\.horosa-zoom-switching \*,[\s\S]{0,120}transition: none !important;/);
 	});
 
 	test('工作区观察器在换档帧里调登记表并同帧补跑(盘面最小字下限同步就位);紫微 / 3D 宿主观察器走统一入口(换档首帧即终值)', () => {

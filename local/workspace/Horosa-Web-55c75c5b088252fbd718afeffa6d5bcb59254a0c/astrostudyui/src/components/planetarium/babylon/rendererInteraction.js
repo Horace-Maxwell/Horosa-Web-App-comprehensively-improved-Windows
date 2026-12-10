@@ -17,20 +17,30 @@ export const rendererInteractionMethods = {
 		return { x: this.scene.pointerX * k.kx, y: this.scene.pointerY * k.ky };
 	},
 
-	pickNearestStar(){
+	// 取这次点选的拾取射线:指针自带世界射线(手柄类指针,按屏幕坐标反投影会落在别处)就直接用,否则按屏幕坐标过相机反投影
+	pointerRay(given = null){
+		if(given && given.origin && given.direction){
+			return given;
+		}
+		if(!this.camera || !this.scene){
+			return null;
+		}
+		try{
+			const pxy = this.pickXY();
+			return this.scene.createPickingRay(pxy.x, pxy.y, BABYLON.Matrix.Identity(), this.camera);
+		}catch(e){
+			return null;
+		}
+	},
+
+	pickNearestStar(givenRay = null){
 		if(!this.camera || !this.scene || !this.starCatalog || !this.starCatalog.length || !this.onPick){
 			return null;
 		}
 		if(this.layers && this.layers.stars === false){
 			return null; // 恒星层关闭时不拾取
 		}
-		let ray = null;
-		try{
-			const pxy = this.pickXY();
-			ray = this.scene.createPickingRay(pxy.x, pxy.y, BABYLON.Matrix.Identity(), this.camera);
-		}catch(e){
-			ray = null;
-		}
+		const ray = this.pointerRay(givenRay);
 		if(!ray){
 			return null;
 		}
@@ -74,20 +84,20 @@ export const rendererInteractionMethods = {
 	},
 
 	// 取一次点选的「方向 + 标签」:命中天体用其位置向量+名;空白天区用拾取射线方向+坐标标签。
-	measurePointFromTap(hitMesh, hitBody){
+	measurePointFromTap(hitMesh, hitBody, givenRay = null){
 		if(hitBody && hitMesh && hitMesh.position){
 			const v = hitMesh.position.clone();
 			return { vector: v.normalize(), label: bodyName(hitBody) };
 		}
-		const readout = this.skyReadoutFromPointer();
+		const readout = this.skyReadoutFromPointer(givenRay);
 		if(!readout){ return null; }
 		const v = new BABYLON.Vector3(readout.vector.x, readout.vector.y, readout.vector.z);
 		const label = `赤经 ${formatRa(readout.ra)} 赤纬 ${formatDeg(readout.decl)}`;
 		return { vector: v, label, readout };
 	},
 
-	handleMeasureTap(hitMesh, hitBody){
-		const point = this.measurePointFromTap(hitMesh, hitBody);
+	handleMeasureTap(hitMesh, hitBody, givenRay = null){
+		const point = this.measurePointFromTap(hitMesh, hitBody, givenRay);
 		if(!point || !point.vector){ return; }
 		// 第三次点选(已有完整一对)→ 先重置再记新起点。
 		if(this.measureFirst && this.measureFirst.done){
@@ -171,22 +181,18 @@ export const rendererInteractionMethods = {
 	},
 
 	// 空白天区读坐标(任务 3):算当前指针方向坐标,经 onSkyReadout 交 React 显示。
-	emitSkyReadout(){
+	emitSkyReadout(givenRay = null){
 		if(!this.onSkyReadout){ return; }
-		const readout = this.skyReadoutFromPointer();
+		const readout = this.skyReadoutFromPointer(givenRay);
 		if(readout){ this.onSkyReadout(readout); }
 	},
 
 	// 当前指针方向 → 天区坐标(点击空白处读坐标 / 角距测量共用)。
 	// 取拾取射线方向(过点击像素的视线单位向量)= 该方向天球坐标;再反算 ra/decl、黄经黄纬、方位高度。
 	// 纯天文:真实赤道/黄道(无 zodiacal/宿度/岁差污染)。ground 加大气折射、orbit 几何原貌(与正向一致)。
-	skyReadoutFromPointer(){
+	skyReadoutFromPointer(givenRay = null){
 		if(!this.camera || !this.scene){ return null; }
-		let ray = null;
-		try{
-			const pxy = this.pickXY();
-			ray = this.scene.createPickingRay(pxy.x, pxy.y, BABYLON.Matrix.Identity(), this.camera);
-		}catch(e){ ray = null; }
+		const ray = this.pointerRay(givenRay);
 		if(!ray || !ray.direction){ return null; }
 		return this.skyReadoutFromVector(ray.direction);
 	},

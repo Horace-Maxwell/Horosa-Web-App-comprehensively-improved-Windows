@@ -1,5 +1,5 @@
 diff --git a/astrostudyui/src/components/astro/indiaChart/request.js b/astrostudyui/src/components/astro/indiaChart/request.js
-index 23872e0c..b8b17808 100644
+index 3d2fe3b1..6b1d41f3 100644
 --- a/astrostudyui/src/components/astro/indiaChart/request.js
 +++ b/astrostudyui/src/components/astro/indiaChart/request.js
 @@ -5,6 +5,7 @@ import DateTime from '../../comp/DateTime';
@@ -10,7 +10,7 @@ index 23872e0c..b8b17808 100644
  
  const indiaChartCache = new Map();
  const INDIA_CHART_CACHE_MAX = 64;   // LRU 上限:印占 payload 大(yogas+多级dasha+varga+shadbala),会话内键空间随分盘/过运日/大运派别/ayanamsa 发散,须封顶防越用越占内存(全仓唯一曾漏上限者)。
-@@ -155,6 +156,24 @@ export function fieldsToParams(fields, overrides = {}){
+@@ -156,6 +157,24 @@ export function fieldsToParams(fields, overrides = {}){
  	return params;
  }
  

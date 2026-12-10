@@ -1,5 +1,6 @@
 import React from 'react';
 import { UserTermList } from './DianJiEntityCard';
+import DianJiTabBar from './DianJiTabBar';
 import { XQButton, XQSegmented, XQSlider, XQSwitch } from '../../xq-ui';
 import { DIANJI_FONT_FAMILIES, DIANJI_READ_THEMES, DIANJI_TYPO_PRESETS, DIANJI_TYPO_RANGE, presetOf, charsPerLine, parseCssColor, contrastRatio } from '../../../utils/dianjiTypography';
 import { DIANJI_CITE_FORMATS, DIANJI_CITE_FORMAT_LABELS } from '../../../utils/dianjiCiteFormat';
@@ -101,11 +102,10 @@ function Cards({ label, value, options, onChange, className = '', disabled }){
 }
 
 // readingLayer:当前看的是阅读层(底本层照原书版式与字形、影印本是页图 —— 字形一项在那里不起作用,置灰并说明)
-export default function DianJiTypePanel({ typo, onPrefs, getRoot, mine, showParaNo, showPages, zhupi, citeFormat, entities = true, userTerms = [], paraActs = 'hover', readingLayer = true, onManageTerms }){
+export default function DianJiTypePanel({ typo, onPrefs, getRoot, mine, showParaNo, showPages, zhupi, meipi = true, citeFormat, entities = true, userTerms = [], paraActs = 'hover', readingLayer = true, onManageTerms }){
 	const [m, setM] = React.useState(null);
 	const [tab, setTabState] = React.useState(()=>(DIANJI_TYPE_TABS.some((t)=>t.key === lastTab) ? lastTab : 'look'));
 	const setTab = (k)=>{ lastTab = k; setTabState(k); };
-	const tabsRef = React.useRef(null);
 	const uid = React.useRef(null);
 	if(!uid.current){ panelSeq += 1; uid.current = `dj-type-${panelSeq}`; }
 	const id = uid.current;
@@ -114,21 +114,6 @@ export default function DianJiTypePanel({ typo, onPrefs, getRoot, mine, showPara
 		const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(()=>setM(measure(getRoot && getRoot()))) : 0;
 		return ()=>{ if(raf){ cancelAnimationFrame(raf); } };
 	}, [typo, getRoot]);
-	// 分页条:左右键换页并即时显示(WAI-ARIA APG Tabs,自动激活),Home / End 到头尾
-	const onTabKey = (e)=>{
-		const keys = DIANJI_TYPE_TABS.map((t)=>t.key);
-		const at = keys.indexOf(tab);
-		let nx = -1;
-		if(e.key === 'ArrowRight'){ nx = (at + 1) % keys.length; }
-		else if(e.key === 'ArrowLeft'){ nx = (at - 1 + keys.length) % keys.length; }
-		else if(e.key === 'Home'){ nx = 0; }
-		else if(e.key === 'End'){ nx = keys.length - 1; }
-		if(nx < 0){ return; }
-		e.preventDefault();
-		setTab(keys[nx]);
-		const b = tabsRef.current && tabsRef.current.querySelectorAll('[role="tab"]')[nx];
-		if(b){ b.focus(); }
-	};
 	const preset = presetOf(typo);
 	const cpl = charsPerLine(typo);
 	const vertical = readingLayer && typo.writing === 'v';
@@ -207,6 +192,7 @@ export default function DianJiTypePanel({ typo, onPrefs, getRoot, mine, showPara
 				<SwitchRow label="页边段号" checked={showParaNo} onChange={(v)=>onPrefs({ showParaNo: v })} />
 				{!mine ? <SwitchRow label="原书页码" checked={showPages} onChange={(v)=>onPrefs({ showPages: v })} /> : null}
 				<SwitchRow label="批注以朱批写在旁边" checked={zhupi} onChange={(v)=>onPrefs({ zhupi: v })} />
+				<SwitchRow label="竖排时批注写成眉批(天头朱字)" ariaLabel="竖排时批注写成眉批" checked={meipi} onChange={(v)=>onPrefs({ meipi: v })} />
 				<SwitchRow label="标出人名 / 书名 / 术语" ariaLabel="标出人名、书名、术语" checked={entities} onChange={(v)=>onPrefs({ entities: v })} />
 			</div>
 			<Field label="段旁「⋯」按钮">
@@ -224,11 +210,7 @@ export default function DianJiTypePanel({ typo, onPrefs, getRoot, mine, showPara
 	const pages = { look, layout, show };
 	return (
 		<div className="dianji-type-panel">
-			<div className="dianji-type-tabs" role="tablist" aria-label="排版与显示的分页" ref={tabsRef} onKeyDown={onTabKey}>
-				{DIANJI_TYPE_TABS.map((t)=>(
-					<button key={t.key} type="button" role="tab" id={`${id}-tab-${t.key}`} aria-selected={tab === t.key} aria-controls={`${id}-page-${t.key}`} tabIndex={tab === t.key ? 0 : -1} className={tab === t.key ? 'is-on' : ''} onClick={()=>setTab(t.key)}>{t.label}</button>
-				))}
-			</div>
+			<DianJiTabBar className="dianji-type-tabs" ariaLabel="排版与显示的分页" idBase={id} tabs={DIANJI_TYPE_TABS} value={tab} onChange={setTab} />
 			{/* 三页叠在同一格里(不在看的那两页 visibility:hidden —— 不占焦点、读屏不念,但撑住高度):换页时面板高度不跳 */}
 			<div className="dianji-type-pages">
 				{DIANJI_TYPE_TABS.map((t)=>(
