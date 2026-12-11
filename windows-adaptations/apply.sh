@@ -1133,5 +1133,15 @@ echo "== 43. v3.16.1 页面代码块载入期间的占位 = 启动骨架本身(g
 cp "$OV/files/astrostudyui/src/components/common/BootRouteLoading.js" "$WS/astrostudyui/src/components/common/BootRouteLoading.js" && ok "common/BootRouteLoading.js"
 cp "$OV/files/astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js" "$WS/astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js" && ok "bootRouteLoading.test.js"
 apply_patch horosa_boot_route_loading_v1    astrostudyui/.umirc.js umirc.bootRouteLoading.js.patch
+# 占位组件把启动骨架的 HTML 原样记下再写回(一处「从页面读字」):在上游的界面简繁读字护栏里登记理由(不读字面、不比常量)。
+apply_patch horosa_boot_route_loading_v1    astrostudyui/src/utils/__tests__/scriptModeDomTextReadGuard.test.js scriptModeDomTextReadGuard.bootRouteLoading.test.js.patch
+
+echo "== 44. v3.16.1 启动骨架 / 启动等待层的绕圈动画只动合成层(gotcha #120;跨平台,建议上游化)=="
+# 外圈那段金光原先由 SVG 自带动画驱动:每一帧都在页面主线程上算一次并重画,而这几层正盖在主界面启动的那两三秒上
+# (主线程在挂载整个应用,本机服务同时在启动)。打包版同机交替实测把温启到就绪拖慢约 6%。改成样式里的旋转动画
+# (仪器圆心 = 盒子中心,转整层即可),仪器本体与外圈各自成层:不占主线程、不重画仪器。模板骨架与等待层用同一组规则。
+apply_patch horosa_sg_orbit_compositor_v1    astrostudyui/src/components/common/StartupGate.js StartupGate.orbitCompositor.js.patch
+apply_patch horosa_sg_orbit_compositor_v1    astrostudyui/src/pages/document.ejs document.orbitCompositor.ejs.patch
+cp "$OV/files/astrostudyui/src/components/common/__tests__/startupGateOrbitCompositor.test.js" "$WS/astrostudyui/src/components/common/__tests__/startupGateOrbitCompositor.test.js" && ok "startupGateOrbitCompositor.test.js"
 
 echo "== done. Verify: npm run selfcheck (windows-ahead / perf sentinels must all pass). =="

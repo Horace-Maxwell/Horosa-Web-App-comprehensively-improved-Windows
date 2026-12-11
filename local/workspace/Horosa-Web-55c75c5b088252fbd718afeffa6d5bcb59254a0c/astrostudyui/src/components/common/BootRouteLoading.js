@@ -22,19 +22,11 @@ export function captureBootSplashHtml(doc){
 
 const BOOT_SPLASH_HTML = captureBootSplashHtml();
 
-// 外圈那段金光的转动是 SVG 自带动画(begin="indefinite"):照原样画回来的那一份要重新起一次;系统设了「减少动态效果」就不转
-function startOrbit(host){
-	if(!host){ return; }
-	try{
-		const anim = host.querySelector('.lx-orbit');
-		const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-		if(anim && anim.beginElement && !reduce){ anim.beginElement(); }
-	}catch(e){ /* 动画起不来不影响画面 */ }
-}
-
+// 外圈那段金光的转动由骨架自带的样式驱动(horosa_sg_orbit_compositor_v1:只动合成层的旋转动画,样式块随骨架一起被记下),
+// 照原样画回来就接着转,这里不需要再起任何动画。
 export function BootRouteLoadingView({ html }){
 	if(!html){ return null; }
-	return <div data-horosa-boot-route-loading="" ref={startOrbit} dangerouslySetInnerHTML={{ __html: html }} />;
+	return <div data-horosa-boot-route-loading="" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export default function BootRouteLoading(){

@@ -36,7 +36,8 @@
   "horosa_boot_route_loading_v1": {
    "astrostudyui/.umirc.js": 1,
    "astrostudyui/src/components/common/BootRouteLoading.js": 1,
-   "astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js": 1
+   "astrostudyui/src/components/common/__tests__/bootRouteLoading.test.js": 1,
+   "astrostudyui/src/utils/__tests__/scriptModeDomTextReadGuard.test.js": 1
   },
   "horosa_buildinfo_shell_free_v1": {
    "astrostudyui/scripts/write-build-info.js": 1
@@ -431,6 +432,11 @@
   },
   "horosa_scu_arraywise_v1": {
    "astrostudyui/src/components/jieqi/JieQiChartsMain.js": 1
+  },
+  "horosa_sg_orbit_compositor_v1": {
+   "astrostudyui/src/components/common/BootRouteLoading.js": 1,
+   "astrostudyui/src/components/common/StartupGate.js": 2,
+   "astrostudyui/src/components/common/__tests__/startupGateOrbitCompositor.test.js": 3
   },
   "horosa_shadow_mirror_electron_v1": {
    "astrostudyui/src/utils/shadowMirror.js": 1

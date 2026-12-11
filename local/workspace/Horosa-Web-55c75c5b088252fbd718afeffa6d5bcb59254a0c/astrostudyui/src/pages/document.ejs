@@ -54,6 +54,11 @@
 .horosa-sg[data-layout="row"] .horosa-sg-kicker { margin-top: 0; }
 .horosa-sg-art { grid-area: art; position: relative; aspect-ratio: 360 / 340; }
 .horosa-sg-art .lx-arm-svg, .horosa-sg-art .lx-arm-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+/* horosa_sg_orbit_compositor_v1: the gold arc orbits as a compositor-only rotation of the overlay layer (the instrument's centre is the box centre); the instrument itself is rastered once on its own layer */
+.horosa-sg-art .lx-arm-svg, .horosa-sg-art .lx-arm-over { will-change: transform; }
+.horosa-sg-art .lx-arm-over { transform-origin: 50% 50%; animation: horosa-sg-orbit 2.2s linear infinite; }
+@keyframes horosa-sg-orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .horosa-sg-art .lx-arm-over { animation: none; } }
 .horosa-sg-art .ag { fill: none; stroke: var(--sg-bg); stroke-linecap: butt; }
 .horosa-sg-art .al { fill: none; stroke-linecap: butt; }
 .horosa-sg-art .ag.tip, .horosa-sg-art .al.tip { stroke-linecap: round; }
@@ -267,10 +272,7 @@
   }
   fit();
   window.addEventListener('resize', fit);
-  var anim = art.querySelector('.lx-orbit');
-  var reduce = false;
-  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { reduce = false; }
-  if (anim && anim.beginElement && !reduce) anim.beginElement();
+  // horosa_sg_orbit_compositor_v1: the orbit is the CSS rotation declared above (compositor only); the SVG's own animation is not started
 })();
 </script>
 <!-- boot-splash:end -->

@@ -225,6 +225,11 @@ export const sgStyle = (glyphUrl) => `
 .horosa-sg[data-layout="row"] .horosa-sg-kicker { margin-top: 0; }
 .horosa-sg-art { grid-area: art; position: relative; aspect-ratio: 360 / 340; }
 .horosa-sg-art .lx-arm-svg, .horosa-sg-art .lx-arm-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
+/* horosa_sg_orbit_compositor_v1: the gold arc orbits as a compositor-only rotation of the overlay layer (the instrument's centre is the box centre); the instrument itself is rastered once on its own layer */
+.horosa-sg-art .lx-arm-svg, .horosa-sg-art .lx-arm-over { will-change: transform; }
+.horosa-sg-art .lx-arm-over { transform-origin: 50% 50%; animation: horosa-sg-orbit 2.2s linear infinite; }
+@keyframes horosa-sg-orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .horosa-sg-art .lx-arm-over { animation: none; } }
 .horosa-sg-art .ag { fill: none; stroke: var(--sg-bg); stroke-linecap: butt; }
 .horosa-sg-art .al { fill: none; stroke-linecap: butt; }
 .horosa-sg-art .ag.tip, .horosa-sg-art .al.tip { stroke-linecap: round; }
@@ -307,15 +312,10 @@ export function StartupGateView(props) {
 
   const armHtml = React.useMemo(() => renderArmillary({ uid: 'sg', palette: dark ? PALETTE.dark : PALETTE.light }), [dark]);
 
-  // 外圈一段金光绕圈流动(SVG 自带动画,用户坐标);系统设了「减少动态效果」就停在原处
-  React.useEffect(() => {
-    const host = artRef.current;
-    const anim = host && host.querySelector('.lx-orbit');
-    let reduce = false;
-    try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { reduce = false; }
-    if (anim && anim.beginElement && !reduce) anim.beginElement();
-    return () => { if (anim && anim.endElement) anim.endElement(); };
-  }, [armHtml]);
+  // [Windows 侧修,建议上游化] horosa_sg_orbit_compositor_v1:外圈一段金光绕圈流动改由样式里的旋转动画驱动(见 sgStyle),
+  // 不再起 SVG 自带动画。SVG 自带动画每一帧都在页面主线程上算一次并重画;而这一层正盖在主界面启动的那两三秒上 ——
+  // 页面主线程此刻在挂载整个应用,本机服务也在同时启动,实测它把温启到就绪拖慢 6%(进主界面晚约 0.2 秒)。
+  // 样式旋转只动合成层:不占主线程、不重画仪器。系统设了「减少动态效果」时由样式里的媒体查询停在原处。
 
   const { row, artW, titleSize, numSize } = sgMetrics(box.w, box.h);
   const sub = showElapsed ? `${mainMsg}\n已用时 ${elapsed} 秒` : mainMsg;
