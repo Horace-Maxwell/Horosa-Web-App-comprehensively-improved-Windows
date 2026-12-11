@@ -4,7 +4,7 @@
 
 ## 提 Issue 之前
 
-- 一般使用问题请优先发到 [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
+- 一般使用问题请优先发到 [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Windows/discussions)
 - GitHub Issue 用于确认过的缺陷、回归或范围明确的新功能请求
 - 请尽量附上模块、平台、版本号和复现步骤
 

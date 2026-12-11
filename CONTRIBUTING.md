@@ -4,7 +4,7 @@ Thank you for contributing to Horosa for Windows.
 
 ## Before you open an issue
 
-- Use [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions) for general usage questions
+- Use [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Windows/discussions) for general usage questions
 - Use GitHub Issues for confirmed bugs, regressions, or scoped feature requests
 - Include the module, platform, version, and reproduction steps whenever possible
 

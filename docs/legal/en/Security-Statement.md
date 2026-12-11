@@ -57,7 +57,7 @@ The Software contains **no** telemetry, beacons, ads, or behavioral-tracking com
 
 > ⚠️ **This is the single most important thing for your safety.**
 
-- The Software is **free forever**; please download it **only from official channels**: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases.
+- The Software is **free forever**; please download it **only from official channels**: https://github.com/Horace-Maxwell/Horosa-Windows/releases.
 - Be wary of any non-official **"paid version," "membership version," "cracked version," "localized version," "accelerated download," "download/install-for-you," or "top-up service"** — these **may contain malware, steal information, or perpetrate fraud.** The Project cannot guarantee their safety and is not responsible for any resulting loss.
 - Because the Software is AGPL-3.0 open source, others have the lawful right to redistribute it, but **no third-party version is an official version;** its safety is the responsibility of its publisher. **Only versions from official channels carry the Project's security commitments.**
 - **If charging ever occurs, only the Founder personally / official channels are entitled to charge.** Any charging in the name of the Software from other sources is not official — do not pay, and do not provide sensitive personal information or payment credentials.
@@ -89,5 +89,5 @@ We welcome security researchers and users to report potential security issues.
 
 ## 7. Contact Us
 
-- Security reports: GitHub Security Advisories / the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues)
-- Official channels: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases
+- Security reports: GitHub Security Advisories / the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Windows/issues)
+- Official channels: https://github.com/Horace-Maxwell/Horosa-Windows/releases

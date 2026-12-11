@@ -19,7 +19,7 @@
 - **"Founder"**: the original author and official operator of the Project.
 - **"you" / "user"**: the individual or organization that downloads, installs, or uses the Software.
 - **"AGPL-3.0"**: the GNU Affero General Public License, Version 3.
-- **"Official channels"**: the release and download entry points published by the Project at https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases, and any other official entry points expressly listed by the Project in its documentation.
+- **"Official channels"**: the release and download entry points published by the Project at https://github.com/Horace-Maxwell/Horosa-Windows/releases, and any other official entry points expressly listed by the Project in its documentation.
 
 ---
 
@@ -189,7 +189,7 @@ The Project takes your privacy seriously. The Software **processes and stores da
 
 ## 18. Contact Us
 
-- Official channels: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases
-- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues)
+- Official channels: https://github.com/Horace-Maxwell/Horosa-Windows/releases
+- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Windows/issues)
 
 If you have any questions about this Agreement, please contact us through the official channels above.

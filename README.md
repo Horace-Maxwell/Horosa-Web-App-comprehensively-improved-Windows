@@ -12,17 +12,17 @@
 中西术数一站式桌面工作站：占星、八字、紫微、奇门、六壬等 26 门技法，离线排盘、推运与 AI 解读<br />
 *An all-in-one desktop workstation for Chinese and Western divination arts: 26 techniques, offline charts, timing and AI analysis*
 
-[![License](https://img.shields.io/github/license/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&color=9a7536)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&label=release&color=15130f)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Platform](https://img.shields.io/badge/Windows%2010%2F11-x64-15130f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.5k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
+[![License](https://img.shields.io/github/license/Horace-Maxwell/Horosa-Windows?style=for-the-badge&color=9a7536)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Horace-Maxwell/Horosa-Windows?style=for-the-badge&label=release&color=15130f)](https://github.com/Horace-Maxwell/Horosa-Windows/releases/latest)
+[![Platform](https://img.shields.io/badge/Windows%2010%2F11-x64-15130f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Horace-Maxwell/Horosa-Windows/releases/latest)
+[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.5k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Windows/releases)
 
-[![Installer](https://img.shields.io/badge/NSIS-bundled%20runtime-1f6feb?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Discussions](https://img.shields.io/github/discussions/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=flat-square&label=discussions)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
+[![Installer](https://img.shields.io/badge/NSIS-bundled%20runtime-1f6feb?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Windows/releases/latest)
+[![Discussions](https://img.shields.io/github/discussions/Horace-Maxwell/Horosa-Windows?style=flat-square&label=discussions)](https://github.com/Horace-Maxwell/Horosa-Windows/discussions)
 [![MCP](https://img.shields.io/badge/AI-MCP%20%C2%B7%20CLI%20%C2%B7%20REST-8a8270?style=flat-square)](#mcp)
-[![Stars](https://img.shields.io/github/stars/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/stargazers)
+[![Stars](https://img.shields.io/github/stars/Horace-Maxwell/Horosa-Windows?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Windows/stargazers)
 
-**[⬇️ 下载安装包](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/download/v3.16.1/Horosa-Setup-3.16.1.exe)** · **[🖼 截图](#截图)** · **[📚 全功能清单](#三全功能清单)** · [🤖 交给 AI](#mcp) · [📜 所有版本](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
+**[⬇️ 下载安装包](https://github.com/Horace-Maxwell/Horosa-Windows/releases/download/v3.16.1/Horosa-Setup-3.16.1.exe)** · **[🖼 截图](#截图)** · **[📚 全功能清单](#三全功能清单)** · [🤖 交给 AI](#mcp) · [📜 所有版本](https://github.com/Horace-Maxwell/Horosa-Windows/releases)
 
 </div>
 
@@ -335,4 +335,4 @@
   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=horace-maxwell/horosa-web-app-comprehensively-improved-windows&type=Date" width="100%" />
 </picture>
 
-<sub>[star-history.com](https://star-history.com/#Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows&Date)</sub>
+<sub>[star-history.com](https://star-history.com/#Horace-Maxwell/Horosa-Windows&Date)</sub>

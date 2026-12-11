@@ -15,8 +15,8 @@
 
 This policy is published by the **Horosa open-source project** (the "Project," "we," "us"). For data processing under this policy, you can reach us at:
 
-- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues)
-- Official channels: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases
+- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Windows/issues)
+- Official channels: https://github.com/Horace-Maxwell/Horosa-Windows/releases
 
 > 📌 Note: The Project currently operates under a project name / pseudonym. If your jurisdiction (e.g., the EU under GDPR) requires an identifiable data controller and contact, please reach us via the email above; we will cooperate to a reasonable extent.
 
@@ -145,5 +145,5 @@ We may update this policy from time to time; the updated version will be publish
 
 ## 12. Contact Us
 
-- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues)
-- Official channels: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases
+- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Windows/issues)
+- Official channels: https://github.com/Horace-Maxwell/Horosa-Windows/releases

@@ -73,5 +73,5 @@ All of the above can be verified by anyone reviewing the Software's open-source 
 
 ## 6. Contact Us
 
-- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues)
-- Official channels: https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases
+- Contact: the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Windows/issues)
+- Official channels: https://github.com/Horace-Maxwell/Horosa-Windows/releases

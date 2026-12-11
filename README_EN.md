@@ -11,17 +11,17 @@
 
 26 techniques, offline charts, timing and AI analysis. *地表最强全能玄学术数 Windows 工作站*
 
-[![License](https://img.shields.io/github/license/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&color=9a7536)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=for-the-badge&label=release&color=15130f)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Platform](https://img.shields.io/badge/Windows%2010%2F11-x64-15130f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.5k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
+[![License](https://img.shields.io/github/license/Horace-Maxwell/Horosa-Windows?style=for-the-badge&color=9a7536)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Horace-Maxwell/Horosa-Windows?style=for-the-badge&label=release&color=15130f)](https://github.com/Horace-Maxwell/Horosa-Windows/releases/latest)
+[![Platform](https://img.shields.io/badge/Windows%2010%2F11-x64-15130f?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Horace-Maxwell/Horosa-Windows/releases/latest)
+[![Installer downloads](https://img.shields.io/badge/installer%20downloads-27.5k-9a7536?style=for-the-badge)](https://github.com/Horace-Maxwell/Horosa-Windows/releases)
 
-[![Installer](https://img.shields.io/badge/NSIS-bundled%20runtime-1f6feb?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/latest)
-[![Discussions](https://img.shields.io/github/discussions/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=flat-square&label=discussions)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
+[![Installer](https://img.shields.io/badge/NSIS-bundled%20runtime-1f6feb?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Windows/releases/latest)
+[![Discussions](https://img.shields.io/github/discussions/Horace-Maxwell/Horosa-Windows?style=flat-square&label=discussions)](https://github.com/Horace-Maxwell/Horosa-Windows/discussions)
 [![MCP](https://img.shields.io/badge/AI-MCP%20%C2%B7%20CLI%20%C2%B7%20REST-8a8270?style=flat-square)](#mcp)
-[![Stars](https://img.shields.io/github/stars/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/stargazers)
+[![Stars](https://img.shields.io/github/stars/Horace-Maxwell/Horosa-Windows?style=flat-square)](https://github.com/Horace-Maxwell/Horosa-Windows/stargazers)
 
-**[⬇️ Download](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/download/v3.16.1/Horosa-Setup-3.16.1.exe)** · **[🖼 Screenshots](#screenshots)** · **[📚 Features](#features)** · [🤖 Use with AI](#mcp) · [📜 All releases](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases)
+**[⬇️ Download](https://github.com/Horace-Maxwell/Horosa-Windows/releases/download/v3.16.1/Horosa-Setup-3.16.1.exe)** · **[🖼 Screenshots](#screenshots)** · **[📚 Features](#features)** · [🤖 Use with AI](#mcp) · [📜 All releases](https://github.com/Horace-Maxwell/Horosa-Windows/releases)
 
 </div>
 
@@ -271,7 +271,7 @@ The Yi and the Three Formulae are more than independent tabs: Sanshi United is a
 
 Regular users should go straight to the offline installer and open Horosa like any other Windows app.
 
-**[⬇︎ Horosa-Setup-3.16.1.exe](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases/download/v3.16.1/Horosa-Setup-3.16.1.exe)**
+**[⬇︎ Horosa-Setup-3.16.1.exe](https://github.com/Horace-Maxwell/Horosa-Windows/releases/download/v3.16.1/Horosa-Setup-3.16.1.exe)**
 
 Best for:
 
@@ -401,4 +401,4 @@ Special thanks to [kentang2017](https://github.com/kentang2017) for the long-run
   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=horace-maxwell/horosa-web-app-comprehensively-improved-windows&type=Date" width="100%" />
 </picture>
 
-<sub>[star-history.com](https://star-history.com/#Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows&Date)</sub>
+<sub>[star-history.com](https://star-history.com/#Horace-Maxwell/Horosa-Windows&Date)</sub>

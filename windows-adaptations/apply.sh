@@ -320,7 +320,7 @@ echo "== 21. v3.1.0 官方仓库链接平台化(「关于」法律文档 + 官�
 # 同步 tracked 进本仓库,链接同构有效)。marker = Windows 仓库 URL 本身。
 # v3.16.0:常量单源搬到 utils/horosaLinks.js(页头「关于」与典籍「原书图版」的「打开发布页」同读),补丁随之
 # 改打该文件;PageHeader 回到纯上游。Windows 发布页因此必须附带 horosa-dianji-figures-v1.zip(典籍图版包)。
-apply_patch "comprehensively-improved-Windows" astrostudyui/src/utils/horosaLinks.js src__utils__horosaLinks.officialRepo.js.patch
+apply_patch "Horace-Maxwell/Horosa-Windows" astrostudyui/src/utils/horosaLinks.js src__utils__horosaLinks.officialRepo.js.patch
 
 echo "== 22. PERF-R7 T-6 预测性预计算(点击→显示体感瞬间;perfFlag speculativePrecompute,功能零降级) =="
 # 机制:排盘抽屉表单编辑期 300ms 防抖,把「提交会发出的同一份参数」提前经 astro/precomputeFetch

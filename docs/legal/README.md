@@ -14,5 +14,5 @@ This directory contains the official user-facing legal documents for the Horosa 
 
 **共同立场:** 开源、永久免费;未来若有收费,仅限创始人/官方渠道;请仅从官方渠道下载,勿轻信其他来源。
 
-- 官方发布页:https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/releases
-- 联系与反馈:https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues
+- 官方发布页:https://github.com/Horace-Maxwell/Horosa-Windows/releases
+- 联系与反馈:https://github.com/Horace-Maxwell/Horosa-Windows/issues

@@ -4,7 +4,7 @@
 
 For installation, configuration, or product usage questions, please use GitHub Discussions first:
 
-- [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
+- [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Windows/discussions)
 
 ## Bugs and regressions
 

@@ -4,7 +4,7 @@
 
 安装、配置、使用类问题请优先发到 GitHub Discussions：
 
-- [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/discussions)
+- [GitHub Discussions](https://github.com/Horace-Maxwell/Horosa-Windows/discussions)
 
 ## 缺陷与回归
 

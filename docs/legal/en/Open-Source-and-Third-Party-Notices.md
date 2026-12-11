@@ -15,7 +15,7 @@ Under AGPL-3.0, you have the following freedoms:
 - **redistribute** the original Software;
 - **redistribute** your modified version — **provided it is likewise open-sourced under AGPL-3.0 and retains the applicable copyright and license notices.**
 
-**Obtaining the source code:** the complete corresponding source code of the Software is publicly available at https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows. The full text of AGPL-3.0 is provided with the Software (see the accompanying `LICENSE` file).
+**Obtaining the source code:** the complete corresponding source code of the Software is publicly available at https://github.com/Horace-Maxwell/Horosa-Windows. The full text of AGPL-3.0 is provided with the Software (see the accompanying `LICENSE` file).
 
 > **Why AGPL?** The Software's high-precision astronomical calculations depend on **Swiss Ephemeris** and **kerykeion**, both licensed under **AGPL-3.0**. Their license requires that software incorporating them also be released under AGPL-3.0. This is the direct reason the Software uses AGPL-3.0.
 
@@ -112,4 +112,4 @@ The names and trademarks of the third-party projects, libraries, and datasets li
 
 - The complete third-party notices are in the repository root **`THIRD_PARTY_NOTICES.md`**;
 - The full text of AGPL-3.0 is in the accompanying `LICENSE` file;
-- If you believe this statement contains an omission or an attribution/license detail that needs correction, please contact us via the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Web-App-comprehensively-improved-Windows/issues) and we will verify and correct it promptly.
+- If you believe this statement contains an omission or an attribution/license detail that needs correction, please contact us via the Issues page of the official repository (https://github.com/Horace-Maxwell/Horosa-Windows/issues) and we will verify and correct it promptly.
